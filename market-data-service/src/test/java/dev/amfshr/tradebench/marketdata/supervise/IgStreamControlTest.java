@@ -11,6 +11,7 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Deque;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,7 +123,7 @@ class IgStreamControlTest {
         }
 
         @Override
-        public void onMalformed(String epic, String itemName) {
+        public void onMalformed(String epic, String itemName, Map<String, @Nullable String> fields) {
         }
     };
 

@@ -5,8 +5,11 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.math.BigDecimal;
 import java.time.Instant;
+import java.util.HashMap;
+import java.util.Map;
 
 import org.junit.jupiter.api.Test;
+import org.jspecify.annotations.Nullable;
 
 import dev.amfshr.tradebench.ig.stream.Ohlc;
 import dev.amfshr.tradebench.ig.stream.SealedBarUpdate;
@@ -114,9 +117,44 @@ class BuffersTest {
     @Test
     void malformedUpdatesAreCounted() {
         Buffers queues = buffers(10);
-        queues.onMalformed(DAX, "PRICE:X:" + DAX);
-        queues.onMalformed(DAX, "PRICE:X:" + DAX);
+        queues.onMalformed(DAX, "PRICE:X:" + DAX, Map.of());
+        queues.onMalformed(DAX, "PRICE:X:" + DAX, Map.of());
         assertEquals(2, queues.malformedUpdates());
+    }
+
+    @Test
+    void aMalformedUpdateIsQueuedForThePumpAsItCameCopiedOffTheTransportsMap() {
+        Buffers queues = buffers(10);
+        Map<String, @Nullable String> fields = new HashMap<>();
+        fields.put("TIMESTAMP", "garbage");
+        fields.put("BIDPRICE1", null);
+
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, fields);
+        fields.put("TIMESTAMP", "reused by the transport");
+
+        Buffers.Malformed queued = queues.pollMalformedNow();
+        assertEquals(DAX, queued.epic());
+        assertEquals("PRICE", queued.subscription(), "the item, account id and all, stays on the callback (G1)");
+        Map<String, @Nullable String> expected = new HashMap<>();
+        expected.put("TIMESTAMP", "garbage");
+        expected.put("BIDPRICE1", null);
+        assertEquals(expected, queued.fields(), "a copy taken on arrival");
+        assertNull(queues.pollMalformedNow());
+    }
+
+    @Test
+    void pastItsCapacityAMalformedUpdateIsOnlyCounted() {
+        Buffers queues = buffers(10);
+        for (int i = 0; i < Buffers.MALFORMED_CAPACITY + 1; i++) {
+            queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", String.valueOf(i)));
+        }
+
+        int queued = 0;
+        while (queues.pollMalformedNow() != null) {
+            queued++;
+        }
+        assertEquals(1_000, queued, "the queue holds 1,000 — independent of the constant");
+        assertEquals(1_001, queues.malformedUpdates(), "every one still counted");
     }
 
     @Test
@@ -182,8 +220,8 @@ class BuffersTest {
     @Test
     void malformedUpdatesAreChargedToTheirMarket() {
         Buffers queues = buffers(10);
-        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX);
-        queues.onMalformed(FTSE, "CHART:" + FTSE + ":1MINUTE");
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of());
+        queues.onMalformed(FTSE, "CHART:" + FTSE + ":1MINUTE", Map.of());
 
         assertEquals(2, queues.malformedUpdates());
         assertEquals(1, queues.countsFor(DAX).malformed());

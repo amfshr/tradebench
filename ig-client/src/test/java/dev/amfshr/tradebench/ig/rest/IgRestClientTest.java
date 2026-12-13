@@ -166,6 +166,101 @@ class IgRestClientTest {
     }
 
     @Test
+    void aCandleWithEveryPriceNullIsReportedEmptyBesideTheOthers() throws Exception {
+        // captured 2026-11-26 (US Thanksgiving): 21:03Z came with all eight bids and asks null and a volume of 8;
+        // the heal failed on it four nights running (B31). It is IG's empty minute, not a refusal of the page
+        transport.enqueue(FakeTransport.json(200, Wire.fixture("captured-prices-empty-candle.json")));
+
+        PriceHistory history = client.minuteCandlesBetween(onUtc(), DAX_EPIC,
+                Instant.parse("2026-11-26T20:59:00Z"), Instant.parse("2026-11-26T21:16:00Z"));
+
+        assertEquals(List.of(new EmptyCandle(Instant.parse("2026-11-26T21:03:00Z"), 8L)), history.empty());
+        assertEquals(List.of(Instant.parse("2026-11-26T20:59:00Z"), Instant.parse("2026-11-26T21:00:00Z"),
+                Instant.parse("2026-11-26T21:04:00Z"), Instant.parse("2026-11-26T21:16:00Z")),
+                history.candles().stream().map(PriceCandle::snapshotTimeUtc).toList(), "the four priced candles, in order");
+        assertEquals(new BigDecimal("25219.8"), history.candles().get(2).open().bid());
+        assertEquals(new Allowance(8699, 10000, 362798), history.allowance(), "the captured budget after the call");
+    }
+
+    @Test
+    void anEmptyCandleOutsideTheAskedWindowStillFailsLoud() {
+        // the window check reads every served stamp, the empty minute's too: the captured 21:00 and 21:03 alone,
+        // asked 21:00–21:02Z — only the empty candle lies outside, and a wrong offset looks just like it
+        String body = """
+                {"prices":[{"snapshotTime":"2026/11/26 21:00:00","snapshotTimeUTC":"2026-11-26T21:00:00",
+                  "openPrice":{"bid":25219.3,"ask":25227.0,"lastTraded":null},"closePrice":{"bid":25219.3,"ask":25227.0,"lastTraded":null},
+                  "highPrice":{"bid":25219.3,"ask":25227.0,"lastTraded":null},"lowPrice":{"bid":25219.3,"ask":25227.0,"lastTraded":null},
+                  "lastTradedVolume":1},
+                 {"snapshotTime":"2026/11/26 21:03:00","snapshotTimeUTC":"2026-11-26T21:03:00",
+                  "openPrice":{"bid":null,"ask":null,"lastTraded":null},"closePrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "highPrice":{"bid":null,"ask":null,"lastTraded":null},"lowPrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "lastTradedVolume":8}],
+                 "metadata":{"allowance":{"remainingAllowance":1,"totalAllowance":2,"allowanceExpiry":3},
+                  "pageData":{"pageSize":3,"pageNumber":1,"totalPages":1}}}""";
+        transport.enqueue(FakeTransport.json(200, body));
+
+        AccountZoneMismatch thrown = assertThrows(AccountZoneMismatch.class, () -> client.minuteCandlesBetween(onUtc(),
+                DAX_EPIC, Instant.parse("2026-11-26T21:00:00Z"), Instant.parse("2026-11-26T21:02:00Z")));
+        assertTrue(thrown.getMessage().contains("2026-11-26T21:03:00Z"), thrown.getMessage());
+    }
+
+    @Test
+    void aPageOfOnlyAnEmptyCandleIsStillCheckedForTheOffsetIgServedAt() {
+        // IG at +1h answering a request sent at +0: the empty minute's stamps say so, though 21:03Z lies inside the
+        // asked window — unchecked, the wrong minute would close tickless_at_source
+        String body = """
+                {"prices":[{"snapshotTime":"2026/11/26 22:03:00","snapshotTimeUTC":"2026-11-26T21:03:00",
+                  "openPrice":{"bid":null,"ask":null,"lastTraded":null},"closePrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "highPrice":{"bid":null,"ask":null,"lastTraded":null},"lowPrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "lastTradedVolume":8}],
+                 "metadata":{"allowance":{"remainingAllowance":1,"totalAllowance":2,"allowanceExpiry":3},
+                  "pageData":{"pageSize":6,"pageNumber":1,"totalPages":1}}}""";
+        transport.enqueue(FakeTransport.json(200, body));
+
+        AccountZoneMismatch thrown = assertThrows(AccountZoneMismatch.class, () -> client.minuteCandlesBetween(onUtc(),
+                DAX_EPIC, Instant.parse("2026-11-26T21:00:00Z"), Instant.parse("2026-11-26T21:05:00Z")));
+        assertEquals(Duration.ofHours(1), thrown.observedOffset());
+    }
+
+    @Test
+    void aCandleMissingOnlySomeOfItsPricesIsStillRefused() {
+        // only the captured shape is IG's empty minute: one side gone on every point is a guess we never made
+        String body = """
+                {"prices":[{"snapshotTimeUTC":"2026-09-25T14:57:00",
+                  "openPrice":{"bid":null,"ask":2.0},"closePrice":{"bid":null,"ask":2.0},
+                  "highPrice":{"bid":null,"ask":2.0},"lowPrice":{"bid":null,"ask":2.0},
+                  "lastTradedVolume":1}],
+                 "metadata":{"allowance":{"remainingAllowance":1,"totalAllowance":2,
+                  "allowanceExpiry":3}}}""";
+        transport.enqueue(FakeTransport.json(200, body));
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> client.recentPrices(session, DAX_EPIC, Resolution.MINUTE, 1));
+
+        assertTrue(thrown.getMessage().contains("'bid'"), thrown.getMessage());
+    }
+
+    @Test
+    void aCandleWithAnyOnePriceLeftIsStillRefused() {
+        // seven of eight null is not empty: whichever single price is left — every point, either side — keeps it a
+        // refusal (the rule's boundary)
+        for (String point : List.of("openPrice", "highPrice", "lowPrice", "closePrice")) {
+            for (String side : List.of("bid", "ask")) {
+                StringBuilder candle = new StringBuilder("{\"snapshotTimeUTC\":\"2026-09-25T14:57:00\",\"lastTradedVolume\":1");
+                for (String p : List.of("openPrice", "highPrice", "lowPrice", "closePrice")) {
+                    candle.append(",\"").append(p).append("\":{\"bid\":").append(p.equals(point) && side.equals("bid") ? "1.0" : "null")
+                            .append(",\"ask\":").append(p.equals(point) && side.equals("ask") ? "2.0" : "null").append('}');
+                }
+                transport.enqueue(FakeTransport.json(200, "{\"prices\":[" + candle + "}],\"metadata\":{\"allowance\":"
+                        + "{\"remainingAllowance\":1,\"totalAllowance\":2,\"allowanceExpiry\":3}}}"));
+
+                assertThrows(IllegalStateException.class, () -> client.recentPrices(session, DAX_EPIC, Resolution.MINUTE, 1),
+                        point + "." + side + " alone");
+            }
+        }
+    }
+
+    @Test
     void pagedPricesResponseFailsLoudInsteadOfTruncating() {
         // trading-ig field data: the endpoint genuinely pages; a truncated window reported
         // as success is the exact silent corruption the client exists to prevent.
@@ -267,6 +362,11 @@ class IgRestClientTest {
     }
 
     // --- the dated window (E1-T6), against bytes captured from IG demo on 2026-10-16 ---------
+
+    private IgSession onUtc() {
+        return new IgSession(new IgTokens("cstA", "xstA"), "AB12CE", "https://demo-apd.marketdatasystems.com",
+                List.of(), Duration.ZERO);
+    }
 
     private IgSession onUtcPlusOne() {
         return new IgSession(new IgTokens("cstA", "xstA"), "AB12CE", "https://demo-apd.marketdatasystems.com",

@@ -2,12 +2,17 @@ package dev.amfshr.tradebench.marketdata.ingest;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.core.domain.Bar1m;
@@ -33,8 +38,9 @@ import dev.amfshr.tradebench.marketdata.supervise.BackoffPolicy;
  * database — the queues bound the hold, and shedding is announced the moment it starts), and
  * {@link #stop()} is honoured mid-hold. Any other failure is terminal: kept in {@link #failure()},
  * {@code onDeath} fires at once, never re-drained into a broken sink (P9 fail-closed). Each sealed
- * bar then feeds gap detection, and {@code DLG_FLAG} transitions become {@code market_state_change}
- * events: both are derived observability, and — unlike the sink — <b>best-effort</b> (ruled
+ * bar then feeds gap detection, {@code DLG_FLAG} transitions become {@code market_state_change}
+ * events, and malformed updates {@code malformed_update} events (capped a market a day): all derived
+ * observability, and — unlike the sink — <b>best-effort</b> (ruled
  * 2026-10-03): the event log is a {@link BestEffortEventLog}, whose failures are its own, and a
  * failing gap write is counted in {@link #gapWriteFailures()} — surfaced in the heartbeat (loud),
  * never thrown. Ticks are best-effort by design (shed-oldest queue).
@@ -45,6 +51,10 @@ public final class Pump implements Runnable {
     /** A hold sleeps in slices this long, so {@link #stop()} is honoured within one of them. */
     private static final Duration HOLD_SLICE = Duration.ofMillis(250);
     private static final int TICK_BATCH = 5_000;
+    /** A malformed update's field values are kept to this many characters (E10-T1). */
+    static final int MALFORMED_VALUE_CHARS = 64;
+    /** At most this many malformed-update events a market a UTC day; the rest are only counted (E10-T1). */
+    static final int MALFORMED_EVENTS_A_DAY = 100;
 
     private final Buffers queues;
     private final CaptureStore sink;
@@ -60,6 +70,8 @@ public final class Pump implements Runnable {
     private final AtomicLong written = new AtomicLong();
     private final AtomicLong gapWriteFailures = new AtomicLong();
     private final AtomicLong sinkFailures = new AtomicLong();
+    private final Map<String, Integer> malformedToday = new HashMap<>(); // the pump thread's alone
+    private @Nullable LocalDate malformedDay;
     private volatile boolean running = true;
     private volatile @Nullable RuntimeException failure;
     private @Nullable Episode episode;
@@ -119,6 +131,11 @@ public final class Pump implements Runnable {
             queues.removeStateChangeNow();
             count++;
         }
+        Buffers.Malformed update;
+        while ((update = queues.pollMalformedNow()) != null) {
+            recordMalformed(update);
+            count++;
+        }
         Tick tick;
         for (int i = 0; i < TICK_BATCH && (tick = queues.pollTickNow()) != null; i++) {
             sink.write(tick);
@@ -154,6 +171,39 @@ public final class Pump implements Runnable {
         events.write(ServiceEvent.of(EventType.MARKET_STATE_CHANGE, state.atUtc())
                 .forEpic(state.epic())
                 .withDetail(mapper.createObjectNode().put("dealFlag", state.dealFlag())));
+    }
+
+    // Values cut at the bound; a market's day stops at the cap, its last event saying so — the counter still counts every one.
+    private void recordMalformed(Buffers.Malformed update) {
+        Instant now = clock.wallInstant();
+        LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
+        if (!day.equals(malformedDay)) {
+            malformedDay = day;
+            malformedToday.clear();
+        }
+        int seen = malformedToday.merge(update.epic(), 1, Integer::sum);
+        if (seen > MALFORMED_EVENTS_A_DAY) {
+            return;
+        }
+        ObjectNode detail = mapper.createObjectNode();
+        detail.put("subscription", update.subscription());
+        ObjectNode fields = detail.putObject("fields");
+        boolean truncated = false;
+        for (Map.Entry<String, @Nullable String> field : update.fields().entrySet()) {
+            String value = field.getValue();
+            if (value != null && value.length() > MALFORMED_VALUE_CHARS) {
+                value = value.substring(0, MALFORMED_VALUE_CHARS);
+                truncated = true;
+            }
+            fields.put(field.getKey(), value);
+        }
+        if (truncated) {
+            detail.put("truncated", true);
+        }
+        if (seen == MALFORMED_EVENTS_A_DAY) {
+            detail.put("capReached", true);
+        }
+        events.write(ServiceEvent.of(EventType.MALFORMED_UPDATE, now).forEpic(update.epic()).withDetail(detail));
     }
 
     /** One pass — drain, or flush and idle; a retryable sink failure holds here. The unit

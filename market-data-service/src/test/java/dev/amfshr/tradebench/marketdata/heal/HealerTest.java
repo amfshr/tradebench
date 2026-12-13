@@ -1,6 +1,7 @@
 package dev.amfshr.tradebench.marketdata.heal;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -8,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -23,6 +25,7 @@ import dev.amfshr.tradebench.marketdata.jobs.PhaseFailure;
 import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.ig.rest.Allowance;
 import dev.amfshr.tradebench.ig.rest.PriceCandle;
+import dev.amfshr.tradebench.ig.rest.EmptyCandle;
 import dev.amfshr.tradebench.ig.rest.PriceHistory;
 import dev.amfshr.tradebench.ig.rest.PricePoint;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
@@ -66,6 +69,35 @@ class HealerTest {
         healer.run(DAX_D);
 
         assertEquals(Map.of(8L, Healer.TICKLESS), store.closed, "IG had none: nobody traded, not a loss of ours");
+    }
+
+    @Test
+    void anEmptyCandleWritesNoBarItsMinuteIsTicklessAtSourceAndTheRunSaysSo() throws Exception {
+        // B31, the shape captured 2026-11-26: one candle with every price null and a volume, among priced ones
+        store.openAllDay();
+        store.missing("21:00", "21:03", "21:04");
+        store.gap(9, "21:03", "21:03");
+        store.gap(10, "21:04", "21:04");
+        ig.has("21:00", "21:04");
+        ig.empty("21:03", 8L);
+
+        ObjectNode detail = healer.run(DAX_D);
+
+        assertEquals(List.of(at("21:00"), at("21:04")), store.healed.stream().map(Bar1m::startUtc).toList(),
+                "every priced minute healed; none for the empty one");
+        assertEquals(Map.of(9L, Healer.TICKLESS, 10L, Healer.HEALED), store.closed);
+        assertEquals("[{\"minute\":\"" + at("21:03") + "\",\"volume\":8}]", detail.get("emptyCandles").toString());
+        assertEquals(2, detail.get("healedMinutes").asInt());
+        assertEquals(3, detail.get("pointsSpent").asInt(), "IG charges a point for the empty candle too");
+    }
+
+    @Test
+    void aHealWithNoEmptyCandleAddsNothingToItsDetail() throws Exception {
+        store.openAllDay();
+        store.missing("10:00");
+        ig.has("10:00");
+
+        assertFalse(healer.run(DAX_D).has("emptyCandles"));
     }
 
     @Test
@@ -278,6 +310,7 @@ class HealerTest {
     private static final class FakeIg implements CandleSource {
         final List<String> asked = new ArrayList<>();
         final Set<Instant> candles = new HashSet<>();
+        final Map<Instant, Long> empty = new HashMap<>();
         long remainingAfterEachCall = 9_000;
 
         void has(String... minutes) {
@@ -286,17 +319,25 @@ class HealerTest {
             }
         }
 
+        void empty(String minute, long volume) {
+            empty.put(at(minute), volume);
+        }
+
         @Override
         public PriceHistory minuteCandles(String epic, Instant from, Instant to) {
             asked.add(from + "→" + to);
             List<PriceCandle> served = new ArrayList<>();
+            List<EmptyCandle> servedEmpty = new ArrayList<>();
             for (Instant m = from; !m.isAfter(to); m = m.plusSeconds(60)) {
+                if (empty.containsKey(m)) {
+                    servedEmpty.add(new EmptyCandle(m, empty.get(m)));
+                }
                 if (candles.contains(m)) {
                     PricePoint p = new PricePoint(BigDecimal.ONE, BigDecimal.TWO, null);
                     served.add(new PriceCandle(m, p, p, p, p, null));
                 }
             }
-            return new PriceHistory(served, new Allowance(remainingAfterEachCall, 10_000, 600_000));
+            return new PriceHistory(served, servedEmpty, new Allowance(remainingAfterEachCall, 10_000, 600_000));
         }
     }
 

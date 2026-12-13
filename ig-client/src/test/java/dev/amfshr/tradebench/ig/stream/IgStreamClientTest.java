@@ -34,6 +34,7 @@ class IgStreamClientTest {
         final List<SealedBarUpdate> bars = new ArrayList<>();
         final List<String> malformed = new ArrayList<>();
         final List<String> malformedEpics = new ArrayList<>();
+        final List<Map<String, @Nullable String>> malformedFields = new ArrayList<>();
 
         @Override
         public void onTick(TickUpdate tick) {
@@ -46,8 +47,9 @@ class IgStreamClientTest {
         }
 
         @Override
-        public void onMalformed(String epic, String itemName) {
+        public void onMalformed(String epic, String itemName, Map<String, @Nullable String> fields) {
             malformedEpics.add(epic);
+            malformedFields.add(fields);
             malformed.add(itemName);
         }
     }
@@ -111,6 +113,7 @@ class IgStreamClientTest {
         assertTrue(events.ticks.isEmpty());
         assertEquals(List.of("PRICE:AB12CE:" + DAX), events.malformed);
         assertEquals(List.of(DAX), events.malformedEpics, "charged to the market it was subscribed for (E1-T10 #31)");
+        assertEquals(List.of(Map.of("TIMESTAMP", "garbage")), events.malformedFields, "the update as it came (B32)");
     }
 
     @Test
@@ -137,6 +140,7 @@ class IgStreamClientTest {
         assertTrue(events.bars.isEmpty());
         assertEquals(List.of("CHART:" + DAX + ":1MINUTE"), events.malformed);
         assertEquals(List.of(DAX), events.malformedEpics);
+        assertEquals(List.of(fields), events.malformedFields);
     }
 
     @Test
@@ -149,6 +153,7 @@ class IgStreamClientTest {
 
         assertTrue(events.bars.isEmpty());
         assertEquals(List.of("CHART:" + DAX + ":1MINUTE"), events.malformed);
+        assertEquals(List.of(fields), events.malformedFields);
     }
 
     @Test

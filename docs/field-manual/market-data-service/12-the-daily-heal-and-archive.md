@@ -123,12 +123,22 @@ Each gap row in `bar_gaps` ends with one `heal_outcome`:
 | Outcome | Means | Your action |
 |---|---|---|
 | `healed` | IG filled some or all of the gap's minutes | none — the bars are in, under the REST source |
-| `tickless_at_source` | IG had no candle for any of them: nobody traded | none — nothing of ours was lost |
+| `tickless_at_source` | IG had no candle for any of them — or only an *empty* one, every price `null` (see below): nobody traded at a price | none — nothing of ours was lost |
 | `closed_at_source` | every minute was inside a span IG itself flagged closed | none — it was never a gap (the pump records gaps across the overnight close) |
 | *(still open)* | the heal has not run on it yet, or failed | look at the day's `job_runs` row for the reason |
 
 A heal that fails writes no outcome: the row stays open for the retry, and the failure is in the
 `job_runs` row's detail.
+
+**The empty candle (a scar, 2026-11-26).** On US Thanksgiving IG's history served 21:03Z with all
+eight bids and asks `null` and a volume of 8. The client then refused the whole answer ("price point
+missing required field 'bid'" — the first field it happened to check), so the heal failed that day
+four nights running until it left the 7-day lookback, and all 140 of the day's missing minutes stayed
+open over one minute IG had no price for. Since E10-T1 the client reports exactly that shape as an `EmptyCandle` beside the candles
+(`ig-client`'s `PriceHistory.empty`): no bar is written for it, so its minute stays unfilled — a
+gap holding nothing else closes `tickless_at_source` — and the run's detail lists it under `emptyCandles` with its volume. IG
+charges a point for it like any candle. Any *other* partial candle — one side missing, one price
+left — is still refused: only a shape seen on the wire is typed, never a guess.
 
 ## 6. The archive
 

@@ -651,19 +651,27 @@ data stays derived from ticks (D40), for NASDAQ as for the DAX.
 `docs/design/sessions/2026-12-13-multi-key-collection.md`, D41, D42; Alex): several markets on one key at startup, B17 built, a live check with
 two markets. It leaves the backlog when T2 merges.
 
-## B31 — A one-sided IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13)
+## B31 — ~~A one-sided~~ An empty IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13; premise corrected 2026-12-13)
 
 **Captured** 2026-12-13 (Alex's review of the heal's runs; ruling direction Alex, 2026-12-13) · **Likely home** one small
 collector-correctness ticket with **B32** — the two folded together; not cut · **Trigger** when convenient — a side ticket
 (the board's next-session menu, 2026-12-13) · **Relates to** E1-T6 (the heal) · `docs/design/tech-notes.md` §4 (never
 guess about ambiguous wire data) · `ig-client`'s `IgRestClient` (`price point missing required field`) · D25 · P8
 
-On 2026-11-26 (US Thanksgiving) IG's price history returned a candle with no bid. The heal refuses partial candles (tech-notes
+On 2026-11-26 (US Thanksgiving) IG's price history returned ~~a candle with no bid~~ *[corrected 2026-12-13: an empty candle —
+all eight prices null; see "Correction" below]*. The heal refuses partial candles (tech-notes
 §4: never guess), so it failed that day four nights running, 2026-11-27..11-30
 (`IllegalStateException: price point missing required field 'bid'`), until the day aged out of the 7-day lookback. The day's
 140 missing minutes stay open.
 
-**Ruling direction (Alex, 2026-12-13):** treat a candle missing a side as absent at source — no bar written, the minute closed
+**Correction (2026-12-13, observed by a gated probe — the premise above was inferred from the exception text).** A gated
+probe, `EmptyCandleProbe`, run by Alex on 2026-12-13, read the whole of 2026-11-26 in one request (1,301 candles): the candle
+at **21:03Z** had **all eight** bids and asks null and `lastTradedVolume` 8 — an **empty** candle, not a one-sided one; **no
+candle that day was one-sided**. The refusal's "missing 'bid'" was only the first field the client checked. E10-T1's design
+nod (2026-12-13, R1) rules to the observed shape: exactly the empty shape is IG's empty minute; any other partial candle — a
+truly one-sided one included — stays a refusal.
+
+**Ruling direction (Alex, 2026-12-13; refined by E10-T1's nod R1, above):** treat a candle missing a side as absent at source — no bar written, the minute closed
 `tickless_at_source`, the candle noted in the run's detail. Small.
 
 **Folded 2026-12-13 into E10-T1** (collector correctness, with B32; Alex). It leaves the backlog when T1 merges.

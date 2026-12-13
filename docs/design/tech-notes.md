@@ -87,7 +87,10 @@ Rules of thumb:
   DTO binding — the wire shape stays visible, and partial/malformed input hits explicit
   policy instead of silent defaults.
 - **Never guess about ambiguous wire data** — a candle without `snapshotTimeUTC`, a price
-  point without bid/ask: throw naming the field (P9). Callers own blast-radius policy.
+  point without bid/ask: throw naming the field (P9). Callers own blast-radius policy. The one
+  named exception is a *shape seen on the wire*, typed rather than guessed: IG's **empty
+  candle** — all eight bids and asks `null` (captured 2026-11-26) — is reported beside the
+  candles as `EmptyCandle`; any other partial candle is still refused (E10-T1, B31).
 - **Wire DTO records carry no validating constructors** — the stream parsers' never-throw
   contract depends on it: an odd-but-well-formed update (ask < bid, high < low) must parse
   and flow; judging market data is a consumer concern, never the wire layer's. Validation
