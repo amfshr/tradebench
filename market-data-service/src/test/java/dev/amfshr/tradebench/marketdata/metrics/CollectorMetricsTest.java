@@ -286,6 +286,8 @@ class CollectorMetricsTest {
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "BAR_GAP").put("severity", "WARN").build()));
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MALFORMED_UPDATE").put("severity", "WARN").build()),
                 "a malformed update's event, on its market (E10-T1)");
+        assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MARKET_QUARANTINED").put("severity", "WARN").build()),
+                "the Problems panel's quarantine, on its market (E10-T2)");
         assertEquals(0, value(metric(reader.collectAllMetrics(), CollectorMetrics.GAP_MINUTES).getLongSumData().getPoints(),
                 DAX_DIMS.toBuilder().put("origin", "stream").build()));
         assertTrue(events.stream().allMatch(p -> p.getValue() == 0), "nothing has happened yet");

@@ -229,4 +229,23 @@ class MainTest {
         assertEquals("Credentials[user=owner, password=***]", new dev.amfshr.tradebench.marketdata.store.Database
                 .Credentials("owner", "a-synthetic-secret").toString());
     }
+
+    @Test
+    void theMarketsAreACommaListOfDistinctEpics() {
+        assertEquals(List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"),
+                Main.epics(Map.of("TRADEBENCH_EPICS", " IX.D.SYNTHA.CASH.IP , IX.D.SYNTHB.CASH.IP,")));
+    }
+
+    @Test
+    void aMarketNamedTwiceIsRefused() {
+        // subscribed twice, it would deliver every tick twice (the E10-T2 doctrine review)
+        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
+                () -> Main.epics(Map.of("TRADEBENCH_EPICS", "IX.D.SYNTHA.CASH.IP,IX.D.SYNTHB.CASH.IP, IX.D.SYNTHA.CASH.IP")));
+        assertTrue(thrown.getMessage().contains("twice"), thrown.getMessage());
+    }
+
+    @Test
+    void aListNamingNoMarketIsRefused() {
+        assertThrows(IgFatalConfigException.class, () -> Main.epics(Map.of("TRADEBENCH_EPICS", " , ,")));
+    }
 }
