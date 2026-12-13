@@ -1,0 +1,247 @@
+# E10 🗝️ Multi-key collection — ticket plans
+
+> The per-ticket planning layer for E10: the collector runs any number of IG keys, one process per
+> key, each streaming several markets; it takes its jobs from a source that is a local file today and
+> `control-service` tomorrow; it changes a key's markets in place without disturbing the others; and
+> it is monitored per key and per market. The board row stays the index + DoD; this file holds the
+> how. **Plans here are living sketches**, refined (not re-approved) when `/start-ticket` picks a
+> ticket up; real scope changes go through the board.
+>
+> Sources: the design session `docs/design/sessions/2026-12-13-multi-key-collection.md` (CLOSED,
+> R1–R10; Alex: "yes that looks right, go ahead and write up E10"); decisions **D41** (users, keys
+> and jobs) and **D42** (the launcher per key; markets changed in place); D16 (one key per account;
+> users' credentials as app-encrypted data), D25 (the heal's observation; the event log), D32 (3)
+> (notify-then-fetch — E9-T8), D40 (NASDAQ the second market), D39 (the Parquet archive is the tick
+> record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
+> 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
+
+**Status: ACTIVE** — born 2026-12-13 from the design session; no ticket started.
+
+## Epic shape
+
+**Build order:** T1 is independent — it can go first or alongside anything. The spine is
+T2 (several markets, at startup) → T3 (the job model and its source) → T4 (live add and remove)
+→ T5 (the launcher) → T6 (per-key observability) → T8 (release `v0.3.0`). T7 (tick retention)
+follows T2 — NASDAQ is B33's trigger.
+
+**Every ticket:** a design nod (D13) before the code; every behavioural test mutation-verified
+(G5); the doctrine review before the PR. Docs that cite moved code kept true (the Field Manual,
+the runbook, `docs/design/architecture/components/market-data-service.md`).
+
+**What carries over unchanged** (B1's 2026-10-03 review): the belt is per-connection instance
+state, nothing static; the schema already keys every row on `(user, source, …)` (D17) and, with
+one key per environment, the key *is* the source (D41 — no migration); the transport already does
+per-item subscribe and unsubscribe (E1-T5 slice C). **What is new:** a job model and its source,
+a runtime-changeable watch list, a process launcher, a per-key lock, per-stream metrics.
+
+**Out of scope here** (E9's, D42/R10): each user's own pages — their jobs, writing jobs, managing
+keys, the platform data shared with them, downloads — and the per-user stream quota
+(`control-service` enforces it when a job is saved, D41). The collector enforces only IG's hard
+limits and refuses an invalid job (P9).
+
+---
+
+## T1 — Collector correctness ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+
+**What it is:** two small findings from Alex's 2026-12-13 review of the heal and the dashboards,
+folded together (B31, B32). Independent of the rest of the epic.
+
+- **B31 — a one-sided IG candle counts as absent at IG.** On 2026-11-26 IG's price history returned a
+  candle with no bid; the heal refuses partial candles (tech-notes §4: never guess), so it failed that
+  day four nights running and the day's 140 missing minutes stay open. Ruled direction (Alex,
+  2026-12-13): a candle missing a side writes **no bar**, the minute is closed `tickless_at_source`, and
+  the candle is noted in the run's detail. Where the refusal lives today: `ig-client`'s
+  `IgRestClient` (`price point missing required field`) — the nod settles whether the client hands the
+  heal a typed one-sided point or the heal reads the refusal; a malformed candle of any other shape
+  stays a refusal (never guess).
+- **B32 — malformed updates recorded as events.** `Buffers.onMalformed` only counts; the
+  `MALFORMED_UPDATE` event type exists but nothing writes it, so the `malformed=1` seen in the heartbeat
+  2026-11-22..11-30 is unrecoverable. Direction (Alex, 2026-12-13): write a `MALFORMED_UPDATE` event with
+  the item name and a truncated raw update, counted so the dashboard shows it. Cheap work only on the
+  callback thread — the event is queued, not written there.
+
+**For the nod:** the truncation bound; whether the raw update can carry anything personal (G1 — the
+item names carry the account id's shape on some subscriptions) and how it is redacted; whether the
+2026-11-26 day, aged out of the heal's 7-day lookback, is re-healed by hand once this lands (surfaced,
+not scope); the release — with `v0.3.0` (T8) or a patch release before it (Alex's call).
+
+**Tests:** a heal over a day whose history holds one one-sided candle among two-sided ones — no bar for
+that minute, the minute `tickless_at_source`, the candle in the run's detail, every other minute's bar
+written (mutation: write the bar with the missing side defaulted → red); a malformed update writes exactly
+one event with the item name and the raw update cut at the bound (boundary: exactly at, and one past);
+the counter series pre-registered at zero (B29's rule) and pinned in `DashboardsTest`.
+
+**DoD:** the board row.
+
+## T2 — Several markets on one key, at startup ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+
+**What it is:** NASDAQ (`IX.D.NASDAQ.CASH.IP`) beside the DAX on the platform demo key (B30, D40), the
+market set still fixed at startup (`TRADEBENCH_EPICS`), and the two-market design D25 left open.
+
+- **B17's rule built:** a quarantined market's span — from its `market_quarantined` row to the process
+  run's end — counts as **not observing**, so the heal asks IG for it (free on closed spans).
+  `PostgresHealStore.observed` is where the heal reads observation today.
+- **The witness-quarantine path exercised with two markets** — the belt's per-market surgery has only
+  ever run in the harness; with one market the belt rebuilds the session instead.
+- **Per market throughout:** the heal and the archive per market (the archive's
+  `<user>/<source>/<market>/<day>` layout, D17); the domain dashboard's `market` variable is already
+  multi-select (`deploy/grafana/collector-domain.json`).
+- **Capacity is not the constraint** (the one-month review: 0.13% CPU, 591 of Grafana Cloud's 10,000
+  series, 2 of IG's 40 subscriptions).
+
+**For the nod:** the live check's venue — a key holds one connection (the broker playbook §7), so the
+check runs either on production (a patch release) or locally with production stopped; per-second data
+stays derived from ticks (D40). **Watch, not scope:** B14 (the session verdict's absolute `≥ 2`) bites
+at the third market — T4 or T8 may add one, so its nod is due then.
+
+**Tests:** a two-market scenario quarantines one market and the heal treats its span as unknown while
+the other's stays observed (mutation: count the quarantined span observed → red); the span's edges exact
+(the `market_quarantined` row's instant; the run's end).
+
+**DoD:** the board row.
+
+## T3 — The job model and its source ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2
+
+**What it is (D41, D42 / R9):** the job definition — id, version, user, a **mandatory** environment
+(`demo` | `live`), a key reference, markets, a public flag — read through an interface, `JobSource`,
+whose first implementation is a local file. The job file names a key; that key's credentials stay in
+one env file per key on the box; **no secret in the job file**. With one key per environment the
+source follows from the environment (`ig-stream-demo` / `ig-stream-live`, D41 — the schema as it is).
+Designed so E9-T8's nudge-and-fetch (D32 (3)) is a **second implementation** of the same interface,
+and the file slots out.
+
+**Validation (P9 — refused loudly, never half-applied):** more than 20 markets on one key (IG's 40
+subscriptions, two a market); more than one demo key or more than one live key for one user (D41); an
+environment missing or not `demo` | `live`; a key reference with no env file; the job file unreadable
+or malformed. The per-user stream quota is **not** the collector's (D41 — `control-service` enforces it).
+
+**For the nod:** the file's format and its place on the box; which startup env entries the job file
+retires (`TRADEBENCH_EPICS`, and how `TRADEBENCH_USER`, `TRADEBENCH_IG_ENV`, `TRADEBENCH_INSTANCE` relate
+to a job); how a key's env file is named and found; what the public flag does in the collector before
+`control-service` reads it (recorded only, D41's read model is E9's).
+
+**Tests:** each refusal its own failure-mode test, mutation-verified, with the 20-market boundary exact
+(20 accepted, 21 refused); a job file holding no credential field; the same tests run against an
+in-memory `JobSource`, proving the interface is the seam.
+
+**DoD:** the board row.
+
+## T4 — Live market add and remove on a running key ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+
+**What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
+an added market's pair (prices and candles) subscribed on the live connection, a removed market's
+unsubscribed, the other markets never touched. Never a restart: ticks lost in a restart cannot be
+healed (the heal refills whole minutes of bars, never ticks — Alex, correcting the first strawman), and
+there is no quiet hour across markets.
+
+- **The supervisor's watch list changes at runtime** — an added market judged from its arrival, a
+  removed one never judged again.
+- **Metrics register a market when it arrives**, every series at zero (B29's rule).
+- **Observation per market:** the heal owes a market nothing before it was added (a market added at
+  14:32 is not owed a morning).
+- **A removed market's buffers drained** to the store before it leaves.
+- **Applied by `(job id, version)`** (D32 (3)) — a re-read of the same version is a no-op.
+
+**For the nod:** how the child notices a change (file watch or poll — the file source only; E9-T8's
+nudge replaces it); an edited definition that fails validation — the running markets kept, the refusal
+loud; ordering when one edit adds and removes at once; B14 if the edit makes a third market.
+
+**Tests:** a market added and one removed on a running session with no gap on the others — their ticks
+continuous, no resubscribe, no rebuild (mutation: reconcile by resubscribing everything → red); the
+heal's observation for an added market starting at its add, exact at the instant; a removed market's
+buffered ticks all stored; an invalid edit leaving the running set untouched.
+
+**DoD:** the board row.
+
+## T5 — The launcher ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4
+
+**What it is (D42 / R6):** a separate small process in the collector's image — plain Java, no Spring
+(D6 as amended), **no Docker socket** — running **one child process per key**: started when the key gets
+its first job, stopped when its last job goes or the key is deleted, restarted **only on a crash**, with
+backoff. The one restart of a healthy child is its key itself changed or deleted (D42). Process per key
+is the isolation boundary: the collector exits the JVM on fatal conditions, so keys co-hosted as threads
+would kill each other (B1's 2026-10-03 finding).
+
+- **The single-instance lock scoped per key** (B1 gap 1 — today one global advisory key,
+  `SingleInstanceLock`); a double launch of the **same** key still refused (the guard protects the IG
+  key — no second Lightstreamer connection on it, the broker playbook §7).
+- **Each key heals and archives its own data** inside its child (R8), spending its own key's history
+  allowance, under its own `<user>/<source>` prefix.
+- **B1 gap 3** (one env file + unit per job) is answered by the env file per key the launcher hands
+  each child.
+
+**For the nod:** what the lock is keyed on (the key name, or `(user, source)`); the backoff's shape and
+ceiling; what happens to the children when the launcher itself dies; how the launcher passes a child its
+key's env file; the production compose (the launcher replaces the collector as the container's entry).
+
+**Tests:** a failure-mode test — one key's child killed (and one crashing) while another key's capture
+runs: the other's ticks continuous, the crashed child restarted after its backoff (mutation: restart
+every child on any exit → red); a clean stop not restarted; a second child for one key refused; two keys
+side by side both holding their own lock.
+
+**DoD:** the board row.
+
+## T6 — Per-key observability ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T5
+
+**What it is (D42 / R10):** Grafana is the admin's. A **per-stream metric** labelled user,
+environment/source, market and instance; **the launcher's health** — children up, restarts per key.
+Alex's **two dashboards**: an **overview** (every running key, its markets, last-tick ages, heartbeats,
+restarts) and a **lookup** (by user, key or market). **One healthchecks.io check for the launcher**
+(D33's dead-man ping); per-key liveness lives in Grafana. Dashboards as code in `deploy/grafana`,
+`DashboardsTest`'s contract extended to both.
+
+**For the nod:** the labels' cardinality against Grafana Cloud's 10,000-series free tier (591 in use at
+the one-month review); whether the existing operations and domain dashboards fold into the new two or
+stay beside them; the children's own pings (none — R10: one check, for the launcher).
+
+**Tests:** `DashboardsTest` pins each new dashboard's variables and queries (mutation: drop a label from
+a query → red); every new series pre-registered at zero (B29's rule).
+
+**DoD:** the board row.
+
+## T7 — Tick retention in Postgres ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2
+
+**What it is (B33):** decide and build how long ticks stay in Postgres. Measured 2026-12-13 on the box:
+the database 1,192 MB, ticks 1,175 MB (98.6%), about 175 bytes a tick, growing about 0.6 GB a month for
+one market; the disk 10.2% of 75 GB. Since D39 the Parquet archive is the tick record, and `reload-ticks`
+is proven on production. **The likely shape** (Alex, 2026-12-13, not ruled): ~90 days of ticks in
+Postgres, older days only in Parquet, reloadable with `reload-ticks`. B33's trigger is the disk passing
+50% or NASDAQ landing, whichever first — so it follows T2.
+
+**Its design nod comes first** — it changes what the database holds. **For the nod:** the window; that a
+day is pruned only once its archive is verified present (fail closed, P9); how the prune runs (the daily
+job, its own `job_runs` row); whether the rule is a decision entry (Alex's call).
+
+**Tests:** a day inside the window kept; a day outside it pruned only when its archive is present, kept
+(and loud) when not (failure-mode, mutation: skip the archive check → red); the window's edge exact.
+
+**DoD:** the board row.
+
+## T8 — Release `v0.3.0` ⬜
+
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T6
+
+**What it is:** the epic proven on production. Two keys live — e.g. the platform demo key and a second
+key (which one is Alex's call); a market added mid-session on a running key with the other markets'
+ticks continuous; the restore drill per key (the runbook §6); the runbook updated for adding a key and
+adding a market.
+
+**For the nod:** whether T1 and T7 must be merged before the tag (Alex's call — the build order puts
+only T6 in front); the deploy's window (a weekend, as `v0.2.0` and `v0.2.1`); B14 if the added market is
+a key's third.
+
+**DoD:** the board row.

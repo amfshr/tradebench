@@ -10,7 +10,7 @@
 
 ---
 
-## B1 — Stream-jobs service (multi-user, multi-market capture)
+## B1 — Stream-jobs service (multi-user, multi-market capture) — its remainder folded into E10-T3–T5 (2026-12-13)
 
 **Captured** 2026-09-30 · **Likely home** a future epic (post-E1 spine) · **Trigger** E9 Operator Console gains save-credentials + save-jobs (Alex, 2026-10-03) · **Relates to** PRD §5.1 (stream-job setup), §2 (tenancy/admin) · D16 (one key per account; multi-user creds as encrypted DB data), D17 (DB topology) · IG playbook §7 (single-instance & single-key discipline) · E1-T5 slice C (the belt), E1-T7 (host ruling), E8 (multi-user goes real), E9 (the trigger) · architecture §3.4 (stream-jobs trajectory)
 
@@ -99,6 +99,13 @@ multi-user era / E8 — not re-litigated here; E9 is Alex's stated trigger.)
 | 1 — Alex, prod, 2 markets | `platform` (R10 — was `default-user`) | `ig-stream-live` | Alex `IG_LIVE_*` | `alex-live` |
 | 2 — Alex, demo, 3 markets | `platform` (R10 — was `default-user`) | `ig-stream-demo` | Alex `IG_DEMO_*` | `alex-demo` |
 | 3 — brother, his choice, several | new `users` row | `ig-stream-live` or `-demo` | his own `IG_*` set | `brother-…` |
+
+**Its remainder folded 2026-12-13 into E10** (the design session `docs/design/sessions/2026-12-13-multi-key-collection.md`, D41,
+D42; Alex): N jobs as N processes — one child process per **key** under a launcher, restarted only on a crash — and gap 1, the lock
+scoped per key, are **E10-T5**; the job model behind a `JobSource` interface (a local file now; E9-T8's fetch its second
+implementation) is **E10-T3**; the dynamic reload — a market added or removed on a live session, the others untouched, never a
+restart — is **E10-T4**; gap 3 is answered by one env file per key on the box (D42). The isolation findings above stand as the
+design intent D42 ruled. It leaves the backlog when those tickets merge.
 
 **Heartbeat fail-fast during a database outage** (captured here 2026-10-05 from the T9 outage drill) → graduated to
 **E1-T10 #22** (the PR #14 review's finding 22: `HealthProbe.publish()` one connection/batch per heartbeat, or
@@ -373,7 +380,7 @@ would meet the ceiling — the belt re-logs in about once a minute (the login ga
 `subscription_rejected` row per rebuild, markets never `connected_streaming`) but never `FEED_DEAD`. **Fix candidates:** count
 "connected but nothing confirmed for N minutes" toward the ceiling, or a config-shaped give-up.
 
-## B17 — A quarantined market's span counts as not observing
+## B17 — A quarantined market's span counts as not observing — folded into E10-T2 (2026-12-13)
 
 **Captured** 2026-10-17 (Alex's ruling at the E1-T6 PR; the re-review's N6) · **Likely home** the ticket that adds a second market (Dad's NASDAQ the likely trigger) · **Trigger** a second market in one collector · **Relates to** D25 (refined 2026-10-17), E1-T6's heal, `PostgresHealStore.observed`, `MARKET_QUARANTINED`
 
@@ -386,6 +393,9 @@ case cannot arise until a second market streams beside it.
 
 **The second market is ruled (2026-11-22, D40):** NASDAQ, its own ticket after the collector follow-ups — **B30**, where
 this ruling is built.
+
+**Folded 2026-12-13 into E10-T2** (the design session, D41, D42; Alex): built with NASDAQ beside the DAX on the platform demo
+key. It leaves the backlog when T2 merges.
 
 
 ## B18 — CI keeps no test reports; an intermittent store test
@@ -620,7 +630,7 @@ drops `severe` from the filter); the dashboard pushed to the stack via the Grafa
 counters at zero, increment ② — every series the dashboards read, including every event type at its fixed severity
 (`WATCHDOG_STALE` with both actions) — released as `v0.2.1`. It leaves the backlog when T17 merges.
 
-## B30 — NASDAQ as the second market (`IX.D.NASDAQ.CASH.IP`): the two-market design D25 left open
+## B30 — NASDAQ as the second market (`IX.D.NASDAQ.CASH.IP`): the two-market design D25 left open — folded into E10-T2 (2026-12-13)
 
 **Captured** 2026-11-22 (B26's design session, R3 → D40; Alex: "i agree with all your recommendations") · **Likely home**
 its own ticket after the collector follow-ups, with its own design nod (D13) — proposed on the board's next-session menu,
@@ -637,7 +647,11 @@ from its `market_quarantined` row to the process run's end, counts as not observ
 place:** the domain dashboard's `market` variable is multi-select (`deploy/grafana/collector-domain.json`). Per-second
 data stays derived from ticks (D40), for NASDAQ as for the DAX.
 
-## B31 — A one-sided IG candle counts as absent at IG, not a failed heal
+**Folded 2026-12-13 into E10-T2** (the design session on multiple keys, streams and users — record
+`docs/design/sessions/2026-12-13-multi-key-collection.md`, D41, D42; Alex): several markets on one key at startup, B17 built, a live check with
+two markets. It leaves the backlog when T2 merges.
+
+## B31 — A one-sided IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13)
 
 **Captured** 2026-12-13 (Alex's review of the heal's runs; ruling direction Alex, 2026-12-13) · **Likely home** one small
 collector-correctness ticket with **B32** — the two folded together; not cut · **Trigger** when convenient — a side ticket
@@ -652,7 +666,9 @@ On 2026-11-26 (US Thanksgiving) IG's price history returned a candle with no bid
 **Ruling direction (Alex, 2026-12-13):** treat a candle missing a side as absent at source — no bar written, the minute closed
 `tickless_at_source`, the candle noted in the run's detail. Small.
 
-## B32 — Record malformed updates as events
+**Folded 2026-12-13 into E10-T1** (collector correctness, with B32; Alex). It leaves the backlog when T1 merges.
+
+## B32 — Record malformed updates as events — folded into E10-T1 (2026-12-13)
 
 **Captured** 2026-12-13 (Alex's review of the heartbeat and the dashboards) · **Likely home** the same small
 collector-correctness ticket as **B31** — the two folded together · **Trigger** with B31 · **Relates to** E1-T5 (the event
@@ -665,7 +681,9 @@ showed an increase (born at 1, or before Grafana's 14-day window).
 **Direction (Alex, 2026-12-13):** write a `MALFORMED_UPDATE` event with the item name and a truncated raw update, counted so
 the dashboard shows it.
 
-## B33 — Tick retention in Postgres
+**Folded 2026-12-13 into E10-T1** (collector correctness, with B31; Alex). It leaves the backlog when T1 merges.
+
+## B33 — Tick retention in Postgres — folded into E10-T7 (2026-12-13)
 
 **Captured** 2026-12-13 (Alex, on the box) · **Likely home** a collector/ops ticket with its own design nod (D13) · **Trigger**
 decide when the disk passes 50% or NASDAQ lands, whichever first (Alex, 2026-12-13) · **Relates to** D39 (the Parquet archive is
@@ -675,3 +693,6 @@ Measured 2026-12-13 on the box: the database 1,192 MB, of which ticks 1,175 MB (
 0.6 GB a month for one market; the disk 10.2% of 75 GB. Since D39 the Parquet archive is the tick record, and `reload-ticks`
 is proven on production (49 days, every one whole). **The likely shape:** keep ~90 days of ticks in Postgres, older days
 only in Parquet, reloadable.
+
+**Folded 2026-12-13 into E10-T7** (the design session, D41, D42; Alex): its trigger is NASDAQ landing (E10-T2), so T7 follows T2,
+its own design nod first. It leaves the backlog when T7 merges.

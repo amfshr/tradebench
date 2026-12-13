@@ -714,3 +714,39 @@ subscription and no extra storage; IG's own second candles are added only if a s
 extremes the conflated tick stream can lose, as their own source (D25). **The DAX's hours** are recorded, not coded
 (`docs/reference/ig-dax-hours.md`: IG runs the epic on New York time). **Why:** the ticks are the superset (P6), and
 every limit has an order of magnitude to spare. B26 (R3–R5).
+
+## D41 — Users, keys and jobs: one demo and one live key per user; every job names its environment; public means every platform user — **Accepted** (2026-12-13, Alex)
+
+Every user logs in through Cloudflare Access — **invite-only**: Alex admits users, and no one else can sign up — and
+uploads their own IG keys: **at most one demo key and one live key each** (IG provisions no more per environment). A
+key is used only by its owner, can be **hard-deleted** by them at any time, and a live key's upload carries a warning: a
+live key is a trading credential, and IG has no read-only key. **Every job has a mandatory environment** (`demo` or
+`live`); the system sets up its streams — and, later, its trades — against that environment's key. Demo jobs stream
+demo markets; live streams will feed a later service that applies the patterns and trades. **Stream data is keyed on
+(user, source, market)**: with one key per environment the key is the source (`ig-stream-demo`, `ig-stream-live`), so
+the schema stands as it is. **Public** is an optional flag per stream meaning visible to every platform user;
+`control-service`'s read model shows a user their own data and everyone's public data, and two users streaming one
+market keep two copies (P8). **Quotas** — a cap on streams per user (e.g. three; paid tiers a horizon idea) — are the
+admin's, enforced by `control-service` when a job is saved; the collector enforces only IG's hard limits (20 markets a
+key: 40 subscriptions, two a market) and refuses an invalid job (P9). **Why:** IG's own provisioning makes a key and an
+environment one thing; keyed data and public reads then need no new dimension. Refines D16's multi-user era and D31's
+user model. Session record: `docs/design/sessions/2026-12-13-multi-key-collection.md` (R1–R5).
+
+## D42 — The multi-key collector: a launcher runs one process per key; a key's markets change in place, never by restart — **Accepted** (2026-12-13, Alex)
+
+A **launcher** — a separate small process in the collector's image, plain Java, no Spring, no Docker socket — runs
+**one child process per key**: it starts a key's child when the key gets its first job, stops it when the key's last
+job goes or the key is deleted, and restarts it **only on a crash**. The single-instance lock moves from global to per
+key. **A key's child changes its markets in place:** it watches its own job definition and reconciles — subscribing an
+added market on the live connection, unsubscribing a removed one — and never touches the others; the heal observes per
+market, so a market added mid-session is owed nothing from before it. The one restart is the key itself changed or
+deleted. **Each key heals and archives its own data** inside its child, on today's daily schedule, spending its own
+key's IG history allowance. **Jobs come from a source behind an interface:** a local file now; `control-service`'s
+nudge and fetch (D32) when E9-T8 lands, and the file slots out. Until then one env file per key on the box holds the
+credentials; the job file names a key and never holds a secret. **Monitoring:** Grafana is the admin's — an overview
+and a lookup dashboard, fed by a per-stream metric and the launcher's health, one healthchecks.io check for the
+launcher; each user's own pages (their jobs, keys, shared data, downloads) are E9's. **Why:** one process per key keeps
+one key's fatal fault from ending another's capture (B1's 2026-10-03 finding — the collector exits the JVM on fatal
+conditions); a restart to apply a change would lose every market's ticks for its seconds, and ticks cannot be healed
+— the heal refills whole minutes of bars, never ticks (Alex, correcting the first strawman); and there is no quiet hour
+to restart in, since markets trade at different times. Session record: R6–R10. Epic E10.

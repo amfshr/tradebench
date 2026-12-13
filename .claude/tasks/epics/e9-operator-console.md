@@ -272,6 +272,14 @@ deploy.
 
 **Type** build · **Branch** `—` · **Started** — · **Blocked by** T3, E1-T7
 
+**Trued 2026-12-13 (D41, D42 — the design session `docs/design/sessions/2026-12-13-multi-key-collection.md`):** B1's
+remainder is no longer the backlog's — it is **E10**: the launcher, one child process per key, the lock per key (E10-T5);
+the job model behind `JobSource`, a local file first (E10-T3); a key's markets changed in place (E10-T4). This ticket's
+collector consumer becomes **`JobSource`'s second implementation**, and the file slots out. A job now carries a mandatory
+environment (`demo` or `live`) and a key reference; a user holds at most one demo and one live key (D41). Not ruled by the
+session, surfaced for this ticket's nod: how a key's credentials, once saved encrypted in `control`, reach its child
+(until then, one env file per key on the box — D42).
+
 **What it is (R6, D32 (3)):** the write side of the control plane, after the read-only slices.
 Confirms D24 R5 — control on the command plane, never REST into the collector.
 - **The `control` jobs table + REST + pages.** A job: user, provider, account (the credential

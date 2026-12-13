@@ -20,8 +20,9 @@ and Parquet archive, the first live weekend's fixes, and the deploy — producti
 operating framework) is complete too (2026-11-22: G1 enforced by machine, the contract reviewed, D38), and the
 one-month review ruled D39–D40 (dumps leave the ticks to Parquet; NASDAQ next; per-second derived from ticks). E1 closed again
 2026-12-13 with **T17** (tick-free dumps and a restore drilled on production, counters at zero, `v0.2.1` live).
-Next (board): a design session on multiple accounts, streams per account and users — NASDAQ (B30), the
-multi-account collector, then E9's control plane.
+The multi-key design session the same day (D41–D42) gave **E10, multi-key
+collection**: one process per IG key under a launcher, markets changed in place, jobs from a file now and
+`control-service` later. Next (board): E10-T1 or T2, with its design nod.
 
 ## Read-first order
 
