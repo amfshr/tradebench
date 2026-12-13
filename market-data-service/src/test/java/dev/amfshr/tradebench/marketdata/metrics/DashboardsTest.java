@@ -197,6 +197,27 @@ class DashboardsTest {
         }
     }
 
+    @Test
+    void aDomainTrendOverSeveralMarketsKeepsThemApart() throws IOException {
+        // E10-T2: with NASDAQ beside the DAX, a trend summed across the picked markets mixes them — two markets' tick
+        // gaps make one meaningless distribution. Only the history points stay summed: they are the one key's budget.
+        // The heatmap's buckets are its axis; it reads whichever markets are picked.
+        Pattern byMarket = Pattern.compile("\\bby \\([^)]*\\bmarket\\b[^)]*\\)");
+        int checked = 0;
+        for (JsonNode panel : MAPPER.readTree(DIR.resolve("collector-domain.json").toFile()).path("panels")) {
+            if (!panel.path("type").asText().equals("timeseries") || panel.path("title").asText().startsWith("IG history points")) {
+                continue;
+            }
+            for (String expr : expressions(panel)) {
+                if (expr.contains("market=~\"$market\"")) {
+                    assertTrue(byMarket.matcher(expr).find(), panel.path("title").asText() + ": " + expr);
+                    checked++;
+                }
+            }
+        }
+        assertEquals(7, checked, "ticks, bars, missing minutes, heal outcomes, job runs, and the two tick-gap percentiles");
+    }
+
     /** Any matcher on an instance label, whatever its operator — the guard does not trust a value it has not seen. */
     private static final Pattern INSTANCE_MATCHER = Pattern.compile("\\b(service_)?instance(_id)?\\s*(=~|!~|!=|=)\\s*\"[^\"]*\"");
 }

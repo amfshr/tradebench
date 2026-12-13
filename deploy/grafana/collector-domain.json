@@ -222,7 +222,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Missing minutes found, by origin",
+      "title": "Missing minutes found, by market and origin",
       "description": "'stream' is the detector, live; 'heal' is the nightly check. Never add them together — they can be the same minutes.",
       "datasource": {
         "type": "prometheus",
@@ -235,8 +235,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (origin) (increase(tradebench_gap_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{origin}}"
+          "expr": "sum by (market, origin) (increase(tradebench_gap_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
+          "legendFormat": "{{market}} {{origin}}"
         }
       ],
       "fieldConfig": {
@@ -270,7 +270,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Minutes the heal looked for, by outcome",
+      "title": "Minutes the heal looked for, by market and outcome",
       "description": "'healed' came from IG's history; 'absent_at_source' means IG has no candle either — the market did not trade.",
       "datasource": {
         "type": "prometheus",
@@ -283,8 +283,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (outcome) (increase(tradebench_heal_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{outcome}}"
+          "expr": "sum by (market, outcome) (increase(tradebench_heal_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
+          "legendFormat": "{{market}} {{outcome}}"
         }
       ],
       "fieldConfig": {
@@ -378,7 +378,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Daily job runs, by job and outcome",
+      "title": "Daily job runs, by market, job and outcome",
       "description": "A missing day of runs is the alarm (D30).",
       "datasource": {
         "type": "prometheus",
@@ -391,8 +391,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (job_name, outcome) (increase(tradebench_jobs_runs_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{job_name}} {{outcome}}"
+          "expr": "sum by (market, job_name, outcome) (increase(tradebench_jobs_runs_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
+          "legendFormat": "{{market}} {{job_name}} {{outcome}}"
         }
       ],
       "fieldConfig": {
@@ -567,7 +567,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Tick gap percentiles",
+      "title": "Tick gap percentiles, by market",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -580,8 +580,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
-          "legendFormat": "p50"
+          "expr": "histogram_quantile(0.5, sum by (le, market) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
+          "legendFormat": "{{market}} p50"
         },
         {
           "refId": "B",
@@ -589,8 +589,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
-          "legendFormat": "p99"
+          "expr": "histogram_quantile(0.99, sum by (le, market) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
+          "legendFormat": "{{market}} p99"
         }
       ],
       "fieldConfig": {
