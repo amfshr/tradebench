@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 in progress** (started 2026-12-13, branch `e10-t1-collector-correctness`); T2–T8 not started.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`; ships with `v0.3.0` at T8 — production still on `v0.2.1`); **T2 next**, its design nod first; T2–T8 not started.
 
 ## Epic shape
 
@@ -41,9 +41,9 @@ limits and refuses an invalid job (P9).
 
 ---
 
-## T1 — Collector correctness 🔶 in progress
+## T1 — Collector correctness ✅ (done 2026-12-13 — PR #36, merged by Alex, merge `32c20bd`; not deployed — ships with `v0.3.0`, T8; started and the design nod held 2026-12-13, Alex — D13)
 
-**Type** build · **Branch** `e10-t1-collector-correctness` · **Started** 2026-12-13 · **Blocked by** —
+**Type** build · **Branch** `e10-t1-collector-correctness` (cut from main `0664e50`, 2026-12-13) · **Started** 2026-12-13 · **Blocked by** —
 
 **What it is:** two small findings from Alex's 2026-12-13 review of the heal and the dashboards,
 folded together (B31, B32). Independent of the rest of the epic.
@@ -106,6 +106,11 @@ the counter still counts it (R4);
 the counter series pre-registered at zero (B29's rule) and pinned in `DashboardsTest`.
 
 **DoD:** the board row.
+
+**Merged (2026-12-13).** PR #36, merged by Alex — GitHub stamps 2026-12-13T19:52:43Z — merge `32c20bd`; CI green on the head
+`492a7da` (`build`, `web`, GitGuardian). The PR body's figures: 31 mutants, all killed; the doctrine review pass-with-findings, all
+five fixed on the branch (`492a7da`); `./gradlew build` 542 tests green. Not deployed: production runs `v0.2.1`; T1 ships with
+`v0.3.0` (T8), as R5 ruled. The close-out is the board's Done history entry tagged E10-T1.
 
 ## T2 — Several markets on one key, at startup ⬜
 
