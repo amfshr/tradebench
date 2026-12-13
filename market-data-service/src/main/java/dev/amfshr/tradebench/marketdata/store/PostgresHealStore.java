@@ -30,7 +30,8 @@ import dev.amfshr.tradebench.marketdata.supervise.ReconnectClassifier;
  * REST source, so a healed minute is always told from a streamed one (P8). The collector was
  * observing only while it was streaming: within each boot ({@code service_start} to the last sign
  * of life before the next — the latest tick or event row), the spans a recorded
- * {@code connection_status} says streaming (D27's one rule). A boot starts not streaming; history
+ * {@code connection_status} says streaming (D27's one rule), up to the market's quarantine if the belt quarantined it
+ * in that boot (B17). A boot starts not streaming; history
  * recorded before either kind of row existed is taken as observed, as it was before them.
  * A pooled connection per call; the heal runs on the jobs thread only.
  */
@@ -120,7 +121,16 @@ public final class PostgresHealStore implements HealStore {
     public List<Window> observed(String epic, Instant from, Instant to) {
         List<Window> windows = new ArrayList<>();
         for (ProcessRun run : runs(epic)) {
-            streaming(epic, run.from(), run.to(), run.streamingAtStart(), windows);
+            List<Window> streamed = new ArrayList<>();
+            streaming(epic, run.from(), run.to(), run.streamingAtStart(), streamed);
+            @Nullable Instant quarantined = quarantinedAt(epic, run);
+            for (Window w : streamed) {
+                if (quarantined == null || !w.to().isAfter(quarantined)) {
+                    windows.add(w);
+                } else if (w.from().isBefore(quarantined)) {
+                    windows.add(new Window(w.from(), quarantined));
+                }
+            }
         }
         return windows.stream().filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }
@@ -189,6 +199,22 @@ public final class PostgresHealStore implements HealStore {
         if (streaming) {
             into.add(new Window(since, to));
         }
+    }
+
+    /** When the belt quarantined this market within the run, if it did: never re-admitted inside a process, so it
+     * observes nothing from then to the run's end (B17, D25 refined 2026-10-17) — whatever the connection said. */
+    private @Nullable Instant quarantinedAt(String epic, ProcessRun run) {
+        return instant("""
+                SELECT min(event_time_utc) FROM service_events
+                WHERE event_type = 'market_quarantined' AND instance = ? AND user_id = ? AND source_id = ? AND instrument_id = ?
+                  AND event_time_utc >= ? AND event_time_utc <= ?""", epic, (s, id) -> {
+                    s.setString(1, instance);
+                    s.setShort(2, userId);
+                    s.setShort(3, streamSourceId);
+                    s.setShort(4, id);
+                    s.setObject(5, Jdbc.utc(run.from()));
+                    s.setObject(6, Jdbc.utc(run.to()));
+                });
     }
 
     private @Nullable Instant lastSignBefore(String epic, Instant boot) {

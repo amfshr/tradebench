@@ -35,6 +35,7 @@ import dev.amfshr.tradebench.marketdata.heal.Window;
 class PostgresHealStoreTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
+    private static final String NASDAQ = "IX.D.NASDAQ.CASH.IP";
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private PostgresStore stream;
     private PostgresObservabilityStore events;
@@ -145,6 +146,57 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void aQuarantinedMarketObservesNothingFromItsQuarantineToTheRunsEndWhileTheOtherMarketDoes() {
+        // B17: the connection streams on, so only the market's own row says it stopped observing — and a
+        // quarantine is never lifted inside a process, so the stream coming back after an outage does not lift it
+        lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(DAX, "2026-10-15T10:15:30Z");
+        status("2026-10-15T10:30:00Z", "DISCONNECTED:WILL-RETRY");
+        status("2026-10-15T11:00:00Z", "CONNECTED:WS-STREAMING");
+        status("2026-10-15T12:00:00Z", "CONNECTED:WS-STREAMING"); // the run's last sign of life
+        lifecycle(EventType.SERVICE_START, "2026-10-15T13:00:00Z");
+        status("2026-10-15T13:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(NASDAQ, "2026-10-15T14:00:00Z"); // the later run's: it reaches back into no earlier one
+        Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
+
+        List<Window> dax = heal.observed(DAX, at("00:00:00"), dayEnd);
+        List<Window> nasdaq = heal.observed(NASDAQ, at("00:00:00"), dayEnd);
+
+        assertEquals(List.of(new Window(at("08:00:05"), at("10:15:30"))), dax.subList(0, 1),
+                "observed up to the quarantine's own instant, and not after the outage either");
+        assertEquals(2, dax.size());
+        assertEquals(at("13:00:05"), dax.get(1).from(), "the next run starts afresh: a quarantine never leaks across a boot");
+        assertEquals(List.of(new Window(at("08:00:05"), at("10:30:00")), new Window(at("11:00:00"), at("12:00:00"))),
+                nasdaq.subList(0, 2), "the other market observes as the connection says");
+        assertEquals(new Window(at("13:00:05"), at("14:00:00")), nasdaq.get(2));
+        assertEquals(3, nasdaq.size());
+    }
+
+    @Test
+    void aMarketQuarantinedTwiceInOneRunStoppedObservingAtTheFirst() {
+        // a refused unsubscribe escalates to a rebuild, and the market can be judged again: the first row is when it stopped
+        lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(DAX, "2026-10-15T09:00:00Z");
+        quarantined(DAX, "2026-10-15T09:20:00Z");
+
+        assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00"))),
+                heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+    }
+
+    @Test
+    void aQuarantineAtTheInstantAMarketWouldStartObservingLeavesItUnobservedAllRun() {
+        // the boundary: the quarantine row and the first streaming status at the same instant — nothing observed
+        lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(DAX, "2026-10-15T08:00:05Z");
+
+        assertEquals(List.of(), heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+        assertEquals(1, heal.observed(NASDAQ, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")).size());
+    }
+
+    @Test
     void historyBeforeAnyBootWasRecordedIsObservedToItsLastSignOfLife() throws Exception {
         // pre-E1-T6 history: no boot rows existed yet — taking it as unobserved would ask IG for every
         // minute of it and spend the week's allowance on days the stream did capture
@@ -206,6 +258,11 @@ class PostgresHealStoreTest extends PostgresTestBase {
     private void status(String iso, String status) {
         events.write(ServiceEvent.of(EventType.CONNECTION_STATUS, Instant.parse(iso))
                 .withDetail(MAPPER.createObjectNode().put("status", status)));
+    }
+
+    private void quarantined(String epic, String iso) {
+        events.write(ServiceEvent.of(EventType.MARKET_QUARANTINED, Instant.parse(iso)).forEpic(epic)
+                .withDetail(MAPPER.createObjectNode().put("code", "21").put("leg", "PRICE")));
     }
 
     private void lifecycle(EventType type, String iso) {
