@@ -19,6 +19,9 @@
 **Reopened 2026-11-22 for T17** (Alex: "yes cut the follow-ups ticket and do the nod") — the collector follow-ups after the
 first month, from B26's design session (D39) and backlog B29, B25, B22, B28. E1 closes again when T17 merges (T17 §).
 
+**Status: ✅ complete again 2026-12-13** (Alex closed T17: "yes to all") — T1–T17 done, no ticket open; `v0.2.1` in production
+since 2026-11-22 (T17 § "Done (2026-12-13)").
+
 ## Epic shape
 
 **Dependency spine:** T2 (session/REST) → T3 (streaming) → T4 (persistence) → T5 (resilience)
@@ -2102,7 +2105,7 @@ Alex approved the close-out 2026-10-31 ("yes do both, close out the epic").
 - **E1 closes with T16.** Then a week of monitoring, then the project pauses with no fixed return date; the re-entry point is
   backlog B26 (the board's next-session menu).
 
-## T17 — Collector follow-ups after the first month 🔶 (born and started 2026-11-22; the design nod held 2026-11-22, Alex — D13; E1 reopened for it)
+## T17 — Collector follow-ups after the first month ✅ (done 2026-12-13 — PR #35, merged by Alex 2026-11-22, merge `ce3f550`; `v0.2.1` deployed 2026-11-22; born and started 2026-11-22; the design nod held 2026-11-22, Alex — D13; E1 reopened for it — complete; closes E1 again)
 
 **Type** build · **Branch** `e1-t17-collector-follow-ups` (cut from main `5037fa5`, 2026-11-22) · **Started** 2026-11-22 · **Blocked by** —
 
@@ -2161,3 +2164,26 @@ the first tick-free dump.
 **Relates to:** D39 (amends D34's backup line) · D34 R4 (the nightly dump, its retention) · D37 · E1-T6 (the Parquet archive)
 · E1-T7 (`deploy/backup.sh`, the runbook) · E1-T16 (`CollectorMetrics`, `JobMetrics`, `DashboardsTest`, the dashboards) ·
 backlog B22, B25, B28, B29 (folded in 2026-11-22) · B30 (NASDAQ, next after this ticket — D40).
+
+### Done (2026-12-13)
+
+Alex closed it 2026-12-13 ("yes to all").
+
+- **Merged:** PR #35 (`e1-t17-collector-follow-ups` → `main`), merged by Alex — GitHub stamps 2026-11-22T19:26:00Z — merge
+  `ce3f550`. Increments as committed: ① `45d64ce` · ② `4d48792` · ③ `0fd09aa` · ④ `e5cfe80` · ⑤ `229e234` · ⑥ `2c6fb9e` ·
+  `6451689` (the mirror's rclone config notice) · `29187b4` (the doctrine review's findings); ⑦'s drill record `e13a1da`,
+  docs-only on `main`. 528 tests (the PR body's figure). The branch not yet deleted (on `origin` 2026-12-13).
+- **Released and deployed:** `v0.2.1` tagged on `ce3f550`; the Release workflow run 45060872194 succeeded; deployed
+  2026-11-22 19:31Z (Alex).
+- **Since the deploy** (Alex, 2026-12-13): the nightly dumps tick-free, 0.77–1.2 MB a night since 2026-11-23 (up to 38.8 MB
+  before); R2 down to 112 MiB from 393.
+- **The restore, drilled twice on the Mac** (runbook §6): production's 2026-11-22 dump — 31 days back, identical to a full
+  restore; the first tick-free dump, 2026-11-26 — 35 days, 5,189,075 ticks, 94 s.
+- **The box-side step 2 on production** (2026-12-13, Alex — the doctrine review's finding 4): `reload-ticks` over the archive,
+  49 days 2026-10-16..2026-12-11, every day whole, 0 inserted, exit 0.
+- **DoD:** the dump excludes ticks, and a restore drilled on real data and recorded — met · every dashboard series at 0 from
+  startup — met (live since `v0.2.1`; e.g. the jobs panel counted 4 of 4 runs the first week) · the warnings panel shows ERROR
+  lines — met · the mirror script works — met · every behavioural test mutation-verified — met · the doctrine review before the
+  PR — met (pass-with-findings, all fixed) · `v0.2.1` deployed and validated live — met · B28 done — met (captured 2026-11-22).
+- **E1 closes again with T17** — T1–T17 done, no ticket open. Next (the board's next-session menu, 2026-12-13): a design
+  session on multiple accounts, streams and users; the collector-correctness side ticket (backlog B31 + B32).

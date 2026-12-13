@@ -28,6 +28,18 @@ The hours move with the **US** clock change, not the EU one: on 2026-10-25 (the 
   and the US cash open (09:30 New York — 14:30 UTC in US winter; 14:00–16:00 UTC ran ~11,000 ticks an hour in
   November).
 
+## Thursdays since 2026-12-03
+
+Observed 2026-12-13 from the heal's runs and the archive. Since 2026-12-03, IG marks **Thursday 22:00–23:00 UTC** (the thin
+hour, US winter time) as not dealing:
+
+- The heal counted 1,381 expected minutes on 2026-12-10.
+- Quotes kept flowing in that hour: 208 ticks on 12-03, 461 on 12-10. IG had no candles for it, though.
+- Earlier Thursdays (2026-11-12, 11-19) were normal.
+- On 2026-11-26 (US Thanksgiving) the hour was empty.
+
+Whether this continues, and why, is not known.
+
 ## Reading it
 
 - A tick is a conflated price snapshot (Lightstreamer MERGE mode), not every trade; up to 11 arrived in one second.

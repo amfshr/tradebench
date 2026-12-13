@@ -18,9 +18,10 @@ hardened through every finding of its independent review, proven against real ca
 a replay rig in acceptance mode and re-reviewed as a whole, the `platform` user, and the daily heal
 and Parquet archive, the first live weekend's fixes, and the deploy — production on IG demo since 2026-10-18 on a Hetzner box, archiving to R2, and the shadow-diff week: Tradebench is the primary capture, the Python prototype retired, D36; and the collector's metrics and Grafana dashboards, `v0.2.0` deployed 2026-10-31). E0 (the AI
 operating framework) is complete too (2026-11-22: G1 enforced by machine, the contract reviewed, D38), and the
-one-month review ruled D39–D40 (dumps leave the ticks to Parquet; NASDAQ next; per-second derived from ticks). E1 is
-reopened for **T17**, the collector follow-ups (D39's backups and restore drill, B29 → `v0.2.1`, B25), in progress
-from 2026-11-22; then NASDAQ (B30), then E9 (board).
+one-month review ruled D39–D40 (dumps leave the ticks to Parquet; NASDAQ next; per-second derived from ticks). E1 closed again
+2026-12-13 with **T17** (tick-free dumps and a restore drilled on production, counters at zero, `v0.2.1` live).
+Next (board): a design session on multiple accounts, streams per account and users — NASDAQ (B30), the
+multi-account collector, then E9's control plane.
 
 ## Read-first order
 

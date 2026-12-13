@@ -475,6 +475,11 @@ the archive does not.
 it (the heal finds IG has no candles there either). Overnight runs ~5,000–7,000 ticks an hour. The hour moves with the US
 clock change, not the EU one. A per-market, per-hour threshold learnt from the archive would see this hour as quiet, not dead.
 
+**Note 2026-12-13 — the feed thinned in December (Alex's review of the archive).** About 40% fewer ticks from the week of
+2026-11-30: 160–206k ticks a weekday in October and November, 103–124k in December; the busy hours' seconds carrying a tick
+fell from 95% to 89%. Partly a calmer market — the week of 11-30 ranged 274 points a day — but the week of 12-07 moved
+normally (426 points a day) on fewer ticks. Nothing was lost.
+
 ## B25 — A weekly mirror of the R2 bucket on the Mac — folded into E1-T17 (2026-11-22)
 
 **Captured** 2026-10-25 (Alex: "a weekly backup job that I can set to run on the Mac to file and backup all the stored objects in R2") · **Likely home** an ops follow-up (E1, after T16) — small · **Trigger** Alex's call — he asked for it after the E1 close-out · **Relates to** D34 R4 (the dumps and Hetzner's backups) · E1-T6 (the Parquet archive) · B22 · G1 (the R2 credentials stay out of the repo)
@@ -619,7 +624,8 @@ counters at zero, increment ② — every series the dashboards read, including 
 
 **Captured** 2026-11-22 (B26's design session, R3 → D40; Alex: "i agree with all your recommendations") · **Likely home**
 its own ticket after the collector follow-ups, with its own design nod (D13) — proposed on the board's next-session menu,
-not cut · **Trigger** the follow-ups ticket (E1-T17, cut 2026-11-22) done, and Alex cuts it · **Relates to** D40 · D25 (refined 2026-10-17: a
+not cut · **Trigger** the follow-ups ticket (E1-T17, cut 2026-11-22) done — ✅ closed 2026-12-13 — and Alex cuts it; first, the
+design session on multiple accounts, streams and users the board's menu names next (Alex, 2026-12-13) · **Relates to** D40 · D25 (refined 2026-10-17: a
 quarantined market counts as not observing, built "when a second market arrives") · B17 (that ruling) · B14 (the session
 verdict's `≥ 2`, its nod at the third market) · B28 (the pacer's captured discovery, wanted before a second market leans on
 it) · E1-T16 (the dashboards) · PRD §7 ("DAX and NASDAQ first") · `docs/design/sessions/2026-11-22-the-one-month-review.md`
@@ -630,3 +636,42 @@ settles:** the witness-quarantine path with two markets in one collector, and B1
 from its `market_quarantined` row to the process run's end, counts as not observing, so the heal asks IG. **Already in
 place:** the domain dashboard's `market` variable is multi-select (`deploy/grafana/collector-domain.json`). Per-second
 data stays derived from ticks (D40), for NASDAQ as for the DAX.
+
+## B31 — A one-sided IG candle counts as absent at IG, not a failed heal
+
+**Captured** 2026-12-13 (Alex's review of the heal's runs; ruling direction Alex, 2026-12-13) · **Likely home** one small
+collector-correctness ticket with **B32** — the two folded together; not cut · **Trigger** when convenient — a side ticket
+(the board's next-session menu, 2026-12-13) · **Relates to** E1-T6 (the heal) · `docs/design/tech-notes.md` §4 (never
+guess about ambiguous wire data) · `ig-client`'s `IgRestClient` (`price point missing required field`) · D25 · P8
+
+On 2026-11-26 (US Thanksgiving) IG's price history returned a candle with no bid. The heal refuses partial candles (tech-notes
+§4: never guess), so it failed that day four nights running, 2026-11-27..11-30
+(`IllegalStateException: price point missing required field 'bid'`), until the day aged out of the 7-day lookback. The day's
+140 missing minutes stay open.
+
+**Ruling direction (Alex, 2026-12-13):** treat a candle missing a side as absent at source — no bar written, the minute closed
+`tickless_at_source`, the candle noted in the run's detail. Small.
+
+## B32 — Record malformed updates as events
+
+**Captured** 2026-12-13 (Alex's review of the heartbeat and the dashboards) · **Likely home** the same small
+collector-correctness ticket as **B31** — the two folded together · **Trigger** with B31 · **Relates to** E1-T5 (the event
+log) · E1-T16 (the malformed-updates counter, the dashboards) · D25 (`service_events` v2) · P9
+
+The heartbeat showed `malformed=1` between 2026-11-22 and 2026-11-30, but what IG sent is unrecoverable: `Buffers.onMalformed`
+only counts it; the `MALFORMED_UPDATE` event type exists but nothing writes it; and the per-market observable counter never
+showed an increase (born at 1, or before Grafana's 14-day window).
+
+**Direction (Alex, 2026-12-13):** write a `MALFORMED_UPDATE` event with the item name and a truncated raw update, counted so
+the dashboard shows it.
+
+## B33 — Tick retention in Postgres
+
+**Captured** 2026-12-13 (Alex, on the box) · **Likely home** a collector/ops ticket with its own design nod (D13) · **Trigger**
+decide when the disk passes 50% or NASDAQ lands, whichever first (Alex, 2026-12-13) · **Relates to** D39 (the Parquet archive is
+the tick record; `reload-ticks`) · E1-T17 (`reload-ticks` proven on production 2026-12-13) · B23 · B30 · D34 (the box)
+
+Measured 2026-12-13 on the box: the database 1,192 MB, of which ticks 1,175 MB (98.6%) — about 175 bytes a tick, growing about
+0.6 GB a month for one market; the disk 10.2% of 75 GB. Since D39 the Parquet archive is the tick record, and `reload-ticks`
+is proven on production (49 days, every one whole). **The likely shape:** keep ~90 days of ticks in Postgres, older days
+only in Parquet, reloadable.

@@ -185,6 +185,9 @@ a full restore of the same dump day by day — every day's count and every tick'
 **Drilled again 2026-11-26 on the first tick-free dump** (production's 2026-11-26 02:30 dump, 0.86 MB where the full
 ones had reached 38.8 MB): restored as it is, it held no tick rows and the `ticks` table with its three indexes, 40,078
 bars and 500 events; `reload-ticks` then brought back 35 archived days, 5,189,075 ticks, in 94 seconds, every day whole.
+**And step 2 run on production itself, 2026-12-13** (E1-T17's last evidence): the archive copied to the box and
+`reload-ticks` run through `docker compose run` exactly as above, over 2026-10-16..2026-12-11 — 49 days, every one
+whole, 0 inserted (every tick already present), exit 0. The box-side commands work where a real restore would run them.
 
 A whole-box failure is faster from Hetzner's daily backup: restore the server from the console, then check the
 collector came back (§2).
