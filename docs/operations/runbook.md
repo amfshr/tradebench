@@ -138,6 +138,18 @@ market_data=# \password market_data_app
 ```
 Then put the same value in both env files and restart `market-data`.
 
+### Adding or removing a market (E10-T2; until E10-T4 changes markets in place)
+
+The markets are fixed at startup: `TRADEBENCH_EPICS` in `/etc/tradebench/market-data.env`, comma-separated (at most 20
+a key — IG allows 40 subscriptions a connection, two a market). Edit it, then restart the collector as above. **The
+restart costs every market its ticks for those seconds, and ticks cannot be recovered** (the heal refills whole
+minutes of bars, never ticks) — choose a quiet moment for the markets already streaming. Then check:
+- the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
+- the next morning, the new market's `heal` and `archive` rows in `job_runs`, and its folder
+  `<user>/<source>/<market>/<day>` in R2. The heal never asks IG for minutes before a market's first record.
+Removing a market stops its capture and its daily jobs, so its last day is never healed or archived — remove it
+after the 00:10 UTC jobs have done the day after its last tick. Its data stays.
+
 ## 6. Restoring from a dump
 
 A dump holds everything but the ticks' rows (D39); the ticks come back from the Parquet archive in a second step.
