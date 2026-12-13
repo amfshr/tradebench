@@ -41,8 +41,10 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     public record StateChange(String epic, Instant atUtc, String dealFlag) {
     }
 
-    /** A malformed update as it came, for the pump to record (E10-T1, B32): its market, item and fields. */
-    public record Malformed(String epic, String itemName, Map<String, @Nullable String> fields) {
+    /** A malformed update as it came, for the pump to record (E10-T1, B32): its market, its subscription ({@code PRICE}
+     * or {@code CHART} — the item itself never leaves the callback: a price item carries the account id, G1) and its
+     * fields. */
+    public record Malformed(String epic, String subscription, Map<String, @Nullable String> fields) {
     }
 
     /** Malformed updates waiting for the pump; past this many the rest are only counted. */
@@ -148,7 +150,9 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     public void onMalformed(String epic, String itemName, Map<String, @Nullable String> fields) {
         malformedUpdates.incrementAndGet();
         market(epic).malformed.increment();
-        malformed.offer(new Malformed(epic, itemName, Collections.unmodifiableMap(new LinkedHashMap<>(fields))));
+        int colon = itemName.indexOf(':');
+        malformed.offer(new Malformed(epic, colon < 0 ? itemName : itemName.substring(0, colon),
+                Collections.unmodifiableMap(new LinkedHashMap<>(fields))));
     }
 
     private Market market(String epic) {

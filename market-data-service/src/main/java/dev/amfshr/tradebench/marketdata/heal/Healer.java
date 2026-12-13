@@ -113,7 +113,7 @@ public final class Healer implements DayPhase {
                     filled.add(candle.snapshotTimeUtc());
                 }
                 store.writeHealed(bars);
-                empty.addAll(history.empty()); // IG's empty minute: no bar, so its gap closes tickless_at_source
+                empty.addAll(history.empty());
                 if (!pumpCanSee(run, processRuns)) {
                     store.recordHealedGap(epic, run, clock.wallInstant(), outcome(run, states, filled, store.healedMinutes(epic,
                             run.from(), run.to().plusSeconds(60))));

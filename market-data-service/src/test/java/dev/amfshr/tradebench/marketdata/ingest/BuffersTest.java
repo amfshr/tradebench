@@ -134,7 +134,7 @@ class BuffersTest {
 
         Buffers.Malformed queued = queues.pollMalformedNow();
         assertEquals(DAX, queued.epic());
-        assertEquals("PRICE:AB12CE:" + DAX, queued.itemName());
+        assertEquals("PRICE", queued.subscription(), "the item, account id and all, stays on the callback (G1)");
         Map<String, @Nullable String> expected = new HashMap<>();
         expected.put("TIMESTAMP", "garbage");
         expected.put("BIDPRICE1", null);

@@ -135,8 +135,8 @@ eight bids and asks `null` and a volume of 8. The client then refused the whole 
 missing required field 'bid'" — the first field it happened to check), so the heal failed that day
 four nights running until it left the 7-day lookback, and all 140 of the day's missing minutes stayed
 open over one minute IG had no price for. Since E10-T1 the client reports exactly that shape as an `EmptyCandle` beside the candles
-(`ig-client`'s `PriceHistory.empty`): no bar is written for it, its minute closes
-`tickless_at_source`, and the run's detail lists it under `emptyCandles` with its volume. IG
+(`ig-client`'s `PriceHistory.empty`): no bar is written for it, so its minute stays unfilled — a
+gap holding nothing else closes `tickless_at_source` — and the run's detail lists it under `emptyCandles` with its volume. IG
 charges a point for it like any candle. Any *other* partial candle — one side missing, one price
 left — is still refused: only a shape seen on the wire is typed, never a guess.
 

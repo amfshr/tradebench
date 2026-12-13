@@ -205,6 +205,24 @@ class IgRestClientTest {
     }
 
     @Test
+    void aPageOfOnlyAnEmptyCandleIsStillCheckedForTheOffsetIgServedAt() {
+        // IG at +1h answering a request sent at +0: the empty minute's stamps say so, though 21:03Z lies inside the
+        // asked window — unchecked, the wrong minute would close tickless_at_source
+        String body = """
+                {"prices":[{"snapshotTime":"2026/11/26 22:03:00","snapshotTimeUTC":"2026-11-26T21:03:00",
+                  "openPrice":{"bid":null,"ask":null,"lastTraded":null},"closePrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "highPrice":{"bid":null,"ask":null,"lastTraded":null},"lowPrice":{"bid":null,"ask":null,"lastTraded":null},
+                  "lastTradedVolume":8}],
+                 "metadata":{"allowance":{"remainingAllowance":1,"totalAllowance":2,"allowanceExpiry":3},
+                  "pageData":{"pageSize":6,"pageNumber":1,"totalPages":1}}}""";
+        transport.enqueue(FakeTransport.json(200, body));
+
+        AccountZoneMismatch thrown = assertThrows(AccountZoneMismatch.class, () -> client.minuteCandlesBetween(onUtc(),
+                DAX_EPIC, Instant.parse("2026-11-26T21:00:00Z"), Instant.parse("2026-11-26T21:05:00Z")));
+        assertEquals(Duration.ofHours(1), thrown.observedOffset());
+    }
+
+    @Test
     void aCandleMissingOnlySomeOfItsPricesIsStillRefused() {
         // only the captured shape is IG's empty minute: one side gone on every point is a guess we never made
         String body = """

@@ -173,8 +173,7 @@ public final class Pump implements Runnable {
                 .withDetail(mapper.createObjectNode().put("dealFlag", state.dealFlag())));
     }
 
-    // The subscription, never the item: a price item carries the account id (G1). Values cut at the bound; a market's
-    // day stops at the cap, its last event saying so — the counter still counts every one.
+    // Values cut at the bound; a market's day stops at the cap, its last event saying so — the counter still counts every one.
     private void recordMalformed(Buffers.Malformed update) {
         Instant now = clock.wallInstant();
         LocalDate day = LocalDate.ofInstant(now, ZoneOffset.UTC);
@@ -187,8 +186,7 @@ public final class Pump implements Runnable {
             return;
         }
         ObjectNode detail = mapper.createObjectNode();
-        int colon = update.itemName().indexOf(':');
-        detail.put("subscription", colon < 0 ? update.itemName() : update.itemName().substring(0, colon));
+        detail.put("subscription", update.subscription());
         ObjectNode fields = detail.putObject("fields");
         boolean truncated = false;
         for (Map.Entry<String, @Nullable String> field : update.fields().entrySet()) {
