@@ -756,3 +756,33 @@ market again) · **Trigger** E10-T4's design nod · **Relates to** B17 · E10-T2
 `Healer.pumpCanSee` assumes a process running before and past a gap means the pump writes its `bar_gaps` row; a quarantined
 market's pump never seals another bar in that process, so neither the pump nor the heal records the gap. Bookkeeping only —
 the healed bars land. Already true for OPEN minutes after a quarantine; B17 extends it to UNKNOWN ones.
+
+## B36 — A teaching resubscribe at a market's learned reopen
+
+**Captured** 2026-12-13 (Alex: "yes add both to the backlog") · **Likely home** a belt ticket after E10's spine, or alongside
+E10-T4 (it touches the watchdog's per-market state) · **Trigger** Alex's call — not cut, not scheduled · **Relates to** D29 · D25 ·
+D35 · B24 · Field Manual ch. 08 (`docs/field-manual/market-data-service/08-the-resilience-belt.md`) · B37
+
+Today the watchdog's bounded stand-down (D29 (1); `StalenessWatchdog.teachingRemedies`, `Tuning.standDownTeach` = 12 h) re-asks
+a stood-down market once per 12 h, timed from when it stood down — the only guard against a server-side zombie subscription
+hiding behind a closed flag. A normal open needs no timer: IG's DEAL flag arrives in-band and ends the stand-down at once. But a
+zombie formed while the market is closed loses ticks from the reopen to the next teaching tick — up to 12 h (on an undisturbed
+weekend, DAX closes Fri 22:00 UTC so teaching falls Sun 22:00, an hour before the 23:00 open; a weekend restart shifts the
+phase).
+
+The flag changes are already recorded (`market_state_change` events), so the collector could learn each market's usual reopen
+from its own history and schedule one extra teaching resubscribe a few minutes after it — shrinking the zombie's worst case to
+minutes. **It must not become a calendar:** the learned time only schedules an extra check, never decides open/closed (D25,
+D35; the one-month review's R5, "the hours recorded, not coded"; `docs/reference/ig-dax-hours.md`). Bars in such a window are
+healed already; only ticks are at stake.
+
+## B37 — Log the teaching resubscribe at INFO, not WARN
+
+**Captured** 2026-12-13 (Alex: "yes add both to the backlog") · **Likely home** — (small; not placed) · **Trigger** Alex's call —
+not cut, not scheduled · **Relates to** D29 · D37 · E1-T16 (the dashboards) · B29 · B36
+
+`WATCHDOG_STALE` is WARN in the event catalogue (`EventType`), so a scheduled teaching resubscribe (`signal:
+STAND_DOWN_TEACHING`, seen 2026-12-13 ~10:00 UTC on the DAX over the weekend) lands on the operations dashboard's *Warnings and
+errors* panel as if something went wrong — it is routine housekeeping. Record it at INFO (the event's severity for that signal,
+as RECONNECT's replayed INFO already does — keep its series pre-registered at zero, B29's rule) or give it its own event type;
+the nod chooses. D37's log convention applies. Small.
