@@ -8,6 +8,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 
@@ -83,7 +84,7 @@ class CollectorMetricsTest {
         buffers.onTick(tick(DAX, 2, "25001.0"));
         buffers.onSealedBar(bar(1));
         buffers.onSealedBar(bar(2));
-        buffers.onMalformed(DAX, "PRICE:AB12CE:" + DAX);
+        buffers.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of());
 
         Collection<MetricData> all = reader.collectAllMetrics();
 
@@ -283,6 +284,8 @@ class CollectorMetricsTest {
                     .put("action", action).build()), "a watchdog verdict on the market: " + action);
         }
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "BAR_GAP").put("severity", "WARN").build()));
+        assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MALFORMED_UPDATE").put("severity", "WARN").build()),
+                "a malformed update's event, on its market (E10-T1)");
         assertEquals(0, value(metric(reader.collectAllMetrics(), CollectorMetrics.GAP_MINUTES).getLongSumData().getPoints(),
                 DAX_DIMS.toBuilder().put("origin", "stream").build()));
         assertTrue(events.stream().allMatch(p -> p.getValue() == 0), "nothing has happened yet");

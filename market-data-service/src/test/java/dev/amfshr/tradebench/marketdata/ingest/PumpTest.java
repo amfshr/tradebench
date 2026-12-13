@@ -1,6 +1,7 @@
 package dev.amfshr.tradebench.marketdata.ingest;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -15,9 +16,13 @@ import java.util.function.Consumer;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.jspecify.annotations.Nullable;
+
+import com.fasterxml.jackson.databind.JsonNode;
 import org.junit.jupiter.api.Test;
 
 import dev.amfshr.tradebench.marketdata.events.LogLine;
@@ -139,6 +144,108 @@ class PumpTest {
         assertEquals(4, worked, "bar + state + two ticks were all drained");
         assertEquals(3, pump.writtenCount(),
                 "writtenCount is sink writes — observability events are not sink writes");
+    }
+
+    // --- malformed updates become events (E10-T1, B32) ------------------------------------------
+
+    private static final String FTSE = "IX.D.FTSE.DAILY.IP";
+    private static final String SIXTY_FOUR = "0123456789".repeat(6) + "abcd";
+
+    private Pump malformedPump(Buffers queues, RecordingEventLog events, FakeClock clock) {
+        return new Pump(queues, new RecordingSink(), new GapDetector(), new FakeGapStore(), bestEffort(events), NO_SLEEP,
+                clock, BACKOFF, LOG_NOWHERE, NO_DEATH);
+    }
+
+    @Test
+    void aMalformedUpdateBecomesOneEventNamingItsSubscriptionNeverTheItem() {
+        Buffers queues = new Buffers(10, () -> 0L);
+        RecordingEventLog events = new RecordingEventLog();
+        FakeClock clock = new FakeClock(Instant.parse("2026-11-25T14:30:00Z"));
+        Map<String, @Nullable String> fields = new LinkedHashMap<>();
+        fields.put("TIMESTAMP", "garbage");
+        fields.put("BIDPRICE1", null);
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, fields);
+
+        int worked = malformedPump(queues, events, clock).drainOnce();
+
+        assertEquals(1, worked);
+        assertEquals(1, events.written.size());
+        ServiceEvent event = events.written.getFirst();
+        assertEquals(EventType.MALFORMED_UPDATE, event.type());
+        assertEquals(Severity.WARN, event.severity());
+        assertEquals(DAX, event.epic());
+        assertEquals(Instant.parse("2026-11-25T14:30:00Z"), event.eventTimeUtc(), "when the pump met it: the update's own stamp may be the broken part");
+        assertEquals("{\"subscription\":\"PRICE\",\"fields\":{\"TIMESTAMP\":\"garbage\",\"BIDPRICE1\":null}}",
+                event.detail().toString(), "the account id in the item never reaches the row (G1)");
+    }
+
+    @Test
+    void aChartUpdatesSubscriptionIsChart() {
+        Buffers queues = new Buffers(10, () -> 0L);
+        RecordingEventLog events = new RecordingEventLog();
+        queues.onMalformed(DAX, "CHART:" + DAX + ":1MINUTE", Map.of("UTM", "1"));
+
+        malformedPump(queues, events, new FakeClock()).drainOnce();
+
+        assertEquals("CHART", events.written.getFirst().detail().get("subscription").asText());
+    }
+
+    @Test
+    void aFieldValueIsKeptToSixtyFourCharactersAndACutOneSaysSo() {
+        Buffers queues = new Buffers(10, () -> 0L);
+        RecordingEventLog events = new RecordingEventLog();
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", SIXTY_FOUR));
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", SIXTY_FOUR + "e"));
+
+        malformedPump(queues, events, new FakeClock()).drainOnce();
+
+        JsonNode exactly = events.written.get(0).detail();
+        assertEquals(SIXTY_FOUR, exactly.get("fields").get("TIMESTAMP").asText(), "exactly at the bound: whole");
+        assertFalse(exactly.has("truncated"));
+        JsonNode onePast = events.written.get(1).detail();
+        assertEquals(SIXTY_FOUR, onePast.get("fields").get("TIMESTAMP").asText(), "one past: cut to the bound");
+        assertTrue(onePast.get("truncated").asBoolean());
+    }
+
+    @Test
+    void aMarketsHundredthMalformedEventOfTheDaySaysItIsTheLastAndTheRestAreOnlyCounted() {
+        Buffers queues = new Buffers(10, () -> 0L);
+        RecordingEventLog events = new RecordingEventLog();
+        FakeClock clock = new FakeClock(Instant.parse("2026-11-25T00:00:00Z"));
+        Pump pump = malformedPump(queues, events, clock);
+        for (int i = 0; i < 101; i++) {
+            queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", String.valueOf(i)));
+        }
+        queues.onMalformed(FTSE, "PRICE:AB12CE:" + FTSE, Map.of("TIMESTAMP", "x"));
+
+        pump.drainOnce();
+
+        List<ServiceEvent> dax = events.written.stream().filter(e -> DAX.equals(e.epic())).toList();
+        assertEquals(100, dax.size(), "a hundred a market a day");
+        assertTrue(dax.get(99).detail().get("capReached").asBoolean(), "the hundredth says the rest go quiet");
+        assertFalse(dax.get(98).detail().has("capReached"));
+        assertEquals("99", dax.get(99).detail().get("fields").get("TIMESTAMP").asText());
+        assertEquals(1, events.written.stream().filter(e -> FTSE.equals(e.epic())).count(), "another market's day is its own");
+        assertEquals(102, queues.malformedUpdates(), "the counter saw every one");
+    }
+
+    @Test
+    void theCapStartsAgainAtTheNextUtcMidnight() {
+        Buffers queues = new Buffers(10, () -> 0L);
+        RecordingEventLog events = new RecordingEventLog();
+        FakeClock clock = new FakeClock(Instant.parse("2026-11-25T23:59:59Z"));
+        Pump pump = malformedPump(queues, events, clock);
+        for (int i = 0; i < 101; i++) {
+            queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", "late"));
+        }
+        pump.drainOnce();
+
+        clock.advanceWallOnly(Duration.ofSeconds(1));
+        queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", "midnight"));
+        pump.drainOnce();
+
+        assertEquals(101, events.written.size(), "a hundred on the 25th, and the 26th's first");
+        assertEquals("midnight", events.written.getLast().detail().get("fields").get("TIMESTAMP").asText());
     }
 
     @Test

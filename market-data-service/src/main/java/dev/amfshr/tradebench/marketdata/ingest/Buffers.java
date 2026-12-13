@@ -2,6 +2,9 @@ package dev.amfshr.tradebench.marketdata.ingest;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.Queue;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.ConcurrentHashMap;
@@ -38,6 +41,13 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     public record StateChange(String epic, Instant atUtc, String dealFlag) {
     }
 
+    /** A malformed update as it came, for the pump to record (E10-T1, B32): its market, item and fields. */
+    public record Malformed(String epic, String itemName, Map<String, @Nullable String> fields) {
+    }
+
+    /** Malformed updates waiting for the pump; past this many the rest are only counted. */
+    static final int MALFORMED_CAPACITY = 1_000;
+
     /** Told the gap, in seconds of IG's own time, between a market's consecutive ticks that are news — on
      * the LS thread, so it must be cheap (E1-T16: the tick-gap histogram, B24's evidence). */
     @FunctionalInterface
@@ -66,6 +76,7 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     private final LinkedBlockingQueue<Bar1m> bars = new LinkedBlockingQueue<>();
     private final ArrayBlockingQueue<Tick> ticks;
     private final Queue<StateChange> stateChanges = new ConcurrentLinkedQueue<>();
+    private final ArrayBlockingQueue<Malformed> malformed = new ArrayBlockingQueue<>(MALFORMED_CAPACITY);
     private final ConcurrentHashMap<String, String> lastDealFlag = new ConcurrentHashMap<>();
     private final ConcurrentHashMap<String, Market> markets = new ConcurrentHashMap<>();
     private final AtomicLong droppedTicks = new AtomicLong();
@@ -134,9 +145,10 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     }
 
     @Override
-    public void onMalformed(String epic, String itemName) {
+    public void onMalformed(String epic, String itemName, Map<String, @Nullable String> fields) {
         malformedUpdates.incrementAndGet();
         market(epic).malformed.increment();
+        malformed.offer(new Malformed(epic, itemName, Collections.unmodifiableMap(new LinkedHashMap<>(fields))));
     }
 
     private Market market(String epic) {
@@ -161,6 +173,10 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
 
     public void removeStateChangeNow() {
         stateChanges.poll();
+    }
+
+    public @Nullable Malformed pollMalformedNow() {
+        return malformed.poll();
     }
 
     public long droppedTicks() {
