@@ -734,3 +734,25 @@ only in Parquet, reloadable.
 
 **Folded 2026-12-13 into E10-T7** (the design session, D41, D42; Alex): its trigger is NASDAQ landing (E10-T2), so T7 follows T2,
 its own design nod first. It leaves the backlog when T7 merges.
+
+## B34 — B17 fails open when the `market_quarantined` row is lost
+
+**Captured** 2026-12-13 (E10-T2's doctrine review, low) · **Likely home** E10-T4 (it touches the quarantine and release rows) or a
+note on D25 · **Trigger** E10-T4's design nod · **Relates to** B17 · E10-T2 (`PostgresHealStore.observed`) · D25 · D27 (Tier-2 writes;
+`connection_status`'s accepted loss) · B35
+
+`QueuedEventLog` drops a write the real log refuses and never retries
+(`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/store/QueuedEventLog.java`). A database blip at the
+quarantine instant loses the `market_quarantined` row, and the heal reads the span as observed — as before B17: if the market's
+last flag was non-dealing, those minutes read CLOSED and are never asked of IG. Same class as D27's `connection_status` loss
+(accepted), but the writer's javadoc ("a breadcrumb, and coverage truth is recomputed from `bars_1m`") is no longer true for
+this row: B17 makes it coverage truth.
+
+## B35 — A quarantined span's healed minutes get no `bar_gaps` row and no heal-origin missing-minutes count
+
+**Captured** 2026-12-13 (E10-T2's doctrine review, low) · **Likely home** E10-T4 (re-admission changes when the pump sees the
+market again) · **Trigger** E10-T4's design nod · **Relates to** B17 · E10-T2 · D25 (`bar_gaps`) · `Healer.pumpCanSee` · B34
+
+`Healer.pumpCanSee` assumes a process running before and past a gap means the pump writes its `bar_gaps` row; a quarantined
+market's pump never seals another bar in that process, so neither the pump nor the heal records the gap. Bookkeeping only —
+the healed bars land. Already true for OPEN minutes after a quarantine; B17 extends it to UNKNOWN ones.

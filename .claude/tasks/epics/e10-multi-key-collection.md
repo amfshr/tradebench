@@ -41,7 +41,7 @@ limits and refuses an invalid job (P9).
 
 ---
 
-## T1 — Collector correctness ✅ (done 2026-12-13 — PR #36, merged by Alex, merge `32c20bd`; not deployed — ships with `v0.3.0`, T8; started and the design nod held 2026-12-13, Alex — D13)
+## T1 — Collector correctness ✅ (done 2026-12-13 — PR #36, merged by Alex, merge `32c20bd`; not deployed — ships with `v0.3.0`, T8; started and the design nod held 2026-12-13, Alex — D13; *2026-12-13, Alex's T2 ruling: now ships with `v0.2.2`, carrying T1 and T2*)
 
 **Type** build · **Branch** `e10-t1-collector-correctness` (cut from main `0664e50`, 2026-12-13) · **Started** 2026-12-13 · **Blocked by** —
 
@@ -112,9 +112,14 @@ the counter series pre-registered at zero (B29's rule) and pinned in `Dashboards
 five fixed on the branch (`492a7da`); `./gradlew build` 542 tests green. Not deployed: production runs `v0.2.1`; T1 ships with
 `v0.3.0` (T8), as R5 ruled. The close-out is the board's Done history entry tagged E10-T1.
 
-## T2 — Several markets on one key, at startup ⬜
+## T2 — Several markets on one key, at startup 🔶 (in progress — PR #37 open; design nod held 2026-12-13, Alex — D13)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `e10-t2-two-markets` · **Started** 2026-12-13 · **Blocked by** —
+
+**The nod (2026-12-13, Alex):** "complete this ticket and deploy tonight so we can observe the behaviour
+this week" — the live check runs on production as **`v0.2.2`**, carrying T1 and T2 (T1 no longer waits for
+`v0.3.0`). The NASDAQ market-details probe ran on the demo key: 200, `openingHours` null, the price history
+answers.
 
 **What it is:** NASDAQ (`IX.D.NASDAQ.CASH.IP`) beside the DAX on the platform demo key (B30, D40), the
 market set still fixed at startup (`TRADEBENCH_EPICS`), and the two-market design D25 left open.
@@ -195,6 +200,36 @@ loud; ordering when one edit adds and removes at once; B14 if the edit makes a t
 continuous, no resubscribe, no rebuild (mutation: reconcile by resubscribing everything → red); the
 heal's observation for an added market starting at its add, exact at the instant; a removed market's
 buffered ticks all stored; an invalid edit leaving the running set untouched.
+
+### Re-admitting a quarantined market on a back-off *(amended 2026-12-13, Alex)*
+
+Alex, discussing quarantine: "if it gets to quarantine we tried enough times… why not if a reconnection
+happens try subscribe again, is there a back-off period to allow the market to 'work' again" → "can you
+amend the t4 ticket".
+
+- **Today quarantine exit is restart-only** (`WitnessQuarantine`; the broker playbook §3.5: config-shaped
+  failures don't self-heal, and "the daily 06:00 restart is a free daily retry"). Tradebench runs 24/7 with
+  no daily restart, so a quarantine lasts until a deploy or a crash — days.
+- **T4's in-place add is exactly the re-admission mechanism:** a quarantined market is re-subscribed after
+  a back-off (**sketch for the nod:** 1 h, doubling, capped at once a day), with a fresh strike ladder each
+  time. A genuinely bad epic then costs one rejected request a day; a transient IG-side rejection recovers
+  on its own.
+- **A `MARKET_RELEASED` row** marks the re-admission — the EventType exists, nothing writes it today.
+- **B17's span then ends at re-admission:** the heal's not-observing span for a quarantined market (built
+  in E10-T2, `PostgresHealStore.observed`) runs from its `market_quarantined` row to its `market_released`
+  row or the run's end, whichever first; a market quarantined again later starts a new span.
+
+**For the nod:** the back-off schedule and its cap; whether a re-admission waits for a reconnect or runs
+on its own timer; the operator still told — the Problems panel shows `MARKET_QUARANTINED`; add the
+release.
+
+**Tests:** a quarantined market re-admitted at the back-off's exact instant (and not one tick before); a
+re-admission rejected again re-quarantines with the back-off doubled; the heal's span ends at the release
+row (mutation: ignore the release → red).
+
+**Related backlog (E10-T2's doctrine review, 2026-12-13):** B34 (B17 fails open when the
+`market_quarantined` row is lost) and B35 (a quarantined span's healed minutes get no `bar_gaps` row) —
+both name T4 as a likely home; not folded in (Alex's call at the nod).
 
 **DoD:** the board row.
 
