@@ -222,12 +222,31 @@ is proven on production. **The likely shape** (Alex, 2026-12-13, not ruled): ~90
 Postgres, older days only in Parquet, reloadable with `reload-ticks`. B33's trigger is the disk passing
 50% or NASDAQ landing, whichever first — so it follows T2.
 
-**Its design nod comes first** — it changes what the database holds. **For the nod:** the window; that a
+**Alex, 2026-12-13:** "it seems fine to have the most recent week or two, and cull the rest once it is in the bucket,
+and then it's down to me to duplicate the bucket data sporadically." The shape is standard tiered storage — a hot,
+writable store for recent ticks and compressed columnar files on object storage for history (kdb+'s intraday/
+historical split, TimescaleDB's retention policies, Parquet lakes) — so the window narrows to **~14 days**: the heal
+looks back 7, the archive runs nightly, and Postgres then holds ~2 GB for two markets, flat. **Four faults to design
+out at the nod:**
+1. **The archive becomes the only copy of old ticks** (the dumps hold none since D39). R2 is durable against hardware
+   loss, not against a mistaken delete, an account problem or a bucket wiped by a bug. The second copy is Alex's
+   mirror (`scripts/r2-mirror.sh` — copy, never sync); consider a habit (monthly) and R2's object versioning or lock.
+2. **A re-run archive could overwrite good history with nothing — the serious one.** The archiver exports whatever the
+   database holds for a day: re-run on a culled day (by hand or by a bug), it would write an empty ticks file over the
+   real one. The cull ships with a guard: never archive a day beyond the window, and never replace a Parquet file with
+   one holding fewer ticks (fail closed, P9).
+3. **Cull only what is verifiably archived:** the day's `archives` row present, the object in R2 with a matching
+   checksum, the day older than the window — otherwise kept, and said so.
+4. **Postgres does not return space after a `DELETE`** (dead rows are reused, never handed back). Partition `ticks` by
+   day or week so a cull drops a partition — instant, the space freed. A migration, so the nod rules it.
+
+**Its design nod comes first** — it changes what the database holds. **For the nod:** the window (~14 days, above); that a
 day is pruned only once its archive is verified present (fail closed, P9); how the prune runs (the daily
 job, its own `job_runs` row); whether the rule is a decision entry (Alex's call).
 
 **Tests:** a day inside the window kept; a day outside it pruned only when its archive is present, kept
-(and loud) when not (failure-mode, mutation: skip the archive check → red); the window's edge exact.
+(and loud) when not (failure-mode, mutation: skip the archive check → red); the window's edge exact; a re-archive of a
+culled day refused, never an empty file written over a full one (mutation: drop the guard → red).
 
 **DoD:** the board row.
 
