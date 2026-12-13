@@ -4,8 +4,10 @@
 > *captured, not committed* — so they persist across sessions without being re-explained, and
 > without forcing a ticket/epic/doc before they're ready. The **board** (`board.md`) holds
 > committed work (tickets with a DoD); this file holds what hasn't earned that yet. Items
-> graduate from here into an epic/ticket on the board, or into an enduring `docs/` spec, and are
-> struck through (or removed) when they do. Lean entries, stable `B<n>` ids. The `board-steward`
+> graduate from here into an epic/ticket on the board, or into an enduring `docs/` spec; when the
+> ticket they were folded into merges they are **closed in place, kept for their evidence** — a
+> "— closed <date> (…)" suffix on the heading and a closing line, no entry text deleted *(trued
+> 2026-12-13, Alex; was "struck through (or removed)")*. Lean entries, stable `B<n>` ids. The `board-steward`
 > agent maintains this alongside the board; the docs site may render it as a "Backlog" view later.
 
 ---
@@ -424,7 +426,7 @@ On 2026-10-16 the reconnect rows after an eight-minute suspension read `hostSlep
 600. The connection noticed the drop only after waking, so the outage measured was the short one after the wake. The
 watchdog itself was right and rendered no verdict. Cosmetic for the record.
 
-## B21 — The `stream connected` log line prints the IG account id — folded into E1-T16 (2026-10-30)
+## B21 — The `stream connected` log line prints the IG account id — folded into E1-T16 (2026-10-30) — closed 2026-10-31 (E1-T16, PR #32)
 
 **Captured** 2026-10-18 (E1-T7's first production deploy) · **Likely home** the next collector release (E1) — small · **Trigger** the next collector release · **Relates to** G1 (everything in `.env*` is personal — Alex, 2026-10-10) · E1-T7 (the logs exported to Grafana Cloud, D33) · `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/supervise/IgStreamControl.java` (`stream connected: account …`)
 
@@ -434,7 +436,10 @@ the console and Grafana Cloud's logs — neither is public. **Fix:** log the acc
 **Folded 2026-10-30 into E1-T16 (the design nod's ruling (b); Alex):** the account id is masked in the `stream connected`
 line — T16's increment ③, released with it as `v0.2.0`. It leaves the backlog when T16 merges.
 
-## B22 — Leave the archived days out of the nightly dump — folded into E1-T17 (2026-11-22)
+**Closed 2026-10-31:** shipped with **E1-T16**, **PR #32** (merged 2026-10-31, `v0.2.0`; commit `599f035`). The entry stays
+here, closed, for its evidence.
+
+## B22 — Leave the archived days out of the nightly dump — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
 **Captured** 2026-10-18 (Alex, after the first deploy: "erase previous dumps … keep the latest three") · **Likely home** an ops follow-up (E1) — small · **Trigger** R2 storage passing the free 10 GB · **Relates to** E1-T7 (`deploy/backup.sh`: dailies > 8 days and weeklies > 29 days deleted, D34 R4) · E1-T6 (the Parquet archive) · runbook §6 (restores)
 
@@ -451,6 +456,10 @@ backup item of the proposed "Collector follow-ups after the first month" ticket;
 (`backup.sh` with `--exclude-table-data=ticks`, live from the `v0.2.1` deploy), ruling 3 (`reload-ticks`, a Java command in
 `market-data-service` reading the Parquet through DuckDB) and ruling 4 (the restore drill, the runbook §6 rewritten). It
 leaves the backlog when T17 merges.
+
+**Closed 2026-11-22:** shipped with **E1-T17**, **PR #35** (merged 2026-11-22, `v0.2.1`; the ticket closed by Alex 2026-12-13) —
+as D39 answered it, the dump leaves out all the ticks, not only the archived days'; the restore drilled twice and
+`reload-ticks` run on production 2026-12-13. The entry stays here, closed, for its evidence.
 
 ## B23 — Review a managed Postgres against the box's own
 
@@ -490,7 +499,7 @@ clock change, not the EU one. A per-market, per-hour threshold learnt from the a
 fell from 95% to 89%. Partly a calmer market — the week of 11-30 ranged 274 points a day — but the week of 12-07 moved
 normally (426 points a day) on fewer ticks. Nothing was lost.
 
-## B25 — A weekly mirror of the R2 bucket on the Mac — folded into E1-T17 (2026-11-22)
+## B25 — A weekly mirror of the R2 bucket on the Mac — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
 **Captured** 2026-10-25 (Alex: "a weekly backup job that I can set to run on the Mac to file and backup all the stored objects in R2") · **Likely home** an ops follow-up (E1, after T16) — small · **Trigger** Alex's call — he asked for it after the E1 close-out · **Relates to** D34 R4 (the dumps and Hetzner's backups) · E1-T6 (the Parquet archive) · B22 · G1 (the R2 credentials stay out of the repo)
 
@@ -511,6 +520,10 @@ script this item makes should mirror `platform/` (the dumps optional) and can ru
 scheduler (Alex retired the launchd jobs), so not weekly — mirrors `platform/` (dumps optional) via the read-only remote with
 `copy`, never `sync`, then prints the per-day summary; the query moves into the repo as `scripts/analysis/archive-summary.sql`.
 The `sync`-or-`copy` question above is answered: `copy`. It leaves the backlog when T17 merges.
+
+**Closed 2026-11-22:** shipped with **E1-T17**, **PR #35** (merged 2026-11-22; commit `229e234`, `scripts/r2-mirror.sh`; the
+ticket closed by Alex 2026-12-13) — as ruling 6 shaped it: run by hand, not weekly, no scheduler. The entry stays here,
+closed, for its evidence.
 
 ## B26 — A one-month review of the data and the limits: room for a second market, or per-second data? — closed 2026-11-22 (design session; D39, D40)
 
@@ -573,7 +586,7 @@ The runs warn that the pinned actions run on Node 20. Pinned today across `ci.ym
 Which major of each runs on Node 24 (e.g. `checkout@v5`, `setup-java@v5`) is checked per action at the time, with its
 breaking changes read; the release lane is proven by a dry run before the next tag.
 
-## B28 — Capture the two authored IG wire fixtures at the gated demo smoke — folded into E1-T17 (2026-11-22)
+## B28 — Capture the two authored IG wire fixtures at the gated demo smoke — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
 **Captured** 2026-10-31 (Alex, at the E1 close-out: "make the smoke residual a backlog item") · **Likely home** a small
 `ig-client` test chore, its own PR (fixtures and tests are not docs-only) · **Trigger** any session with the demo
@@ -594,7 +607,10 @@ refused at the boundary, 10/min kept.
 time — a real IG demo login (G6), more than 60 s from the collector's login, the captured responses made synthetic before
 commit (G1). T17's DoD: done, or explicitly deferred. It leaves the backlog when T17 merges.
 
-## B29 — The collector's dashboards undercount: counters start at zero, and ERROR lines reach the warnings panel — folded into E1-T17 (2026-11-22)
+**Closed 2026-11-22:** shipped with **E1-T17**, **PR #35** (merged 2026-11-22; commit `2c6fb9e` — both fixtures captured from IG
+demo 2026-11-22, made synthetic; the ticket closed by Alex 2026-12-13). The entry stays here, closed, for its evidence.
+
+## B29 — The collector's dashboards undercount: counters start at zero, and ERROR lines reach the warnings panel — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
 **Captured** 2026-11-02 (the week's monitoring after `v0.2.0`; Alex: "yes add B29 to the backlog"); the second defect
 2026-11-15 (Alex's data-and-storage review) · **Likely home** a small `market-data-service` fix and a `v0.2.1` release (the
@@ -630,6 +646,9 @@ drops `severe` from the filter); the dashboard pushed to the stack via the Grafa
 counters at zero, increment ② — every series the dashboards read, including every event type at its fixed severity
 (`WATCHDOG_STALE` with both actions) — released as `v0.2.1`. It leaves the backlog when T17 merges.
 
+**Closed 2026-11-22:** shipped with **E1-T17**, **PR #35** (merged 2026-11-22, `v0.2.1`; both halves — commits `45d64ce` the
+filter, `4d48792` the counters at zero; the ticket closed by Alex 2026-12-13). The entry stays here, closed, for its evidence.
+
 ## B30 — NASDAQ as the second market (`IX.D.NASDAQ.CASH.IP`): the two-market design D25 left open — folded into E10-T2 (2026-12-13)
 
 **Captured** 2026-11-22 (B26's design session, R3 → D40; Alex: "i agree with all your recommendations") · **Likely home**
@@ -651,7 +670,7 @@ data stays derived from ticks (D40), for NASDAQ as for the DAX.
 `docs/design/sessions/2026-12-13-multi-key-collection.md`, D41, D42; Alex): several markets on one key at startup, B17 built, a live check with
 two markets. It leaves the backlog when T2 merges.
 
-## B31 — ~~A one-sided~~ An empty IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13; premise corrected 2026-12-13)
+## B31 — ~~A one-sided~~ An empty IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13; premise corrected 2026-12-13) — closed 2026-12-13 (E10-T1, PR #36)
 
 **Captured** 2026-12-13 (Alex's review of the heal's runs; ruling direction Alex, 2026-12-13) · **Likely home** one small
 collector-correctness ticket with **B32** — the two folded together; not cut · **Trigger** when convenient — a side ticket
@@ -676,7 +695,13 @@ truly one-sided one included — stays a refusal.
 
 **Folded 2026-12-13 into E10-T1** (collector correctness, with B32; Alex). It leaves the backlog when T1 merges.
 
-## B32 — Record malformed updates as events — folded into E10-T1 (2026-12-13)
+**Closed 2026-12-13:** shipped with **E10-T1**, **PR #36** (merged 2026-12-13; commit `6d74493`) — **in part, to the nod's R1**:
+the empty candle (all eight prices null) is IG's empty minute; a one-sided candle is still refused, so the ruling direction
+above ("a candle missing a side") is not built as worded. **2026-11-26's 140 missing minutes stay open** (R5 — E9-T8's
+manual fetch-and-heal is the pointer). **Not deployed:** it ships with `v0.3.0` (E10-T8); production runs `v0.2.1`. The entry
+stays here, closed, for its evidence.
+
+## B32 — Record malformed updates as events — folded into E10-T1 (2026-12-13) — closed 2026-12-13 (E10-T1, PR #36)
 
 **Captured** 2026-12-13 (Alex's review of the heartbeat and the dashboards) · **Likely home** the same small
 collector-correctness ticket as **B31** — the two folded together · **Trigger** with B31 · **Relates to** E1-T5 (the event
@@ -690,6 +715,11 @@ showed an increase (born at 1, or before Grafana's 14-day window).
 the dashboard shows it.
 
 **Folded 2026-12-13 into E10-T1** (collector correctness, with B31; Alex). It leaves the backlog when T1 merges.
+
+**Closed 2026-12-13:** shipped with **E10-T1**, **PR #36** (merged 2026-12-13; commit `5695113`) — **to the nod's R2–R4, not the
+direction above as worded**: the event carries the subscription and the market, never the item name (G1); each value cut at
+64 characters; at most 100 a market a UTC day; the counter counts every one. **Not deployed:** it ships with `v0.3.0`
+(E10-T8); production runs `v0.2.1`. The entry stays here, closed, for its evidence.
 
 ## B33 — Tick retention in Postgres — folded into E10-T7 (2026-12-13)
 
