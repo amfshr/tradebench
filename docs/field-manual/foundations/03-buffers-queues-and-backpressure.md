@@ -87,7 +87,8 @@ ticks=22415 bars=141 written=22556 dropped=0 malformed=0
 
 `ticks=`/`bars=` count *arrivals* (callback-side); `written=` is **sink-side truth** — events
 the store actually accepted. The gap between them is the pipeline's in-flight/lost window,
-and `dropped=`/`malformed=` name the losses. A heartbeat that reported enqueues as if they
+and `dropped=`/`malformed=` name the losses (a malformed update is also queued — bounded, 1,000 —
+for the pump to write as a `malformed_update` event, so what IG sent survives the count). A heartbeat that reported enqueues as if they
 were persistence would be the plumbing grading its own homework.
 
 ## The scars
