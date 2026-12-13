@@ -12,11 +12,13 @@ import java.util.TreeSet;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.time.Clock;
+import dev.amfshr.tradebench.ig.rest.EmptyCandle;
 import dev.amfshr.tradebench.ig.rest.PriceCandle;
 import dev.amfshr.tradebench.ig.rest.PriceHistory;
 import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
@@ -27,7 +29,8 @@ import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
  * The heal (E1-T6): every expected minute with no bar is asked of IG's history, run by contiguous
  * run, and each gap row in the day is closed with what IG said — {@code healed} (IG filled some of
  * it), {@code tickless_at_source} (IG had none of it: nobody traded) or {@code closed_at_source}
- * (every minute of it was closed by IG's own flag, so it was never a gap). Ticks are stream-only:
+ * (every minute of it was closed by IG's own flag, so it was never a gap). A candle IG serves with no price at all
+ * is its empty minute: no bar, so the minute stays unfilled, and the run's detail lists it (B31). Ticks are stream-only:
  * nothing here claims to recover one. The week's allowance is checked before each run and
  * remembered across attempts until IG says it resets; a run that would take it below the reserve
  * stops the heal loud, leaving the rest open for a later attempt (from the first response on: after
@@ -93,6 +96,7 @@ public final class Healer implements DayPhase {
         int rowsAdded = 0;
         long minutesAdded = 0;
         Set<Instant> filled = new TreeSet<>();
+        List<EmptyCandle> empty = new ArrayList<>();
         long spent = 0;
         try {
             for (Run run : runs) {
@@ -109,13 +113,14 @@ public final class Healer implements DayPhase {
                     filled.add(candle.snapshotTimeUtc());
                 }
                 store.writeHealed(bars);
+                empty.addAll(history.empty()); // IG's empty minute: no bar, so its gap closes tickless_at_source
                 if (!pumpCanSee(run, processRuns)) {
                     store.recordHealedGap(epic, run, clock.wallInstant(), outcome(run, states, filled, store.healedMinutes(epic,
                             run.from(), run.to().plusSeconds(60))));
                     rowsAdded++;
                     minutesAdded += run.minutes();
                 }
-                spent += bars.size();
+                spent += bars.size() + history.empty().size(); // IG charges the empty candle too (the wire README, 2026-12-13)
                 knownRemaining = history.allowance().remainingAllowance();
                 knownUntil = clock.wallInstant().plusSeconds(history.allowance().allowanceExpirySeconds());
             }
@@ -138,6 +143,15 @@ public final class Healer implements DayPhase {
             detail.put("gapRowsClosed", gaps.size());
             detail.put("gapRowsAdded", rowsAdded);
             detail.put("gapMinutesAdded", minutesAdded);
+            if (!empty.isEmpty()) {
+                ArrayNode noted = detail.putArray("emptyCandles");
+                for (EmptyCandle candle : empty) {
+                    ObjectNode one = noted.addObject().put("minute", candle.snapshotTimeUtc().toString());
+                    if (candle.lastTradedVolume() != null) {
+                        one.put("volume", candle.lastTradedVolume());
+                    }
+                }
+            }
             return detail;
         } catch (InterruptedException e) {
             throw e; // a shutdown, not a failure

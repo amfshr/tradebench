@@ -45,6 +45,13 @@ number of hours (`0` in UK winter time — the authored `1` is a summer value); 
 other `DISABLED`; and demo **publishes `allowanceAccountOverall` 30**, not the 10 the authored fixture took from
 trading-ig. Whether demo *enforces* a lower rate than it publishes is unproven — the collector paces at 30 − 5 and
 makes too few REST calls to have met a limit. Tests parse both the authored and the captured fixtures.
+**Captured 2026-12-13** (E10-T1, B31; the probe `EmptyCandleProbe`, the whole of 2026-11-26 in one read):
+**`captured-prices-empty-candle.json`** is five of the day's 1,301 candles (20:59–21:16Z, IG's own gaps between them), byte
+for byte, with the response's metadata as served (its `size` is the whole day's). Market data only — nothing personal. It
+showed IG's **empty candle**: 21:03Z with all eight bids and asks `null` and `lastTradedVolume` 8 — not the one-sided
+candle the heal's refusal ("missing required field 'bid'") had suggested; no candle that day was one-sided. And IG charged
+the empty candle: the week stood at 10,000 (the collector's last reading, Grafana) and IG answered 8,699 — 1,301 points
+for 1,301 candles.
 
 All credentials/tokens in fixtures and tests are obvious fakes; account ids and the
 identifier reuse values the inherited playbook already publishes.

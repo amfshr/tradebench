@@ -37,6 +37,7 @@ public final class IgRestClient {
     private static final DateTimeFormatter UTC_FORMAT = DateTimeFormatter.ISO_LOCAL_DATE_TIME;
     private static final DateTimeFormatter ACCOUNT_LOCAL = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
     private static final DateTimeFormatter ACCOUNT_STAMP = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm:ss");
+    private static final List<String> PRICE_POINTS = List.of("openPrice", "highPrice", "lowPrice", "closePrice");
 
     private final HttpTransport transport;
     private final IgEnvironment environment;
@@ -130,7 +131,7 @@ public final class IgRestClient {
                 + "&max=" + candles + "&pageSize=" + candles;
         HttpResult result = get(session, path, 3);
         PriceHistory history = prices(result, epic);
-        if (!history.candles().isEmpty()) {
+        if (!history.candles().isEmpty() || !history.empty().isEmpty()) {
             // every served candle carries its local and UTC stamps: if IG served at another offset, say so even
             // when the shifted window happens to hold candles inside the asked one — never heal the wrong minutes
             Duration served = observedOffset(result);
@@ -139,9 +140,12 @@ public final class IgRestClient {
                         + " it was sent at", served);
             }
         }
-        for (PriceCandle candle : history.candles()) {
-            if (candle.snapshotTimeUtc().isBefore(fromUtc) || candle.snapshotTimeUtc().isAfter(toUtc)) {
-                throw new AccountZoneMismatch("candle at " + candle.snapshotTimeUtc() + " lies outside the asked window "
+        List<Instant> stamps = new ArrayList<>();
+        history.candles().forEach(candle -> stamps.add(candle.snapshotTimeUtc()));
+        history.empty().forEach(candle -> stamps.add(candle.snapshotTimeUtc()));
+        for (Instant at : stamps) {
+            if (at.isBefore(fromUtc) || at.isAfter(toUtc)) {
+                throw new AccountZoneMismatch("candle at " + at + " lies outside the asked window "
                         + fromUtc + " → " + toUtc + " — IG did not read it at offset " + offset, observedOffset(result));
             }
         }
@@ -162,15 +166,20 @@ public final class IgRestClient {
         }
         JsonNode root = mapper.readTree(result.body());
         List<PriceCandle> candles = new ArrayList<>();
+        List<EmptyCandle> empty = new ArrayList<>();
         for (JsonNode node : root.path("prices")) {
+            @Nullable Long volume = node.hasNonNull("lastTradedVolume") ? node.get("lastTradedVolume").asLong() : null;
+            if (priceless(node)) {
+                empty.add(new EmptyCandle(snapshotInstant(node), volume));
+                continue;
+            }
             candles.add(new PriceCandle(
                     snapshotInstant(node),
                     pricePoint(node.path("openPrice")),
                     pricePoint(node.path("highPrice")),
                     pricePoint(node.path("lowPrice")),
                     pricePoint(node.path("closePrice")),
-                    node.hasNonNull("lastTradedVolume") ? node.get("lastTradedVolume").asLong()
-                            : null));
+                    volume));
         }
         int totalPages = root.path("metadata").path("pageData").path("totalPages").asInt(1);
         if (totalPages > 1) {
@@ -178,7 +187,7 @@ public final class IgRestClient {
                     + ") despite pageSize=max — refusing a silently truncated window");
         }
         JsonNode allowance = root.path("metadata").path("allowance");
-        return new PriceHistory(List.copyOf(candles), new Allowance(
+        return new PriceHistory(List.copyOf(candles), List.copyOf(empty), new Allowance(
                 allowance.path("remainingAllowance").asLong(),
                 allowance.path("totalAllowance").asLong(),
                 allowance.path("allowanceExpiry").asLong()));
@@ -195,6 +204,16 @@ public final class IgRestClient {
         throw new IllegalStateException(
                 "price candle carries no snapshotTimeUTC — refusing to key a bar on the"
                         + " account-timezone snapshotTime (broker playbook §4.2)");
+    }
+
+    /** Every bid and ask of the four points null — IG's empty minute (captured 2026-11-26). Only that shape. */
+    private static boolean priceless(JsonNode candle) {
+        for (String point : PRICE_POINTS) {
+            if (candle.path(point).hasNonNull("bid") || candle.path(point).hasNonNull("ask")) {
+                return false;
+            }
+        }
+        return true;
     }
 
     private static PricePoint pricePoint(JsonNode node) {
