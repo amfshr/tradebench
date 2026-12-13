@@ -62,6 +62,14 @@ and asked of IG, not read as closed. Between runs the collector was down. An ord
 `service_stop`; a crash writes nothing, which is why the last sign of life ends the run. History
 recorded before boots and statuses were written (before E1-T6) is taken as observed, as it was.
 
+**A quarantined market stops observing on its own** (B17, E10-T2). With several markets on one
+connection the belt can quarantine one — unsubscribe its pair and leave it out — while the
+connection streams on for the others. The connection's statuses would still call that market
+observed, so a missing bar there could read as closed. So a market's observation ends, within its
+run, at its first `market_quarantined` row, and nothing later in that run counts: a quarantine is
+never lifted inside a process, so the stream recovering from an outage does not lift it. The next
+run starts afresh. The heal then asks IG for those minutes, which costs nothing where IG was closed.
+
 **Two guards keep the allowance safe.** Minutes before the collector's first-ever record are out of
 scope: the platform never claimed to have captured them, and backfilling history is a different
 job (backlog B9). And closed minutes are never asked for, so IG's own closures cost nothing.
