@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; no ticket started.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 in progress** (started 2026-12-13, branch `e10-t1-collector-correctness`); T2–T8 not started.
 
 ## Epic shape
 
@@ -41,36 +41,68 @@ limits and refuses an invalid job (P9).
 
 ---
 
-## T1 — Collector correctness ⬜
+## T1 — Collector correctness 🔶 in progress
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `e10-t1-collector-correctness` · **Started** 2026-12-13 · **Blocked by** —
 
 **What it is:** two small findings from Alex's 2026-12-13 review of the heal and the dashboards,
 folded together (B31, B32). Independent of the rest of the epic.
 
-- **B31 — a one-sided IG candle counts as absent at IG.** On 2026-11-26 IG's price history returned a
-  candle with no bid; the heal refuses partial candles (tech-notes §4: never guess), so it failed that
-  day four nights running and the day's 140 missing minutes stay open. Ruled direction (Alex,
+- **B31 — ~~a one-sided~~ an empty IG candle counts as absent at IG** *[premise corrected 2026-12-13 — see
+  "Correction" below]*. On 2026-11-26 IG's price history returned ~~a candle with no bid~~ an empty
+  candle; the heal refuses partial candles (tech-notes §4: never guess), so it failed that day four
+  nights running and the day's 140 missing minutes stay open. Ruled direction (Alex,
   2026-12-13): a candle missing a side writes **no bar**, the minute is closed `tickless_at_source`, and
   the candle is noted in the run's detail. Where the refusal lives today: `ig-client`'s
   `IgRestClient` (`price point missing required field`) — the nod settles whether the client hands the
   heal a typed one-sided point or the heal reads the refusal; a malformed candle of any other shape
-  stays a refusal (never guess).
+  stays a refusal (never guess). *[Superseded by the nod's R1, below: only the empty shape is
+  absent at source; a one-sided candle stays a refusal.]*
+
+  **Correction (2026-12-13, observed — not inferred).** The original text above said IG returned "a candle
+  with no bid" (a one-sided candle). A gated probe, `EmptyCandleProbe`, run by Alex on 2026-12-13, read the
+  whole of 2026-11-26 in one request (1,301 candles): the candle at **21:03Z** had **all eight** bids and asks
+  null (open/high/low/close, bid and ask) and `lastTradedVolume` 8 — an **empty** candle, not a one-sided one;
+  **no candle that day was one-sided**. The refusal's "missing 'bid'" named only the first field the client
+  checked. The ruling below (R1) is written to the observed shape.
 - **B32 — malformed updates recorded as events.** `Buffers.onMalformed` only counts; the
   `MALFORMED_UPDATE` event type exists but nothing writes it, so the `malformed=1` seen in the heartbeat
   2026-11-22..11-30 is unrecoverable. Direction (Alex, 2026-12-13): write a `MALFORMED_UPDATE` event with
   the item name and a truncated raw update, counted so the dashboard shows it. Cheap work only on the
-  callback thread — the event is queued, not written there.
+  callback thread — the event is queued, not written there. *[Refined by the nod's R2–R4, below: the
+  subscription and the market, never the item name.]*
 
-**For the nod:** the truncation bound; whether the raw update can carry anything personal (G1 — the
+**For the nod** *(held 2026-12-13 — the rulings follow)*: the truncation bound; whether the raw update can carry anything personal (G1 — the
 item names carry the account id's shape on some subscriptions) and how it is redacted; whether the
 2026-11-26 day, aged out of the heal's 7-day lookback, is re-healed by hand once this lands (surfaced,
 not scope); the release — with `v0.3.0` (T8) or a patch release before it (Alex's call).
 
-**Tests:** a heal over a day whose history holds one one-sided candle among two-sided ones — no bar for
-that minute, the minute `tickless_at_source`, the candle in the run's detail, every other minute's bar
-written (mutation: write the bar with the missing side defaulted → red); a malformed update writes exactly
-one event with the item name and the raw update cut at the bound (boundary: exactly at, and one past);
+**Design nod — ruled 2026-12-13** (D13; Alex: "i agree with all five"):
+
+- **R1 — exactly the empty shape is IG's empty minute.** A candle with all eight prices null (bid and ask,
+  open/high/low/close) is IG's empty minute: `ig-client` reports it as an `EmptyCandle` beside the candles
+  (`PriceHistory.empty`); the heal writes **no bar**, the minute closes `tickless_at_source`, and the run's
+  detail lists `emptyCandles` (minute, volume). Every other partial candle — a truly one-sided one included —
+  **stays a refusal** (never guess, tech-notes §4). IG charges a point of the historical allowance for the
+  empty candle.
+- **R2 — the `MALFORMED_UPDATE` event stores the subscription (`PRICE` / `CHART`) and the market, never the
+  item name** — a PRICE item carries the account id (G1).
+- **R3 — each field value kept to 64 characters**, with `truncated: true` when one is cut.
+- **R4 — at most 100 events a market a UTC day**; the 100th carries `capReached: true`; the counter still
+  counts every malformed update. The buffer's event queue is bounded at 1,000.
+- **R5 — 2026-11-26 is left un-healed** (past the 7-day lookback; no manual heal command exists today). Alex:
+  "later when we have the control service we can do a heal function for other bits" — the pointer is
+  **E9-T8**'s manual "fetch and heal this market-day" command (already captured there, D25 amended
+  2026-10-16), no new backlog item. **Release:** with `v0.3.0` (T8), not a patch.
+
+**Tests** *(updated 2026-12-13 to the nod's rulings)*: a heal over a day whose history holds one empty
+candle (all eight prices null) among full ones — no bar for that minute, the minute `tickless_at_source`, the
+candle in the run's `emptyCandles` detail (minute, volume), every other minute's bar written (mutation: write
+a bar for the empty candle → red); a candle missing only some prices (a one-sided one included) still
+refused (R1); a malformed update writes exactly one event with the subscription and the market, never the
+item name (R2), each field cut at 64 characters with `truncated: true` (boundary: exactly at, and one past —
+R3); the per-market daily cap exact at the 100th event (`capReached: true`) and the 101st not written while
+the counter still counts it (R4);
 the counter series pre-registered at zero (B29's rule) and pinned in `DashboardsTest`.
 
 **DoD:** the board row.
