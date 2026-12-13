@@ -495,7 +495,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (type) (increase(tradebench_events_total{instance=~\"$instance\",type=~\"RECONNECT|CONNECTION_DEAD|STUCK_SUBSTATE_ESCALATED|FEED_DEAD|IG_API_ERROR|SINK_FAILURE\"}[$__interval]))",
+          "expr": "sum by (type) (increase(tradebench_events_total{instance=~\"$instance\",type=~\"RECONNECT|CONNECTION_DEAD|STUCK_SUBSTATE_ESCALATED|FEED_DEAD|IG_API_ERROR|SINK_FAILURE|MARKET_QUARANTINED\"}[$__interval]))",
           "legendFormat": "{{type}}"
         },
         {

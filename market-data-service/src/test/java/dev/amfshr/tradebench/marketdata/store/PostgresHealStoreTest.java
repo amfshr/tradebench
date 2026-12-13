@@ -175,7 +175,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void aMarketQuarantinedTwiceInOneRunStoppedObservingAtTheFirst() {
-        // a refused unsubscribe escalates to a rebuild, and the market can be judged again: the first row is when it stopped
+        // the belt writes one row a process (a quarantined market is never judged again) — but should two ever exist,
+        // the first is when it stopped
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
         quarantined(DAX, "2026-10-15T09:00:00Z");

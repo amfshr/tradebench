@@ -30,9 +30,9 @@ import dev.amfshr.tradebench.marketdata.supervise.ReconnectClassifier;
  * REST source, so a healed minute is always told from a streamed one (P8). The collector was
  * observing only while it was streaming: within each boot ({@code service_start} to the last sign
  * of life before the next — the latest tick or event row), the spans a recorded
- * {@code connection_status} says streaming (D27's one rule), up to the market's quarantine if the belt quarantined it
- * in that boot (B17). A boot starts not streaming; history
- * recorded before either kind of row existed is taken as observed, as it was before them.
+ * {@code connection_status} says streaming (D27's one rule), up to the market's quarantine if the belt
+ * quarantined it in that boot (B17). A boot starts not streaming; history recorded before either kind
+ * of row existed is taken as observed, as it was before them.
  * A pooled connection per call; the heal runs on the jobs thread only.
  */
 public final class PostgresHealStore implements HealStore {

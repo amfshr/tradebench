@@ -4,7 +4,7 @@
 #   Usage: scripts/ig-demo-probe.sh <TestClassName>      e.g. scripts/ig-demo-probe.sh NasdaqMarketDetailsProbe
 # Reads TRADEBENCH_IG_DEMO_ENV (default ~/.config/tradebench/ig-demo.env), which holds IG_DEMO_IDENTIFIER, _PASSWORD,
 # _API_KEY and _ACCOUNT_ID — personal (G1), so none of them is here, and this prints none of them. The credentials live
-# only in this script's process: nothing is left in the calling shell.
+# only in this script's process and the one Gradle it starts (--no-daemon: no daemon keeps them).
 set -euo pipefail
 cd "$(dirname "$0")/.."
 [ $# -eq 1 ] || { echo "usage: scripts/ig-demo-probe.sh <TestClassName>" >&2; exit 2; }
@@ -15,7 +15,7 @@ export IG_SMOKE=1
 log=ig-client/build/probe.log # gitignored, like the bodies
 mkdir -p ig-client/build
 status=0
-./gradlew :ig-client:demoSmoke --tests "*$1" -i > "$log" 2>&1 || status=$?
+./gradlew --no-daemon :ig-client:demoSmoke --tests "*$1" -i > "$log" 2>&1 || status=$?
 grep '\[probe\]' "$log" || true
 if [ "$status" -ne 0 ]; then
     echo "ig-demo-probe: $1 failed (exit $status) — see ig-client/build/reports/tests/demoSmoke/index.html" >&2

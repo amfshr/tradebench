@@ -79,8 +79,7 @@ public final class Main {
         Map<String, String> env = System.getenv();
         String instance = required(env, "TRADEBENCH_INSTANCE");
         String user = platformUser(env);
-        List<String> epics = Arrays.stream(required(env, "TRADEBENCH_EPICS").split(","))
-                .map(String::strip).filter(s -> !s.isEmpty()).toList();
+        List<String> epics = epics(env);
         IgEnvironment igEnv = igEnvironment(required(env, "TRADEBENCH_IG_ENV"));
         String source = "ig-stream-" + igEnv.name().toLowerCase(java.util.Locale.ROOT);
         String restSource = "ig-rest-" + igEnv.name().toLowerCase(java.util.Locale.ROOT); // the heal's bars (P8)
@@ -360,6 +359,20 @@ public final class Main {
      * code: an instance must say whose rows it writes before it writes one. */
     static String platformUser(Map<String, String> env) {
         return required(env, "TRADEBENCH_USER");
+    }
+
+    /** The markets, comma-separated: a list naming none, or one twice (subscribed twice, every tick delivered twice),
+     * is refused before anything starts (E10-T2). */
+    static List<String> epics(Map<String, String> env) {
+        List<String> epics = Arrays.stream(required(env, "TRADEBENCH_EPICS").split(","))
+                .map(String::strip).filter(s -> !s.isEmpty()).toList();
+        if (epics.isEmpty()) {
+            throw new IgFatalConfigException("TRADEBENCH_EPICS names no market");
+        }
+        if (new java.util.HashSet<>(epics).size() != epics.size()) {
+            throw new IgFatalConfigException("TRADEBENCH_EPICS names a market twice: " + epics);
+        }
+        return epics;
     }
 
     static String required(Map<String, String> env, String key) {
