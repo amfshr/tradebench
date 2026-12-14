@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`; ships with `v0.3.0` at T8 — production still on `v0.2.1`); **T2 next**, its design nod first; T2–T8 not started.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); both live in **`v0.2.2`** (tagged on `35f2230`, deployed 2026-12-13 21:26Z, DAX and NASDAQ); **T3 next** (the job model and its source), its design nod first — the nod also settles the archive bucket layout (Alex, 2026-12-14); T3–T8 not started; T7 unblocked by T2.
 
 ## Epic shape
 
@@ -112,7 +112,10 @@ the counter series pre-registered at zero (B29's rule) and pinned in `Dashboards
 five fixed on the branch (`492a7da`); `./gradlew build` 542 tests green. Not deployed: production runs `v0.2.1`; T1 ships with
 `v0.3.0` (T8), as R5 ruled. The close-out is the board's Done history entry tagged E10-T1.
 
-## T2 — Several markets on one key, at startup 🔶 (in progress — PR #37 open; design nod held 2026-12-13, Alex — D13)
+**Deployed (2026-12-13).** Per Alex's T2 ruling, T1 shipped in **`v0.2.2`** (tagged on `35f2230`, carrying T1 and T2), deployed
+2026-12-13 21:26Z — see §T2.
+
+## T2 — Several markets on one key, at startup ✅ (done 2026-12-14 — PR #37, merged by Alex 2026-12-13T21:19:46Z, merge `35f2230`, `v0.2.2`; deployed 2026-12-13 21:26Z; the live check 2026-12-14; design nod held 2026-12-13, Alex — D13)
 
 **Type** build · **Branch** `e10-t2-two-markets` · **Started** 2026-12-13 · **Blocked by** —
 
@@ -146,9 +149,30 @@ the other's stays observed (mutation: count the quarantined span observed → re
 
 **DoD:** the board row.
 
-## T3 — The job model and its source ⬜
+**Merged (2026-12-13).** PR #37 (`e10-t2-two-markets` → `main`, opened 2026-12-13T20:53:31Z), merged by Alex — GitHub stamps
+2026-12-13T21:19:46Z — merge `35f2230`; CI green on the head `a642492` (`build`, `web`, GitGuardian); the branch deleted from
+`origin`. Release tag **`v0.2.2`** on `35f2230`, carrying T1 and T2. The PR body's figures: B17 8 mutants, 7 killed, 1 equivalent
+(the reviewer agreed); the dashboard 4 killed; the review fixes 3 killed; the doctrine review pass-with-findings, fixed in
+`4bd2a5a`, two lows backlogged (B34, B35).
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2
+**Deployed (2026-12-13 21:26Z)** with `TRADEBENCH_EPICS` naming the DAX and NASDAQ: a clean start (schema 6, the lock held,
+streaming); the Grafana dashboards patched to main the same evening (domain v3, operations v4).
+
+**The live check (2026-12-14, Alex).** Both markets streamed overnight — no quarantine, no session rebuild, no rejection, no
+malformed update, one routine resubscribe. Ticks in the 8 h to ~08:00Z: NASDAQ ≈217,000, the DAX ≈31,000. The 00:10Z jobs
+succeeded for both markets: NASDAQ's first archive, `platform/ig-stream-demo/IX.D.NASDAQ.CASH.IP/2026-12-13` (21,695 ticks, 60
+bars — Sunday's 23:00–23:59), the DAX's beside it; the heals spent 0 points.
+
+**Correction (2026-12-14, observed).** The nod's disk estimate — "NASDAQ roughly doubles tick growth, ~1.2 GB a month" — was too
+low: NASDAQ ticks several times the DAX's overnight. To be re-measured over a full weekday; it may bring T7 forward (pointer on
+§T7).
+
+**Found at the live check (2026-12-14):** a process's end is lost when its database stops first — **B38** (the backlog); not T2's
+scope.
+
+## T3 — The job model and its source ⬜ (next — T2 done 2026-12-14)
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
 
 **What it is (D41, D42 / R9):** the job definition — id, version, user, a **mandatory** environment
 (`demo` | `live`), a key reference, markets, a public flag — read through an interface, `JobSource`,
@@ -283,9 +307,9 @@ a query → red); every new series pre-registered at zero (B29's rule).
 
 **DoD:** the board row.
 
-## T7 — Tick retention in Postgres ⬜
+## T7 — Tick retention in Postgres ⬜ (unblocked 2026-12-14 — T2 done)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
 
 **What it is (B33):** decide and build how long ticks stay in Postgres. Measured 2026-12-13 on the box:
 the database 1,192 MB, ticks 1,175 MB (98.6%), about 175 bytes a tick, growing about 0.6 GB a month for
@@ -293,6 +317,10 @@ one market; the disk 10.2% of 75 GB. Since D39 the Parquet archive is the tick r
 is proven on production. **The likely shape** (Alex, 2026-12-13, not ruled): ~90 days of ticks in
 Postgres, older days only in Parquet, reloadable with `reload-ticks`. B33's trigger is the disk passing
 50% or NASDAQ landing, whichever first — so it follows T2.
+
+**2026-12-14 — the growth estimate was low (a pointer, not a scope change).** T2's nod estimated NASDAQ would roughly double
+tick growth (~1.2 GB a month); on the first night NASDAQ ticked several times the DAX's (≈217,000 against ≈31,000 in the 8 h to
+~08:00Z). To be re-measured over a full weekday; the figure may bring T7 forward (Alex's call). See §T2's correction.
 
 **Alex, 2026-12-13:** "it seems fine to have the most recent week or two, and cull the rest once it is in the bucket,
 and then it's down to me to duplicate the bucket data sporadically." The shape is standard tiered storage — a hot,

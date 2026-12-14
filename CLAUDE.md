@@ -22,8 +22,10 @@ one-month review ruled D39–D40 (dumps leave the ticks to Parquet; NASDAQ next;
 2026-12-13 with **T17** (tick-free dumps and a restore drilled on production, counters at zero, `v0.2.1` live).
 The multi-key design session the same day (D41–D42) gave **E10, multi-key
 collection**: one process per IG key under a launcher, markets changed in place, jobs from a file now and
-`control-service` later. **E10-T1** done 2026-12-13 (PR #36: IG's empty candle no longer fails a heal; malformed
-updates recorded as events; ships with `v0.3.0`). Next (board): E10-T2 — NASDAQ beside the DAX — with its design nod.
+`control-service` later. **E10-T1** (PR #36: IG's empty candle no longer fails a heal; malformed updates recorded as events) and
+**E10-T2** (PR #37: NASDAQ beside the DAX on one key; a quarantined market stops observing, B17) are done and live
+in `v0.2.2` (deployed 2026-12-13). Next (board): E10-T3 — the job model and its source — with its design nod,
+which also settles the archive bucket layout.
 
 ## Read-first order
 

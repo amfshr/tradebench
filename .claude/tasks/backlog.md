@@ -382,7 +382,7 @@ would meet the ceiling — the belt re-logs in about once a minute (the login ga
 `subscription_rejected` row per rebuild, markets never `connected_streaming`) but never `FEED_DEAD`. **Fix candidates:** count
 "connected but nothing confirmed for N minutes" toward the ceiling, or a config-shaped give-up.
 
-## B17 — A quarantined market's span counts as not observing — folded into E10-T2 (2026-12-13)
+## B17 — A quarantined market's span counts as not observing — folded into E10-T2 (2026-12-13) — closed 2026-12-13 (E10-T2, PR #37)
 
 **Captured** 2026-10-17 (Alex's ruling at the E1-T6 PR; the re-review's N6) · **Likely home** the ticket that adds a second market (Dad's NASDAQ the likely trigger) · **Trigger** a second market in one collector · **Relates to** D25 (refined 2026-10-17), E1-T6's heal, `PostgresHealStore.observed`, `MARKET_QUARANTINED`
 
@@ -399,6 +399,10 @@ this ruling is built.
 **Folded 2026-12-13 into E10-T2** (the design session, D41, D42; Alex): built with NASDAQ beside the DAX on the platform demo
 key. It leaves the backlog when T2 merges.
 
+**Closed 2026-12-13:** shipped with **E10-T2**, **PR #37** (merged 2026-12-13; commit `05f8b41`) — `PostgresHealStore.observed`
+ends a market's observation, within each process run, at its first `market_quarantined` row; the next run starts afresh. Deployed
+in `v0.2.2` (2026-12-13 21:26Z); no quarantine occurred at the live check (2026-12-14), so the rule has not yet run on production.
+Two lows from T2's doctrine review follow it: B34, B35. The entry stays here, closed, for its evidence.
 
 ## B18 — CI keeps no test reports; an intermittent store test
 
@@ -649,7 +653,7 @@ counters at zero, increment ② — every series the dashboards read, including 
 **Closed 2026-11-22:** shipped with **E1-T17**, **PR #35** (merged 2026-11-22, `v0.2.1`; both halves — commits `45d64ce` the
 filter, `4d48792` the counters at zero; the ticket closed by Alex 2026-12-13). The entry stays here, closed, for its evidence.
 
-## B30 — NASDAQ as the second market (`IX.D.NASDAQ.CASH.IP`): the two-market design D25 left open — folded into E10-T2 (2026-12-13)
+## B30 — NASDAQ as the second market (`IX.D.NASDAQ.CASH.IP`): the two-market design D25 left open — folded into E10-T2 (2026-12-13) — closed 2026-12-13 (E10-T2, PR #37)
 
 **Captured** 2026-11-22 (B26's design session, R3 → D40; Alex: "i agree with all your recommendations") · **Likely home**
 its own ticket after the collector follow-ups, with its own design nod (D13) — proposed on the board's next-session menu,
@@ -669,6 +673,11 @@ data stays derived from ticks (D40), for NASDAQ as for the DAX.
 **Folded 2026-12-13 into E10-T2** (the design session on multiple keys, streams and users — record
 `docs/design/sessions/2026-12-13-multi-key-collection.md`, D41, D42; Alex): several markets on one key at startup, B17 built, a live check with
 two markets. It leaves the backlog when T2 merges.
+
+**Closed 2026-12-13:** shipped with **E10-T2**, **PR #37** (merged 2026-12-13) and released in `v0.2.2`, deployed 2026-12-13
+21:26Z with the DAX and NASDAQ. The live check (2026-12-14) passed: both markets streamed overnight; NASDAQ's first heal and archive
+ran at 00:10Z (`platform/ig-stream-demo/IX.D.NASDAQ.CASH.IP/2026-12-13`, 21,695 ticks, 60 bars). The nod's disk estimate was
+low — NASDAQ ticks several times the DAX's (the E10 plan §T7, 2026-12-14). The entry stays here, closed, for its evidence.
 
 ## B31 — ~~A one-sided~~ An empty IG candle counts as absent at IG, not a failed heal — folded into E10-T1 (2026-12-13; premise corrected 2026-12-13) — closed 2026-12-13 (E10-T1, PR #36)
 
@@ -786,3 +795,25 @@ STAND_DOWN_TEACHING`, seen 2026-12-13 ~10:00 UTC on the DAX over the weekend) la
 errors* panel as if something went wrong — it is routine housekeeping. Record it at INFO (the event's severity for that signal,
 as RECONNECT's replayed INFO already does — keep its series pre-registered at zero, B29's rule) or give it its own event type;
 the nod chooses. D37's log convention applies. Small.
+
+## B38 — A process's end is lost when its database stops first — a quiet weekend reads as the collector down
+
+**Captured** 2026-12-14 (Alex's E10-T2 live check; observed, not inferred) · **Likely home** a small collector ticket, or with
+E10-T4/T5 (the launcher changes process lifecycle) · **Trigger** Alex's call — not cut, not scheduled · **Relates to** D27 · E1-T6
+(the heal's observation) · B34 · B35 · `PostgresHealStore` (`lastSignBefore`)
+
+**Observed.** The 2026-12-13 box patch stopped Postgres together with the collector, so neither shutdown — 14:49:59Z and
+14:52:30Z — wrote its `service_stop`: `service_events` show only `service_start` at 14:50:15 and 14:53:01, and the deploy's clean
+`service_stop` at 21:26:38. The Hikari "connection has been closed" warnings at those instants were that. The heal ends a process
+run at its last sign of life (the latest tick or event row, `PostgresHealStore.lastSignBefore`); on a closed weekend the last sign
+was the 10:00:04Z teaching resubscribe, so 10:00–14:53 read as the collector down for every market: `bar_gaps` rows 10:00→14:53
+(294 min) for the DAX and NASDAQ, `tickless_at_source`, 0 points spent (IG closed) — and the weekend close gaps (Fri 22:00 → Sun
+~23:00) closed `tickless_at_source` instead of `closed_at_source`.
+
+**Why it matters.** Harmless on a closed market — conservative (unknown → ask IG, free when closed) — but phantom missing minutes
+on the dashboard; on an open-but-thin market it would spend points.
+
+**Direction (a sketch for its nod).** A periodic liveness row — e.g. a once-a-minute heartbeat `process_alive` stamp per
+instance, upserted or appended — that `lastSignBefore` reads, so a run's end is known to the heartbeat's resolution whatever
+stopped first; optionally compose/systemd ordering so the collector stops before Postgres on a host shutdown (not guaranteed on a
+reboot).
