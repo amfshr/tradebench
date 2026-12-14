@@ -1,4 +1,5 @@
-# /etc/tradebench/jobs.yaml on the box (0600; its path is TRADEBENCH_JOBS_FILE) — the stream jobs (E10-T3, D41, D42).
+# /etc/tradebench/jobs.yaml on the box (0644 — the collector's own user reads it; it holds no secret; its path is
+# TRADEBENCH_JOBS_FILE) — the stream jobs (E10-T3, D41, D42).
 # Hand-edited until control-service serves the jobs (E9-T8). No credentials here: a job names its key, and the key's
 # credentials live in /etc/tradebench/keys/<key>.env. Every job is checked at startup and any invalid one refuses them all.
 #   id, version  positive whole numbers; ids unique

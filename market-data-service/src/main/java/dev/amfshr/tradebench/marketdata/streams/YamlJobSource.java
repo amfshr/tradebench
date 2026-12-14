@@ -8,16 +8,20 @@ import java.util.List;
 import org.jspecify.annotations.Nullable;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.core.JsonLocation;
 import com.fasterxml.jackson.core.JsonParser;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.DeserializationFeature;
+import com.fasterxml.jackson.databind.JsonMappingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 /**
  * The job file on the box (E10-T3, R1): YAML, a list under {@code jobs}, hand-edited until {@code control-service}
  * serves the jobs. A field the model does not know is refused — so a credential typed into the file never loads —
- * and so is a field named twice. A refusal never names the path: it is an {@code .env} value (G1).
+ * and so is a field named twice. A refusal names the place and the field, never a value from the file nor the file's
+ * path (an {@code .env} value) — G1.
  */
 public final class YamlJobSource implements JobSource {
 
@@ -55,8 +59,41 @@ public final class YamlJobSource implements JobSource {
             return parsed.jobs().stream().map(j -> new JobDefinition(j.id(), j.version(), j.user(), j.environment(), j.key(),
                     j.markets(), j.isPublic())).toList();
         } catch (JsonProcessingException e) {
-            throw new InvalidJobsException("the job file is malformed: " + e.getOriginalMessage(), e);
+            // never the parser's own message, nor the exception as a cause: both quote the file, and a value typed
+            // where it does not belong may be a secret (the E10-T3 doctrine review) — the place and the field name only
+            throw new InvalidJobsException("the job file is malformed at " + where(e) + ": " + what(e));
         }
+    }
+
+    private static String where(JsonProcessingException e) {
+        JsonLocation at = e.getLocation();
+        return at == null ? "an unknown place" : "line " + at.getLineNr() + ", column " + at.getColumnNr();
+    }
+
+    private static String what(JsonProcessingException e) {
+        if (e instanceof UnrecognizedPropertyException unknown) {
+            return "'" + unknown.getPropertyName() + "' is not a job's field";
+        }
+        String original = e.getOriginalMessage();
+        if (original != null && original.startsWith("Duplicate field '")) {
+            return "a field is named twice ('" + original.substring(17, original.indexOf('\'', 17)) + "')";
+        }
+        if (e instanceof JsonMappingException mapping && !mapping.getPath().isEmpty()) {
+            return "'" + path(mapping) + "' holds the wrong kind of value";
+        }
+        return "not readable as YAML";
+    }
+
+    private static String path(JsonMappingException e) {
+        StringBuilder path = new StringBuilder();
+        for (JsonMappingException.Reference step : e.getPath()) {
+            if (step.getFieldName() != null) {
+                path.append(path.isEmpty() ? "" : ".").append(step.getFieldName());
+            } else {
+                path.append('[').append(step.getIndex()).append(']');
+            }
+        }
+        return path.toString();
     }
 
     private record File(@Nullable List<@Nullable Job> jobs) {

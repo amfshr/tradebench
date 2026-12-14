@@ -6,8 +6,4 @@ public final class InvalidJobsException extends RuntimeException {
     public InvalidJobsException(String message) {
         super(message);
     }
-
-    public InvalidJobsException(String message, Throwable cause) {
-        super(message, cause);
-    }
 }

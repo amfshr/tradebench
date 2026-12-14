@@ -10,12 +10,16 @@
 1. **Apps read plain environment variables. Only.** Never files, never stores, never SDK
    calls — the *injector* varies by context (script, direnv, compose, secret manager); the
    app's contract never does. Required variables fail at startup naming the exact key; no
-   code defaults for anything machine- or account-shaped.
+   code defaults for anything machine- or account-shaped. *(2026-12-14, E10-T3: the stream jobs
+   are a file the collector reads — `TRADEBENCH_JOBS_FILE` — but they are config, not secrets:
+   the job file holds no credential by rule, an unknown field refuses it, and credentials still
+   arrive only as environment variables.)*
 2. **One flag pins one environment, and the flag selects the credential set.**
-   `TRADEBENCH_IG_ENV=demo|live` → the app reads `IG_DEMO_*` or `IG_LIVE_*` exclusively
-   (`IgEnvironment.envPrefix()` — already built). Flipping environments can never mix
-   credentials with the wrong base URL, *by construction*. A deployed instance is pinned to
-   exactly one environment by its env file.
+   The environment, `demo|live`, selects `IG_DEMO_*` or `IG_LIVE_*` exclusively
+   (`IgEnvironment.envPrefix()`). Flipping environments can never mix credentials with the
+   wrong base URL, *by construction*. *(Since E10-T3 the flag is the job's mandatory
+   `environment` (D41), no longer `TRADEBENCH_IG_ENV`: a key's jobs pin it, and the key's own
+   env file must carry the matching set — a live job given only `IG_DEMO_*` refuses to start.)*
 3. **One key per account is IG's reality — isolation comes from discipline, not key
    issuance.** *(Corrected 2026-09-28, Alex + playbook §6: IG issues ONE key per account;
    an earlier draft claimed per-service keys from the scraped reference — the playbook's
@@ -49,7 +53,7 @@
 | Context | Location | Loader | Notes |
 |---|---|---|---|
 | Local dev | `.env` at repo root (gitignored) | `scripts/run-capture.sh` (`set -a; source`), or direnv `.envrc` | `.env.example` documents names; single-quote values (`$` trap) |
-| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600` | compose `env_file:` | one file per service instance, each pinning its own IG env |
+| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600`; a key's IG credentials in `/etc/tradebench/keys/<key>.env` (E10-T3) | compose `env_file:` (the launcher, from E10-T5) | the service's file holds no IG credential since E10-T3; the job file `jobs.yaml` is config (`0644`), not a secret |
 | CI | **nothing** | — | no broker secrets in CI ever; integration-gated tests don't run there |
 | Multi-user era | encrypted DB columns | app decrypts with env-provided master key | E8; never env files |
 | Optional local upgrade | 1Password | `op run --env-file` injects at launch | same variable names; secrets never on disk |

@@ -47,7 +47,7 @@ class MainTest {
 
     @Test
     void noArchiveSettingsLeaveTheArchiveOff() {
-        assertEquals(null, Main.archiveConfig(Map.of("TRADEBENCH_USER", "platform")));
+        assertEquals(null, Main.archiveConfig(Map.of("TRADEBENCH_INSTANCE", "capture-demo-01")));
     }
 
     @Test
@@ -253,7 +253,7 @@ class MainTest {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
                 () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "another-key"), JOBS));
 
-        assertTrue(thrown.getMessage().contains("no job names key another-key"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("no job names the configured key"), thrown.getMessage());
     }
 
     @Test

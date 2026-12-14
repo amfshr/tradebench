@@ -41,8 +41,13 @@ services:
     env_file: # TRADEBENCH_TAG comes from deploy/.env, written by deploy.sh
       - /etc/tradebench/market-data.env # the service's own: instance, jobs, database, bucket, telemetry
       - /etc/tradebench/keys/platform-demo.env # the key's IG credentials (E10-T3; the launcher injects them from T5)
-    volumes:
-      - /etc/tradebench/jobs.yaml:/etc/tradebench/jobs.yaml:ro # the stream jobs (TRADEBENCH_JOBS_FILE)
+    volumes: # the stream jobs (TRADEBENCH_JOBS_FILE): 0644, read by the image's user — never created if missing
+      - type: bind
+        source: /etc/tradebench/jobs.yaml
+        target: /etc/tradebench/jobs.yaml
+        read_only: true
+        bind:
+          create_host_path: false
     environment:
       JAVA_OPTS: "-XX:MaxRAMPercentage=50"
     mem_limit: 1g

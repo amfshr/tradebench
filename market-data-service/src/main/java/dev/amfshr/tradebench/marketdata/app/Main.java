@@ -93,7 +93,7 @@ public final class Main {
                 new CaptureAssembly.Telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, source);
         String sinkKind = required(env, "TRADEBENCH_SINK").strip().toLowerCase(java.util.Locale.ROOT);
         IgCredentials credentials = credentials(env, keyJobs);
-        log(instance, "jobs: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
+        log(instance, "streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
                 + " in " + igEnv.name().toLowerCase(java.util.Locale.ROOT) + " from " + keyJobs.jobs().size()
                 + " job" + (keyJobs.jobs().size() == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
 

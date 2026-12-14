@@ -20,6 +20,7 @@ import dev.amfshr.tradebench.ig.IgEnvironment;
  * and at least one market, none named twice; {@code public} may be left out (not public). Across the jobs: ids are
  * unique; a key belongs to one user and one environment; a user holds at most one demo key and one live key (D41);
  * and a key streams at most {@value #MARKETS_A_KEY} markets — IG's 40 subscriptions a connection, two a market.
+ * A refusal names jobs by id, never a key or a user: those are the operator's own words, kept out of logs (D37, G1).
  */
 public final class JobBook {
 
@@ -44,14 +45,14 @@ public final class JobBook {
         Map<String, List<StreamJob>> grouped = new LinkedHashMap<>();
         jobs.forEach(job -> grouped.computeIfAbsent(job.key(), k -> new ArrayList<>()).add(job));
         Map<String, KeyJobs> byKey = new LinkedHashMap<>();
-        Map<String, String> keyFor = new HashMap<>(); // "<user> <environment>" → its one key
+        Map<String, KeyJobs> keyFor = new HashMap<>(); // "<user> <environment>" → its one key
         for (Map.Entry<String, List<StreamJob>> entry : grouped.entrySet()) {
-            KeyJobs key = keyJobs(entry.getKey(), entry.getValue());
+            KeyJobs key = keyJobs(entry.getValue());
             String slot = key.user() + " " + key.environment();
-            String other = keyFor.putIfAbsent(slot, key.key());
+            KeyJobs other = keyFor.putIfAbsent(slot, key);
             if (other != null) {
-                throw new InvalidJobsException("user " + key.user() + " has two " + name(key.environment()) + " keys, "
-                        + other + " and " + key.key() + " — one demo key and one live key a user (D41)");
+                throw new InvalidJobsException("jobs " + other.jobs().getFirst().id() + " and " + key.jobs().getFirst().id()
+                        + " give one user two " + name(key.environment()) + " keys — one demo key and one live key a user (D41)");
             }
             byKey.put(key.key(), key);
         }
@@ -62,30 +63,31 @@ public final class JobBook {
     public KeyJobs forKey(String key) {
         KeyJobs found = byKey.get(key);
         if (found == null) {
-            throw new InvalidJobsException("no job names key " + key);
+            throw new InvalidJobsException("no job names the configured key (TRADEBENCH_KEY)");
         }
         return found;
     }
 
-    private static KeyJobs keyJobs(String key, List<StreamJob> jobs) {
+    private static KeyJobs keyJobs(List<StreamJob> jobs) {
         StreamJob first = jobs.getFirst();
         Set<String> markets = new LinkedHashSet<>();
         for (StreamJob job : jobs) {
             if (!job.user().equals(first.user())) {
-                throw new InvalidJobsException("key " + key + " is named by jobs of two users, " + first.user() + " and "
-                        + job.user() + " (jobs " + first.id() + ", " + job.id() + ") — a key is its owner's alone (D41)");
+                throw new InvalidJobsException("jobs " + first.id() + " and " + job.id() + " name one key for two users"
+                        + " — a key is its owner's alone (D41)");
             }
             if (job.environment() != first.environment()) {
-                throw new InvalidJobsException("key " + key + " is named for both demo and live (jobs " + first.id() + ", "
-                        + job.id() + ") — a key belongs to one environment");
+                throw new InvalidJobsException("jobs " + first.id() + " and " + job.id() + " name one key for both demo and live"
+                        + " — a key belongs to one environment");
             }
             markets.addAll(job.markets());
         }
         if (markets.size() > MARKETS_A_KEY) {
-            throw new InvalidJobsException("key " + key + " would stream " + markets.size() + " markets — at most "
+            throw new InvalidJobsException("the key of jobs " + jobs.stream().map(j -> String.valueOf(j.id())).toList()
+                    + " would stream " + markets.size() + " markets — at most "
                     + MARKETS_A_KEY + " (IG's 40 subscriptions a connection, two a market)");
         }
-        return new KeyJobs(key, first.user(), first.environment(), List.copyOf(markets), List.copyOf(jobs));
+        return new KeyJobs(first.key(), first.user(), first.environment(), List.copyOf(markets), List.copyOf(jobs));
     }
 
     private static StreamJob checked(JobDefinition d) {

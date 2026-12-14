@@ -62,7 +62,8 @@ class YamlJobSourceTest {
         // the model has no credential field, and an unknown field refuses the file: a secret never rides along
         String message = refusal(ONE_JOB + "    password: not-a-real-one\n");
 
-        assertTrue(message.contains("password"), message);
+        assertTrue(message.contains("'password' is not a job's field"), message);
+        assertFalse(message.contains("not-a-real-one"), message);
     }
 
     @Test
@@ -70,6 +71,28 @@ class YamlJobSourceTest {
         String message = refusal(ONE_JOB.replace("    version: 1\n", "    version: 1\n    version: 2\n"));
 
         assertTrue(message.contains("version"), message);
+    }
+
+    @Test
+    void aRefusalNeverQuotesAValueFromTheFile() throws IOException {
+        // the parser's own message quotes the file; a secret typed in the wrong place must not reach the log (G1)
+        for (String planted : List.of(
+                ONE_JOB.replace("id: 1", "id: SYNTHETIC-PLANTED-1"),
+                ONE_JOB + "    public: SYNTHETIC-PLANTED-2\n",
+                ONE_JOB.replace("markets: [IX.D.SYNTHA.CASH.IP]", "markets: SYNTHETIC-PLANTED-3"),
+                ONE_JOB + "    user: \"SYNTHETIC-PLANTED-4\n",
+                ONE_JOB + "\tenvironment: SYNTHETIC-PLANTED-5\n")) {
+            String message = refusal(planted);
+            assertTrue(message.startsWith("the job file is malformed at line "), message);
+            assertFalse(message.contains("PLANTED"), message);
+        }
+    }
+
+    @Test
+    void aTypeMismatchNamesItsField() throws IOException {
+        String message = refusal(ONE_JOB.replace("version: 1", "version: SYNTHETIC-PLANTED"));
+
+        assertTrue(message.contains("'jobs[0].version' holds the wrong kind of value"), message);
     }
 
     @Test

@@ -33,12 +33,16 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    cd /opt/tradebench/deploy/env
    for f in market-data postgres backup; do cp $f.env.example /etc/tradebench/$f.env; done
    cp key.example.env /etc/tradebench/keys/platform-demo.env && cp jobs.example.yaml /etc/tradebench/jobs.yaml
-   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env /etc/tradebench/jobs.yaml
+   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 644 /etc/tradebench/jobs.yaml
    nano /etc/tradebench/market-data.env   # and the others
    ```
    The role passwords in `postgres.env` must match `TRADEBENCH_DB_PASSWORD` and `TRADEBENCH_DB_MIGRATE_PASSWORD`
    in `market-data.env`. Pick a new `TRADEBENCH_INSTANCE` name for the box. The key's IG credentials go in
-   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `jobs.yaml` (E10-T3).
+   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `jobs.yaml` (E10-T3). **`jobs.yaml` is
+   `0644`, not `0600`:** the collector reads it itself, as the image's own user (uid 10001), through a read-only mount
+   that keeps the host's owner and mode — at `0600` it cannot be read and the collector refuses to start. It holds no
+   secret by rule (an unknown field refuses it), and `/etc/tradebench` stays `0700`. The `.env` files are read by
+   compose, as root, so they stay `0600`.
 6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on ARM and
    publishes `ghcr.io/amfshr/tradebench-market-data:v0.1.0` (the Release workflow; a few minutes). The first time,
    either make the package public in GitHub's package settings, or log the box in to GHCR once with a classic
@@ -160,12 +164,31 @@ be retrying). Its data stays. A market named twice in a job, or a job with none,
 
 ### Moving a box onto the job file (E10-T3 — once, with the release that carries it)
 
-Before deploying that release: create `/etc/tradebench/keys` (`install -d -m 0700`), move the four `IG_DEMO_*` lines
-from `market-data.env` into `keys/platform-demo.env`, write `jobs.yaml` from `deploy/env/jobs.example.yaml` with the
-markets `TRADEBENCH_EPICS` named, then in `market-data.env` **delete** `TRADEBENCH_EPICS`, `TRADEBENCH_USER` and
-`TRADEBENCH_IG_ENV` (the collector refuses to start while any is set — one source of truth) and add
-`TRADEBENCH_JOBS_FILE='/etc/tradebench/jobs.yaml'` and `TRADEBENCH_KEY='platform-demo'`. `chmod 600` the new files.
-Then deploy; its first line after the lock says how many markets the key streams, from how many jobs.
+The release before it and this one cannot share an env file: the old one needs `TRADEBENCH_USER`, `_EPICS`,
+`_IG_ENV` and `IG_DEMO_*` in `market-data.env`, and the new one refuses the first three. So **keep the old file**, and
+put it back before any rollback across the move.
+```
+cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.pre-e10t3   # the way back
+install -d -m 0700 /etc/tradebench/keys
+nano /etc/tradebench/keys/platform-demo.env   # the four IG_DEMO_* lines, moved from market-data.env
+cp /opt/tradebench/deploy/env/jobs.example.yaml /etc/tradebench/jobs.yaml && nano /etc/tradebench/jobs.yaml
+chmod 600 /etc/tradebench/keys/platform-demo.env && chmod 644 /etc/tradebench/jobs.yaml
+nano /etc/tradebench/market-data.env
+```
+In `jobs.yaml`, the markets `TRADEBENCH_EPICS` named. In `market-data.env`, **delete** `TRADEBENCH_EPICS`,
+`TRADEBENCH_USER`, `TRADEBENCH_IG_ENV` and the four `IG_DEMO_*` lines (the collector refuses to start while any of the
+first three is set — one source of truth), and add `TRADEBENCH_JOBS_FILE='/etc/tradebench/jobs.yaml'` and
+`TRADEBENCH_KEY='platform-demo'`. Then deploy, and watch `logs market-data`: a `streams:` line before the lock says how
+many markets the key streams, from how many jobs.
+
+**If the deploy fails, or you roll back past it:** `deploy.sh` puts the old tag back on its own, but the old tag cannot
+start on the moved files — so put the old file back first, then roll back (or restart, if `deploy.sh` already did):
+```
+cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
+/opt/tradebench/deploy/rollback.sh
+```
+The old compose file reads only `market-data.env`, so the key file and `jobs.yaml` can stay where they are. Once the
+new release has run a day, delete `market-data.env.pre-e10t3` — it holds the IG credentials too.
 
 ## 6. Restoring from a dump
 
@@ -200,7 +223,9 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 
-It runs in the collector's image with the collector's settings (`market-data.env`); naming its own entrypoint skips
+It runs in the collector's image with the collector's settings — `market-data.env`, the key's env file and the
+mounted `jobs.yaml`, whose job for `TRADEBENCH_KEY` names the user it reloads for (an invalid job file refuses it
+too); naming its own entrypoint skips
 the OpenTelemetry agent, so a restore's lines never pass for the collector's in Grafana. `reload-ticks` prints a line a day — archived, inserted, now in the database — and exits non-zero naming any day that
 came back short; run it again safely (a tick already there is skipped). One market per run. **What a restore cannot
 bring back:** ticks after the last archived day — up to the dump's 02:30 on the dump's day are in neither copy (D39's

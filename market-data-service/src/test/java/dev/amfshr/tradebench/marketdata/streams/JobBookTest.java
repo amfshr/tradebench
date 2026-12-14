@@ -172,6 +172,39 @@ class JobBookTest {
 
     @ParameterizedTest
     @MethodSource("sources")
+    void aBlankMarketIsRefused(Function<List<JobDefinition>, JobSource> source) {
+        assertTrue(refusal(source, job(1, "o", "demo", "k", A, "")).contains("names a blank market"));
+        assertTrue(refusal(source, job(1, "o", "demo", "k", " ", A)).contains("names a blank market"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aJobWithoutAnIdAVersionOrItsMarketsIsRefused(Function<List<JobDefinition>, JobSource> source) {
+        JobDefinition noId = new JobDefinition(null, 1L, "o", "demo", "k", List.of(A), null);
+        JobDefinition noVersion = new JobDefinition(2L, null, "o", "demo", "k", List.of(A), null);
+        JobDefinition noMarkets = new JobDefinition(3L, 1L, "o", "demo", "k", null, null);
+
+        assertEquals("a job without an id needs a positive id", refusal(source, noId));
+        assertEquals("job 2 needs a positive version", refusal(source, noVersion));
+        assertEquals("job 3 names no market", refusal(source, noMarkets));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aRefusalNamesJobsNeverAKeyOrAUser(Function<List<JobDefinition>, JobSource> source) {
+        // the key and the user are the operator's own words — the line names the jobs by id (D37, G1)
+        for (String message : List.of(
+                refusal(source, job(1, "owner-x", "demo", "key-x", A), job(2, "owner-x", "demo", "key-y", B)),
+                refusal(source, job(1, "owner-x", "demo", "key-x", A), job(2, "owner-y", "demo", "key-x", B)),
+                refusal(source, job(1, "owner-x", "demo", "key-x", A), job(2, "owner-x", "live", "key-x", B)),
+                refusal(source, job(1, "owner-x", "demo", "key-x", markets(0, 21))))) {
+            assertTrue(message.contains("jobs") && message.contains("1"), message);
+            assertFalse(message.contains("owner-") || message.contains("key-"), message);
+        }
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
     void thePublicFlagIsCarried(Function<List<JobDefinition>, JobSource> source) {
         JobDefinition shared = new JobDefinition(1L, 1L, "o", "demo", "k", List.of(A), true);
 
@@ -183,7 +216,9 @@ class JobBookTest {
     void aKeyNoJobNamesIsRefused(Function<List<JobDefinition>, JobSource> source) {
         JobBook book = book(source, job(1, "o", "demo", "k", A));
 
-        assertTrue(assertThrows(InvalidJobsException.class, () -> book.forKey("other")).getMessage().contains("no job names key other"));
+        String message = assertThrows(InvalidJobsException.class, () -> book.forKey("other")).getMessage();
+        assertTrue(message.contains("no job names the configured key"), message);
+        assertFalse(message.contains("other"), "a key's name is the operator's, kept out of the line: " + message);
     }
 
     private static String[] markets(int from, int to) {
@@ -201,7 +236,9 @@ class JobBookTest {
                 lines.add("    environment: '" + j.environment() + "'");
             }
             lines.add("    key: '" + j.key() + "'");
-            lines.add("    markets: [" + String.join(", ", j.markets() == null ? List.of() : j.markets()) + "]");
+            if (j.markets() != null) {
+                lines.add("    markets: [" + String.join(", ", j.markets().stream().map(m -> "'" + m + "'").toList()) + "]");
+            }
             if (j.isPublic() != null) {
                 lines.add("    public: " + j.isPublic());
             }
