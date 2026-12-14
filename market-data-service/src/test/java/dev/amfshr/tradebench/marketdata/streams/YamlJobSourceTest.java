@@ -60,10 +60,10 @@ class YamlJobSourceTest {
     @Test
     void aCredentialTypedIntoTheFileIsRefusedNotLoaded() throws IOException {
         // the model has no credential field, and an unknown field refuses the file: a secret never rides along
-        String message = refusal(ONE_JOB + "    password: not-a-real-one\n");
+        String message = refusal(ONE_JOB + "    password: x\n");
 
-        assertTrue(message.contains("'password' is not a job's field"), message);
-        assertFalse(message.contains("not-a-real-one"), message);
+        assertEquals("the job file is malformed at line 9, column 1: 'password' is not a job's field", message,
+                "the field's name and its place — never its value");
     }
 
     @Test
