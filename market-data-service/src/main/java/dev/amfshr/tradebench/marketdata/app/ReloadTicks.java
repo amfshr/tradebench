@@ -44,7 +44,7 @@ public final class ReloadTicks {
         out.accept("reload-ticks into the configured database"); // never its URL: an .env value (G1)
         try (Database db = Database.connect(Main.required(env, "TRADEBENCH_DB_URL"),
                 Main.required(env, "TRADEBENCH_DB_USER"), Main.required(env, "TRADEBENCH_DB_PASSWORD"))) {
-            boolean whole = run(Path.of(args[0]), Main.platformUser(env), args[1], LocalDate.parse(args[2]),
+            boolean whole = run(Path.of(args[0]), Main.keyJobs(env).user(), args[1], LocalDate.parse(args[2]),
                     LocalDate.parse(args[3]), db.dataSource(), out);
             System.exit(whole ? 0 : 1);
         }

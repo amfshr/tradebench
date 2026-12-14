@@ -1,0 +1,211 @@
+package dev.amfshr.tradebench.marketdata.streams;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.io.UncheckedIOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.function.Function;
+import java.util.stream.IntStream;
+
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
+
+import dev.amfshr.tradebench.ig.IgEnvironment;
+
+/**
+ * E10-T3: the job rules, each run against both sources — the YAML file and an in-memory list — so the interface is
+ * the seam (the DoD). Users, keys and markets are synthetic (G1).
+ */
+class JobBookTest {
+
+    private static final String A = "IX.D.SYNTHA.CASH.IP";
+    private static final String B = "IX.D.SYNTHB.CASH.IP";
+    private static final String C = "IX.D.SYNTHC.CASH.IP";
+
+    @TempDir
+    static Path dir;
+
+    /** A source of the given jobs: the YAML file (each job written out as a person would) or the list as it is. */
+    static List<Function<List<JobDefinition>, JobSource>> sources() {
+        Function<List<JobDefinition>, JobSource> yaml = jobs -> {
+            try {
+                Path file = Files.createTempFile(dir, "jobs", ".yaml");
+                Files.writeString(file, yaml(jobs));
+                return new YamlJobSource(file);
+            } catch (IOException e) {
+                throw new UncheckedIOException(e);
+            }
+        };
+        Function<List<JobDefinition>, JobSource> memory = InMemoryJobSource::new;
+        return List.of(named("yaml", yaml), named("memory", memory));
+    }
+
+    private static Function<List<JobDefinition>, JobSource> named(String name, Function<List<JobDefinition>, JobSource> f) {
+        return new Function<>() {
+            @Override
+            public JobSource apply(List<JobDefinition> jobs) {
+                return f.apply(jobs);
+            }
+
+            @Override
+            public String toString() {
+                return name;
+            }
+        };
+    }
+
+    private static JobDefinition job(long id, String user, @Nullable String environment, String key, String... markets) {
+        return new JobDefinition(id, 1L, user, environment, key, List.of(markets), null);
+    }
+
+    private static JobBook book(Function<List<JobDefinition>, JobSource> source, JobDefinition... jobs) {
+        return JobBook.from(source.apply(List.of(jobs)));
+    }
+
+    private static String refusal(Function<List<JobDefinition>, JobSource> source, JobDefinition... jobs) {
+        return assertThrows(InvalidJobsException.class, () -> book(source, jobs)).getMessage();
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aKeysJobsGiveItsOwnerItsEnvironmentAndItsMarkets(Function<List<JobDefinition>, JobSource> source) {
+        KeyJobs keyJobs = book(source, job(7, "owner-a", "demo", "owner-a-demo", A, B)).forKey("owner-a-demo");
+
+        assertEquals("owner-a", keyJobs.user());
+        assertEquals(IgEnvironment.DEMO, keyJobs.environment());
+        assertEquals(List.of(A, B), keyJobs.markets());
+        assertEquals(List.of(7L), keyJobs.jobs().stream().map(StreamJob::id).toList());
+        assertFalse(keyJobs.jobs().getFirst().isPublic(), "public left out is not public");
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void twoJobsOnOneKeyStreamTheirMarketsOnceInTheOrderFirstNamed(Function<List<JobDefinition>, JobSource> source) {
+        KeyJobs keyJobs = book(source, job(1, "owner-a", "live", "k", B, A), job(2, "owner-a", "live", "k", A, C))
+                .forKey("k");
+
+        assertEquals(List.of(B, A, C), keyJobs.markets());
+        assertEquals(IgEnvironment.LIVE, keyJobs.environment());
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aKeyStreamsTwentyMarketsButNotTwentyOne(Function<List<JobDefinition>, JobSource> source) {
+        // the union counts: 12 + 10 sharing two is 20, accepted; one more market is 21
+        String[] first = markets(0, 12);
+        String[] second = markets(10, 20);
+        assertEquals(20, book(source, job(1, "o", "demo", "k", first), job(2, "o", "demo", "k", second))
+                .forKey("k").markets().size());
+
+        String message = refusal(source, job(1, "o", "demo", "k", first), job(2, "o", "demo", "k", markets(10, 21)));
+        assertTrue(message.contains("21 markets"), message);
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aUserHoldsOneDemoKeyAndOneLiveKey(Function<List<JobDefinition>, JobSource> source) {
+        JobBook both = book(source, job(1, "o", "demo", "o-demo", A), job(2, "o", "live", "o-live", A));
+        assertEquals(IgEnvironment.LIVE, both.forKey("o-live").environment());
+
+        String message = refusal(source, job(1, "o", "demo", "o-demo", A), job(2, "o", "demo", "o-demo-2", B));
+        assertTrue(message.contains("two demo keys"), message);
+        assertTrue(refusal(source, job(1, "o", "live", "l1", A), job(2, "o", "live", "l2", B)).contains("two live keys"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void twoUsersEachWithADemoKeyIsFine(Function<List<JobDefinition>, JobSource> source) {
+        JobBook two = book(source, job(1, "o", "demo", "o-demo", A), job(2, "p", "demo", "p-demo", A));
+
+        assertEquals("p", two.forKey("p-demo").user());
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void anEnvironmentMustBeDemoOrLiveExactly(Function<List<JobDefinition>, JobSource> source) {
+        assertTrue(refusal(source, job(1, "o", null, "k", A)).contains("names no environment"));
+        assertTrue(refusal(source, job(1, "o", "paper", "k", A)).contains("'paper'"));
+        assertTrue(refusal(source, job(1, "o", "DEMO", "k", A)).contains("'DEMO'"), "the spelling is the contract");
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aKeyIsOneUsersAndOneEnvironments(Function<List<JobDefinition>, JobSource> source) {
+        assertTrue(refusal(source, job(1, "o", "demo", "k", A), job(2, "p", "demo", "k", B)).contains("two users"));
+        assertTrue(refusal(source, job(1, "o", "demo", "k", A), job(2, "o", "live", "k", B)).contains("both demo and live"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aJobIdIsUniqueAndPositive(Function<List<JobDefinition>, JobSource> source) {
+        assertTrue(refusal(source, job(3, "o", "demo", "k", A), job(3, "o", "demo", "k", B)).contains("job 3 is defined twice"));
+        assertTrue(refusal(source, job(0, "o", "demo", "k", A)).contains("positive id"));
+        assertEquals(List.of(A), book(source, job(1, "o", "demo", "k", A)).forKey("k").markets(), "1 is the first id");
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aJobVersionIsPositive(Function<List<JobDefinition>, JobSource> source) {
+        JobDefinition zero = new JobDefinition(1L, 0L, "o", "demo", "k", List.of(A), null);
+
+        assertTrue(assertThrows(InvalidJobsException.class, () -> JobBook.from(source.apply(List.of(zero))))
+                .getMessage().contains("positive version"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aJobNamesItsUserItsKeyAndItsMarketsEachOnce(Function<List<JobDefinition>, JobSource> source) {
+        assertTrue(refusal(source, job(1, " ", "demo", "k", A)).contains("names no user"));
+        assertTrue(refusal(source, job(1, "o", "demo", "", A)).contains("names no key"));
+        assertTrue(refusal(source, job(1, "o", "demo", "k")).contains("names no market"));
+        assertTrue(refusal(source, job(1, "o", "demo", "k", A, B, A)).contains("names " + A + " twice"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void thePublicFlagIsCarried(Function<List<JobDefinition>, JobSource> source) {
+        JobDefinition shared = new JobDefinition(1L, 1L, "o", "demo", "k", List.of(A), true);
+
+        assertTrue(JobBook.from(source.apply(List.of(shared))).forKey("k").jobs().getFirst().isPublic());
+    }
+
+    @ParameterizedTest
+    @MethodSource("sources")
+    void aKeyNoJobNamesIsRefused(Function<List<JobDefinition>, JobSource> source) {
+        JobBook book = book(source, job(1, "o", "demo", "k", A));
+
+        assertTrue(assertThrows(InvalidJobsException.class, () -> book.forKey("other")).getMessage().contains("no job names key other"));
+    }
+
+    private static String[] markets(int from, int to) {
+        return IntStream.range(from, to).mapToObj(i -> "IX.D.SYNTH" + i + ".CASH.IP").toArray(String[]::new);
+    }
+
+    /** The jobs as a person writes them in the file — every field the definition carries, in the file's own names. */
+    static String yaml(List<JobDefinition> jobs) {
+        List<String> lines = new ArrayList<>(List.of("jobs:"));
+        for (JobDefinition j : jobs) {
+            lines.add("  - id: " + j.id());
+            lines.add("    version: " + j.version());
+            lines.add("    user: '" + j.user() + "'");
+            if (j.environment() != null) {
+                lines.add("    environment: '" + j.environment() + "'");
+            }
+            lines.add("    key: '" + j.key() + "'");
+            lines.add("    markets: [" + String.join(", ", j.markets() == null ? List.of() : j.markets()) + "]");
+            if (j.isPublic() != null) {
+                lines.add("    public: " + j.isPublic());
+            }
+        }
+        return String.join("\n", lines) + "\n";
+    }
+}

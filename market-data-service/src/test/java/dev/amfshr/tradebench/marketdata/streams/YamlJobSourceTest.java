@@ -1,0 +1,101 @@
+package dev.amfshr.tradebench.marketdata.streams;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import dev.amfshr.tradebench.ig.IgEnvironment;
+
+/** E10-T3: what only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
+ * in), a field named twice — and the committed example, which must load as it stands. */
+class YamlJobSourceTest {
+
+    private static final String ONE_JOB = """
+            jobs:
+              - id: 1
+                version: 1
+                user: synthetic-owner
+                environment: demo
+                key: synthetic-key
+                markets: [IX.D.SYNTHA.CASH.IP]
+            """;
+
+    @TempDir
+    Path dir;
+
+    private String refusal(String text) throws IOException {
+        Path file = dir.resolve("jobs.yaml");
+        Files.writeString(file, text);
+        return assertThrows(InvalidJobsException.class, () -> new YamlJobSource(file).load()).getMessage();
+    }
+
+    @Test
+    void aWellFormedFileLoads() throws IOException {
+        Path file = dir.resolve("jobs.yaml");
+        Files.writeString(file, ONE_JOB);
+
+        assertEquals(List.of(new JobDefinition(1L, 1L, "synthetic-owner", "demo", "synthetic-key",
+                List.of("IX.D.SYNTHA.CASH.IP"), null)), new YamlJobSource(file).load());
+    }
+
+    @Test
+    void anUnreadableFileIsRefusedWithoutNamingItsPath() {
+        Path missing = dir.resolve("nowhere-synthetic.yaml");
+
+        String message = assertThrows(InvalidJobsException.class, () -> new YamlJobSource(missing).load()).getMessage();
+
+        assertTrue(message.contains("cannot be read"), message);
+        assertFalse(message.contains("nowhere-synthetic"), "the path is an .env value (G1): " + message);
+    }
+
+    @Test
+    void aCredentialTypedIntoTheFileIsRefusedNotLoaded() throws IOException {
+        // the model has no credential field, and an unknown field refuses the file: a secret never rides along
+        String message = refusal(ONE_JOB + "    password: not-a-real-one\n");
+
+        assertTrue(message.contains("password"), message);
+    }
+
+    @Test
+    void aFieldNamedTwiceIsRefused() throws IOException {
+        String message = refusal(ONE_JOB.replace("    version: 1\n", "    version: 1\n    version: 2\n"));
+
+        assertTrue(message.contains("version"), message);
+    }
+
+    @Test
+    void malformedYamlIsRefused() throws IOException {
+        assertTrue(refusal("jobs: [ { id: 1, \n").contains("malformed"));
+    }
+
+    @Test
+    void aFileWithoutAJobsListIsRefused() throws IOException {
+        assertTrue(refusal("job:\n  - id: 1\n").contains("malformed"), "an unknown top-level field");
+        String empty = refusal("# nothing yet\n");
+        assertTrue(empty.contains("no 'jobs' list"), empty);
+        assertTrue(refusal("jobs:\n").contains("no 'jobs' list"));
+    }
+
+    @Test
+    void anEmptyJobEntryIsRefused() throws IOException {
+        assertTrue(refusal("jobs:\n  -\n").contains("empty job entry"));
+    }
+
+    @Test
+    void theCommittedExampleLoadsAsItStands() {
+        KeyJobs example = JobBook.from(new YamlJobSource(Path.of("../deploy/env/jobs.example.yaml"))).forKey("platform-demo");
+
+        assertEquals(IgEnvironment.DEMO, example.environment());
+        assertEquals(2, example.markets().size());
+        assertTrue(example.jobs().getFirst().isPublic());
+    }
+}

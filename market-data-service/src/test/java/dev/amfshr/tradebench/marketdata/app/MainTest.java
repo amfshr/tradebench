@@ -18,6 +18,9 @@ import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 
 import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
+import dev.amfshr.tradebench.marketdata.streams.InMemoryJobSource;
+import dev.amfshr.tradebench.marketdata.streams.JobDefinition;
+import dev.amfshr.tradebench.marketdata.streams.KeyJobs;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 
@@ -40,21 +43,6 @@ class MainTest {
         finished.join();
 
         assertTrue(Main.join(finished));
-    }
-
-    @Test
-    void anInstanceWithoutAPlatformUserRefusesToStart() {
-        // named by the environment, never defaulted in code (E1-T14, D31)
-        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
-                () -> Main.platformUser(Map.of("TRADEBENCH_INSTANCE", "capture-demo-01")));
-        assertTrue(thrown.getMessage().contains("'TRADEBENCH_USER'"), "the missing key is named");
-        assertThrows(IgFatalConfigException.class, () -> Main.platformUser(Map.of("TRADEBENCH_USER", "  ")),
-                "blank is missing");
-    }
-
-    @Test
-    void thePlatformUserIsTheEnvironmentsWord() {
-        assertEquals("a-synthetic-owner", Main.platformUser(Map.of("TRADEBENCH_USER", "a-synthetic-owner")));
     }
 
     @Test
@@ -230,22 +218,49 @@ class MainTest {
                 .Credentials("owner", "a-synthetic-secret").toString());
     }
 
+    // --- the job file (E10-T3) -------------------------------------------------------------------
+
+    private static final InMemoryJobSource JOBS = new InMemoryJobSource(List.of(new JobDefinition(1L, 1L, "a-synthetic-owner",
+            "demo", "synthetic-key", List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), null)));
+
     @Test
-    void theMarketsAreACommaListOfDistinctEpics() {
-        assertEquals(List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"),
-                Main.epics(Map.of("TRADEBENCH_EPICS", " IX.D.SYNTHA.CASH.IP , IX.D.SYNTHB.CASH.IP,")));
+    void theProcessStreamsItsKeysJobs() {
+        KeyJobs keyJobs = Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key"), JOBS);
+
+        assertEquals("a-synthetic-owner", keyJobs.user(), "the owner is the job's word now, not TRADEBENCH_USER");
+        assertEquals(List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), keyJobs.markets());
     }
 
     @Test
-    void aMarketNamedTwiceIsRefused() {
-        // subscribed twice, it would deliver every tick twice (the E10-T2 doctrine review)
+    void aRetiredEntryStillSetRefusesToStart() {
+        // one source of truth: the job file (E10-T3, R2) — each entry it replaced is refused on its own
+        for (String retired : List.of("TRADEBENCH_EPICS", "TRADEBENCH_USER", "TRADEBENCH_IG_ENV")) {
+            IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
+                    () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "x"), JOBS), retired);
+            assertTrue(thrown.getMessage().startsWith(retired + " is set"), thrown.getMessage());
+        }
+    }
+
+    @Test
+    void aProcessWithoutItsKeyRefusesToStart() {
+        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> Main.keyJobs(Map.of(), JOBS));
+
+        assertTrue(thrown.getMessage().contains("'TRADEBENCH_KEY'"), thrown.getMessage());
+    }
+
+    @Test
+    void refusedJobsStopTheStartAsAConfigRefusal() {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
-                () -> Main.epics(Map.of("TRADEBENCH_EPICS", "IX.D.SYNTHA.CASH.IP,IX.D.SYNTHB.CASH.IP, IX.D.SYNTHA.CASH.IP")));
-        assertTrue(thrown.getMessage().contains("twice"), thrown.getMessage());
+                () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "another-key"), JOBS));
+
+        assertTrue(thrown.getMessage().contains("no job names key another-key"), thrown.getMessage());
     }
 
     @Test
-    void aListNamingNoMarketIsRefused() {
-        assertThrows(IgFatalConfigException.class, () -> Main.epics(Map.of("TRADEBENCH_EPICS", " , ,")));
+    void theJobFilesPlaceIsTheEnvironmentsWord() {
+        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
+                () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key")));
+
+        assertTrue(thrown.getMessage().contains("'TRADEBENCH_JOBS_FILE'"), thrown.getMessage());
     }
 }
