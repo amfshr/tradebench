@@ -92,7 +92,7 @@ public final class Main {
         CaptureAssembly.Telemetry telemetry =
                 new CaptureAssembly.Telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, source);
         String sinkKind = required(env, "TRADEBENCH_SINK").strip().toLowerCase(java.util.Locale.ROOT);
-        IgCredentials credentials = IgCredentials.fromEnv(env, igEnv); // the key's env file, as its job's environment says (D16)
+        IgCredentials credentials = credentials(env, keyJobs);
         log(instance, "jobs: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
                 + " in " + igEnv.name().toLowerCase(java.util.Locale.ROOT) + " from " + keyJobs.jobs().size()
                 + " job" + (keyJobs.jobs().size() == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
@@ -375,6 +375,12 @@ public final class Main {
         } catch (InvalidJobsException e) {
             throw new IgFatalConfigException("the job file is refused: " + e.getMessage());
         }
+    }
+
+    /** The key's credentials, from its env file (D16) — the set its jobs' environment names: a live job given only
+     * {@code IG_DEMO_*} is refused, never streamed against the wrong wire (E10-T3, R3). */
+    static IgCredentials credentials(Map<String, String> env, KeyJobs keyJobs) {
+        return IgCredentials.fromEnv(env, keyJobs.environment());
     }
 
     static String required(Map<String, String> env, String key) {

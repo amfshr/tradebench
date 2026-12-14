@@ -257,6 +257,19 @@ class MainTest {
     }
 
     @Test
+    void theCredentialsAreTheSetTheJobsEnvironmentNames() {
+        Map<String, String> demoOnly = Map.of("IG_DEMO_IDENTIFIER", "synthetic-user", "IG_DEMO_PASSWORD", "synthetic-pass",
+                "IG_DEMO_API_KEY", "synthetic-api-key", "IG_DEMO_ACCOUNT_ID", "SYNTH1");
+        KeyJobs live = Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-live"), new InMemoryJobSource(List.of(new JobDefinition(
+                1L, 1L, "a-synthetic-owner", "live", "synthetic-live", List.of("IX.D.SYNTHA.CASH.IP"), null))));
+
+        assertEquals("SYNTH1", Main.credentials(demoOnly, Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key"), JOBS))
+                .accountId(), "a demo job reads the demo set");
+        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> Main.credentials(demoOnly, live));
+        assertTrue(thrown.getMessage().contains("IG_LIVE_"), "a live job never streams on the demo set: " + thrown.getMessage());
+    }
+
+    @Test
     void theJobFilesPlaceIsTheEnvironmentsWord() {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
                 () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key")));
