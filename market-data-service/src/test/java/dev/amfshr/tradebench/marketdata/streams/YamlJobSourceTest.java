@@ -80,7 +80,7 @@ class YamlJobSourceTest {
                 ONE_JOB.replace("id: 1", "id: SYNTHETIC-PLANTED-1"),
                 ONE_JOB + "    public: SYNTHETIC-PLANTED-2\n",
                 ONE_JOB.replace("markets: [IX.D.SYNTHA.CASH.IP]", "markets: SYNTHETIC-PLANTED-3"),
-                ONE_JOB + "    user: \"SYNTHETIC-PLANTED-4\n",
+                ONE_JOB.replace("user: synthetic-owner", "user: \"SYNTHETIC-PLANTED-4"),
                 ONE_JOB + "\tenvironment: SYNTHETIC-PLANTED-5\n")) {
             String message = refusal(planted);
             assertTrue(message.startsWith("the job file is malformed at line "), message);
@@ -92,7 +92,23 @@ class YamlJobSourceTest {
     void aTypeMismatchNamesItsField() throws IOException {
         String message = refusal(ONE_JOB.replace("version: 1", "version: SYNTHETIC-PLANTED"));
 
+        assertTrue(message.contains("at line 3, column "), "the place, as the operator counts it: " + message);
         assertTrue(message.contains("'jobs[0].version' holds the wrong kind of value"), message);
+    }
+
+    @Test
+    void aFractionalIdIsNotAWholeOne() throws IOException {
+        String message = refusal(ONE_JOB.replace("id: 1", "id: 2.9"));
+
+        assertTrue(message.contains("'jobs[0].id' holds the wrong kind of value"), message);
+    }
+
+    @Test
+    void aSecondDocumentAfterTheJobsIsRefusedNotIgnored() throws IOException {
+        String message = refusal(ONE_JOB + "---\nnote: SYNTHETIC-PLANTED-6\n");
+
+        assertTrue(message.startsWith("the job file is malformed at line "), message);
+        assertFalse(message.contains("PLANTED"), message);
     }
 
     @Test

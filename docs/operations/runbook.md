@@ -41,7 +41,8 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    `keys/platform-demo.env`; what it streams — owner, environment, markets — in `jobs.yaml` (E10-T3). **`jobs.yaml` is
    `0644`, not `0600`:** the collector reads it itself, as the image's own user (uid 10001), through a read-only mount
    that keeps the host's owner and mode — at `0600` it cannot be read and the collector refuses to start. It holds no
-   secret by rule (an unknown field refuses it), and `/etc/tradebench` stays `0700`. The `.env` files are read by
+   secret by rule (a field the job model does not know refuses the file, and so does a second document after `---`),
+   and `/etc/tradebench` stays `0700`. The `.env` files are read by
    compose, as root, so they stay `0600`.
 6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on ARM and
    publishes `ghcr.io/amfshr/tradebench-market-data:v0.1.0` (the Release workflow; a few minutes). The first time,
@@ -149,9 +150,14 @@ Then put the same value in both env files and restart `market-data`.
 
 The markets are fixed at startup: the `markets` of the key's jobs in `/etc/tradebench/jobs.yaml` (E10-T3; at most 20
 a key across its jobs — IG allows 40 subscriptions a connection, two a market). Edit the job — and raise its
-`version` — then restart the collector as above. Every job is checked at startup: an invalid one stops the start,
-naming the job and the rule, and the old process is already gone — so read the edit back before restarting, and keep
-the `logs market-data` window open. **The
+`version` — then restart the container, **not** `up -d` (the job file is a mount, and `up -d` sees no change in it, so
+it leaves the old process running on the old markets):
+```
+docker compose -f /opt/tradebench/deploy/compose.prod.yaml restart market-data
+```
+Every job is checked at startup: an invalid one stops the start, naming the job and the rule, and the old process is
+already gone — so read the edit back before restarting, keep the `logs market-data` window open, and look for the
+`streams:` line with the new count. **The
 restart costs every market its ticks for those seconds, and ticks cannot be recovered** (the heal refills whole
 minutes of bars, never ticks) — choose a quiet moment for the markets already streaming. Then check:
 - the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
@@ -168,7 +174,7 @@ The release before it and this one cannot share an env file: the old one needs `
 `_IG_ENV` and `IG_DEMO_*` in `market-data.env`, and the new one refuses the first three. So **keep the old file**, and
 put it back before any rollback across the move.
 ```
-cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.pre-e10t3   # the way back
+cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.pre-e10t3   # the way back (see below)
 install -d -m 0700 /etc/tradebench/keys
 nano /etc/tradebench/keys/platform-demo.env   # the four IG_DEMO_* lines, moved from market-data.env
 cp /opt/tradebench/deploy/env/jobs.example.yaml /etc/tradebench/jobs.yaml && nano /etc/tradebench/jobs.yaml
@@ -181,14 +187,34 @@ first three is set — one source of truth), and add `TRADEBENCH_JOBS_FILE='/etc
 `TRADEBENCH_KEY='platform-demo'`. Then deploy, and watch `logs market-data`: a `streams:` line before the lock says how
 many markets the key streams, from how many jobs.
 
-**If the deploy fails, or you roll back past it:** `deploy.sh` puts the old tag back on its own, but the old tag cannot
-start on the moved files — so put the old file back first, then roll back (or restart, if `deploy.sh` already did):
-```
-cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
-/opt/tradebench/deploy/rollback.sh
-```
-The old compose file reads only `market-data.env`, so the key file and `jobs.yaml` can stay where they are. Once the
-new release has run a day, delete `market-data.env.pre-e10t3` — it holds the IG credentials too.
+Keep a copy of the moved file as well (`cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.e10t3`),
+so a second attempt is a copy, not the edits again — and never re-run the block above from the top once `jobs.yaml`
+holds your markets: its `cp` would overwrite them with the example's.
+
+**The deploy's own signal is the `streams:` line, not `deploy.sh`'s "running".** `deploy.sh` says running once the
+container starts, even if the collector then refuses its config and the container restarts in a loop. So after the
+deploy, read `logs market-data`: a `streams:` line, the lock, `CONNECTED:WS-STREAMING` — or a `FATAL:` naming what is
+wrong. The way back depends on how it went:
+
+- **`deploy.sh` failed and put the old tag back itself** (it says so — compose refused, e.g. the key's env file or
+  `jobs.yaml` missing). The old tag is now running on the moved `market-data.env` and cannot start on it. Put the old
+  file back and recreate the container — `up -d`, not `restart`: a restart keeps the environment the container was
+  created with. **Not** `rollback.sh`: a failed deploy never became the current release, so its rollback target is
+  the release *before* the old one.
+  ```
+  cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
+  docker compose -f /opt/tradebench/deploy/compose.prod.yaml up -d market-data
+  ```
+- **`deploy.sh` said running, but there is no `streams:` line** (the collector refused — a `FATAL:` says why), **or you
+  roll back later:** the new release is current, so `rollback.sh` targets the old one:
+  ```
+  cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
+  /opt/tradebench/deploy/rollback.sh
+  ```
+
+Either way the key file and `jobs.yaml` can stay where they are: the old compose file reads only `market-data.env`.
+To try again, copy `market-data.env.e10t3` back over `market-data.env` and deploy. Once the new release has run a day,
+delete both copies — the `.pre-e10t3` one holds the IG credentials too.
 
 ## 6. Restoring from a dump
 

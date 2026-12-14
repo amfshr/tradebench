@@ -28,7 +28,9 @@ public final class YamlJobSource implements JobSource {
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION))
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES);
+            .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
+            .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS) // a second document after `---` is not ignored
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT); // `id: 2.9` is not job 2
 
     private final Path file;
 
@@ -49,7 +51,8 @@ public final class YamlJobSource implements JobSource {
 
     static List<JobDefinition> parse(String text) {
         try {
-            @Nullable File parsed = YAML.treeToValue(YAML.readTree(text), File.class); // an empty file is no tree, so null
+            // an empty (or comment-only) file is no tree; otherwise read the text itself, so a refusal keeps its place
+            @Nullable File parsed = YAML.readTree(text).isMissingNode() ? null : YAML.readValue(text, File.class);
             if (parsed == null || parsed.jobs() == null) {
                 throw new InvalidJobsException("the job file holds no 'jobs' list");
             }
@@ -67,7 +70,7 @@ public final class YamlJobSource implements JobSource {
 
     private static String where(JsonProcessingException e) {
         JsonLocation at = e.getLocation();
-        return at == null ? "an unknown place" : "line " + at.getLineNr() + ", column " + at.getColumnNr();
+        return at == null || at.getLineNr() < 1 ? "an unknown place" : "line " + at.getLineNr() + ", column " + at.getColumnNr();
     }
 
     private static String what(JsonProcessingException e) {
