@@ -39,7 +39,8 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
 ## Config (env only, D16)
 
 `TRADEBENCH_INSTANCE`, `TRADEBENCH_JOBS_FILE` and `TRADEBENCH_KEY` — what the process streams is its key's jobs in the
-job file (E10-T3: owner, environment `demo`|`live`, markets; `JobSource` is the seam `control-service` replaces in
+job file (E10-T3: owner, environment `demo`|`live`, markets — the job contract and its rules are shared, in
+`core`'s `core.jobs`; `JobSource` is the seam `control-service` replaces in
 E9-T8; `TRADEBENCH_USER`, `_EPICS` and `_IG_ENV` retired and refused if set) — `TRADEBENCH_SINK` (jsonl|db),
 `TRADEBENCH_DB_*`, IG creds via `IG_DEMO_*` / `IG_LIVE_*`, and the archive's bucket — all five of
 `TRADEBENCH_ARCHIVE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` or none (E1-T6).

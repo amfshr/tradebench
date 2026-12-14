@@ -1,4 +1,4 @@
-package dev.amfshr.tradebench.marketdata.streams;
+package dev.amfshr.tradebench.core.jobs;
 
 import java.util.List;
 

@@ -13,7 +13,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import dev.amfshr.tradebench.ig.IgEnvironment;
+import dev.amfshr.tradebench.core.jobs.Environment;
+import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
+import dev.amfshr.tradebench.core.jobs.JobBook;
+import dev.amfshr.tradebench.core.jobs.JobDefinition;
+import dev.amfshr.tradebench.core.jobs.KeyJobs;
 
 /** E10-T3: what only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
  * in), a field named twice — and the committed example, which must load as it stands. */
@@ -131,9 +135,9 @@ class YamlJobSourceTest {
 
     @Test
     void theCommittedExampleLoadsAsItStands() {
-        KeyJobs example = JobBook.from(new YamlJobSource(Path.of("../deploy/env/jobs.example.yaml"))).forKey("platform-demo");
+        KeyJobs example = JobBook.from(new YamlJobSource(Path.of("../deploy/env/jobs.example.yaml")).load()).forKey("platform-demo");
 
-        assertEquals(IgEnvironment.DEMO, example.environment());
+        assertEquals(Environment.DEMO, example.environment());
         assertEquals(2, example.markets().size());
         assertTrue(example.jobs().getFirst().isPublic());
     }

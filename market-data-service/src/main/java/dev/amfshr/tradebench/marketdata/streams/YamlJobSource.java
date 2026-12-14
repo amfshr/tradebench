@@ -17,6 +17,9 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
+import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
+import dev.amfshr.tradebench.core.jobs.JobDefinition;
+
 /**
  * The job file on the box (E10-T3, R1): YAML, a list under {@code jobs}, hand-edited until {@code control-service}
  * serves the jobs. A field the model does not know is refused — so a credential typed into the file never loads —

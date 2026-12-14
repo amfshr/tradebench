@@ -19,7 +19,12 @@ import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
 
-import dev.amfshr.tradebench.ig.IgEnvironment;
+import dev.amfshr.tradebench.core.jobs.Environment;
+import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
+import dev.amfshr.tradebench.core.jobs.JobBook;
+import dev.amfshr.tradebench.core.jobs.JobDefinition;
+import dev.amfshr.tradebench.core.jobs.KeyJobs;
+import dev.amfshr.tradebench.core.jobs.StreamJob;
 
 /**
  * E10-T3: the job rules, each run against both sources — the YAML file and an in-memory list — so the interface is
@@ -68,7 +73,7 @@ class JobBookTest {
     }
 
     private static JobBook book(Function<List<JobDefinition>, JobSource> source, JobDefinition... jobs) {
-        return JobBook.from(source.apply(List.of(jobs)));
+        return JobBook.from(source.apply(List.of(jobs)).load());
     }
 
     private static String refusal(Function<List<JobDefinition>, JobSource> source, JobDefinition... jobs) {
@@ -81,7 +86,7 @@ class JobBookTest {
         KeyJobs keyJobs = book(source, job(7, "owner-a", "demo", "owner-a-demo", A, B)).forKey("owner-a-demo");
 
         assertEquals("owner-a", keyJobs.user());
-        assertEquals(IgEnvironment.DEMO, keyJobs.environment());
+        assertEquals(Environment.DEMO, keyJobs.environment());
         assertEquals(List.of(A, B), keyJobs.markets());
         assertEquals(List.of(7L), keyJobs.jobs().stream().map(StreamJob::id).toList());
         assertFalse(keyJobs.jobs().getFirst().isPublic(), "public left out is not public");
@@ -94,7 +99,7 @@ class JobBookTest {
                 .forKey("k");
 
         assertEquals(List.of(B, A, C), keyJobs.markets());
-        assertEquals(IgEnvironment.LIVE, keyJobs.environment());
+        assertEquals(Environment.LIVE, keyJobs.environment());
     }
 
     @ParameterizedTest
@@ -114,7 +119,7 @@ class JobBookTest {
     @MethodSource("sources")
     void aUserHoldsOneDemoKeyAndOneLiveKey(Function<List<JobDefinition>, JobSource> source) {
         JobBook both = book(source, job(1, "o", "demo", "o-demo", A), job(2, "o", "live", "o-live", A));
-        assertEquals(IgEnvironment.LIVE, both.forKey("o-live").environment());
+        assertEquals(Environment.LIVE, both.forKey("o-live").environment());
 
         String message = refusal(source, job(1, "o", "demo", "o-demo", A), job(2, "o", "demo", "o-demo-2", B));
         assertTrue(message.contains("two demo keys"), message);
@@ -157,7 +162,7 @@ class JobBookTest {
     void aJobVersionIsPositive(Function<List<JobDefinition>, JobSource> source) {
         JobDefinition zero = new JobDefinition(1L, 0L, "o", "demo", "k", List.of(A), null);
 
-        assertTrue(assertThrows(InvalidJobsException.class, () -> JobBook.from(source.apply(List.of(zero))))
+        assertTrue(assertThrows(InvalidJobsException.class, () -> JobBook.from(source.apply(List.of(zero)).load()))
                 .getMessage().contains("positive version"));
     }
 
@@ -208,7 +213,7 @@ class JobBookTest {
     void thePublicFlagIsCarried(Function<List<JobDefinition>, JobSource> source) {
         JobDefinition shared = new JobDefinition(1L, 1L, "o", "demo", "k", List.of(A), true);
 
-        assertTrue(JobBook.from(source.apply(List.of(shared))).forKey("k").jobs().getFirst().isPublic());
+        assertTrue(JobBook.from(source.apply(List.of(shared)).load()).forKey("k").jobs().getFirst().isPublic());
     }
 
     @ParameterizedTest

@@ -18,9 +18,9 @@ import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 
 import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
+import dev.amfshr.tradebench.core.jobs.JobDefinition;
+import dev.amfshr.tradebench.core.jobs.KeyJobs;
 import dev.amfshr.tradebench.marketdata.streams.InMemoryJobSource;
-import dev.amfshr.tradebench.marketdata.streams.JobDefinition;
-import dev.amfshr.tradebench.marketdata.streams.KeyJobs;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 

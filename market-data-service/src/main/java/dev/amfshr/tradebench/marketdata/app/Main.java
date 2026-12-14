@@ -55,10 +55,11 @@ import dev.amfshr.tradebench.marketdata.store.CaptureStore;
 import dev.amfshr.tradebench.marketdata.store.EventLog;
 import dev.amfshr.tradebench.marketdata.store.GapStore;
 import dev.amfshr.tradebench.marketdata.store.StatusStore;
-import dev.amfshr.tradebench.marketdata.streams.InvalidJobsException;
-import dev.amfshr.tradebench.marketdata.streams.JobBook;
+import dev.amfshr.tradebench.core.jobs.Environment;
+import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
+import dev.amfshr.tradebench.core.jobs.JobBook;
+import dev.amfshr.tradebench.core.jobs.KeyJobs;
 import dev.amfshr.tradebench.marketdata.streams.JobSource;
-import dev.amfshr.tradebench.marketdata.streams.KeyJobs;
 import dev.amfshr.tradebench.marketdata.streams.YamlJobSource;
 import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
@@ -85,7 +86,7 @@ public final class Main {
         KeyJobs keyJobs = keyJobs(env);
         String user = keyJobs.user();
         List<String> epics = keyJobs.markets();
-        IgEnvironment igEnv = keyJobs.environment();
+        IgEnvironment igEnv = igEnvironment(keyJobs.environment());
         String source = "ig-stream-" + igEnv.name().toLowerCase(java.util.Locale.ROOT);
         String restSource = "ig-rest-" + igEnv.name().toLowerCase(java.util.Locale.ROOT); // the heal's bars (P8)
         // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
@@ -371,7 +372,7 @@ public final class Main {
         }
         String key = required(env, "TRADEBENCH_KEY");
         try {
-            return JobBook.from(source).forKey(key);
+            return JobBook.from(source.load()).forKey(key);
         } catch (InvalidJobsException e) {
             throw new IgFatalConfigException("the job file is refused: " + e.getMessage());
         }
@@ -380,7 +381,15 @@ public final class Main {
     /** The key's credentials, from its env file (D16) — the set its jobs' environment names: a live job given only
      * {@code IG_DEMO_*} is refused, never streamed against the wrong wire (E10-T3, R3). */
     static IgCredentials credentials(Map<String, String> env, KeyJobs keyJobs) {
-        return IgCredentials.fromEnv(env, keyJobs.environment());
+        return IgCredentials.fromEnv(env, igEnvironment(keyJobs.environment()));
+    }
+
+    /** The job's environment as IG's client knows it — the contract (core) names no broker library. */
+    static IgEnvironment igEnvironment(Environment environment) {
+        return switch (environment) {
+            case DEMO -> IgEnvironment.DEMO;
+            case LIVE -> IgEnvironment.LIVE;
+        };
     }
 
     static String required(Map<String, String> env, String key) {

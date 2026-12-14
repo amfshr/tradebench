@@ -1,4 +1,4 @@
-package dev.amfshr.tradebench.marketdata.streams;
+package dev.amfshr.tradebench.core.jobs;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -10,8 +10,6 @@ import java.util.Map;
 import java.util.Set;
 
 import org.jspecify.annotations.Nullable;
-
-import dev.amfshr.tradebench.ig.IgEnvironment;
 
 /**
  * The stream jobs, judged whole (E10-T3): one invalid job refuses them all, naming the job and the rule (P9). The
@@ -32,10 +30,10 @@ public final class JobBook {
         this.byKey = byKey;
     }
 
-    public static JobBook from(JobSource source) {
+    public static JobBook from(List<JobDefinition> definitions) {
         List<StreamJob> jobs = new ArrayList<>();
         Set<Long> ids = new HashSet<>();
-        for (JobDefinition definition : source.load()) {
+        for (JobDefinition definition : definitions) {
             StreamJob job = checked(definition);
             if (!ids.add(job.id())) {
                 throw new InvalidJobsException("job " + job.id() + " is defined twice");
@@ -95,7 +93,7 @@ public final class JobBook {
         long id = positive(d.id(), which, "id");
         long version = positive(d.version(), which, "version");
         String user = present(d.user(), which, "user");
-        IgEnvironment environment = environment(d.environment(), which);
+        Environment environment = environment(d.environment(), which);
         String key = present(d.key(), which, "key");
         List<String> markets = d.markets();
         if (markets == null || markets.isEmpty()) {
@@ -127,18 +125,18 @@ public final class JobBook {
         return value;
     }
 
-    private static IgEnvironment environment(@Nullable String value, String which) {
+    private static Environment environment(@Nullable String value, String which) {
         if ("demo".equals(value)) {
-            return IgEnvironment.DEMO;
+            return Environment.DEMO;
         }
         if ("live".equals(value)) {
-            return IgEnvironment.LIVE;
+            return Environment.LIVE;
         }
         throw new InvalidJobsException(which + (value == null ? " names no environment" : " names environment '" + value
                 + "'") + " — it must be demo or live (D41)");
     }
 
-    private static String name(IgEnvironment environment) {
-        return environment == IgEnvironment.DEMO ? "demo" : "live";
+    private static String name(Environment environment) {
+        return environment == Environment.DEMO ? "demo" : "live";
     }
 }

@@ -225,6 +225,13 @@ to a job); how a key's env file is named and found; what the public flag does in
   names `user=…/source=…/market=…/date=…/` so DuckDB and Spark read the dimensions from the path; the
   `archives` table stays the index (one row per object — the manifest D25 names). **Build order:**
   T3 → T9 → T4 → T5, or T9 alongside T4 — T9's nod's call.
+- **R7 — The job contract is shared, in `core`** (Alex, 2026-12-14, at the PR: "move the job contract into core on the
+  T3 branch" — `control-service` will save and version jobs, E9-T8). `JobDefinition`, `StreamJob`, `KeyJobs`,
+  `JobBook`'s rules and `InvalidJobsException` move to `core` (`dev.amfshr.tradebench.core.jobs`), with the contract's
+  own `Environment` (`DEMO`|`LIVE` — `core` depends on nothing of ours, so not `IgEnvironment`; the collector maps it).
+  `control-service` refuses a bad job when it is saved by the same rules; the collector still judges what it loads
+  (P9). Stays the collector's: `JobSource` and the YAML file (how it gets jobs). Stays `control-service`'s: the per-user
+  stream quota (D41).
 
 **The job file — the nod's sketch** (the shape `deploy/env/jobs.example.yaml` starts from):
 
