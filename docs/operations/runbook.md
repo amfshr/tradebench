@@ -28,14 +28,17 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 2. `tailscale up --ssh` — follow the login link; the box now appears in your tailnet.
 3. From your Mac, check you can reach it over Tailscale: `ssh root@<its tailscale name>`.
 4. In Hetzner's console, **delete the firewall's SSH rule.** The box now has no public inbound port at all.
-5. Write the three env files from the templates, with real values, mode 600:
+5. Write the env files and the job file from the templates, with real values, mode 600:
    ```
    cd /opt/tradebench/deploy/env
    for f in market-data postgres backup; do cp $f.env.example /etc/tradebench/$f.env; done
-   chmod 600 /etc/tradebench/*.env && nano /etc/tradebench/market-data.env   # and the other two
+   cp key.example.env /etc/tradebench/keys/platform-demo.env && cp jobs.example.yaml /etc/tradebench/jobs.yaml
+   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env /etc/tradebench/jobs.yaml
+   nano /etc/tradebench/market-data.env   # and the others
    ```
    The role passwords in `postgres.env` must match `TRADEBENCH_DB_PASSWORD` and `TRADEBENCH_DB_MIGRATE_PASSWORD`
-   in `market-data.env`. Pick a new `TRADEBENCH_INSTANCE` name for the box.
+   in `market-data.env`. Pick a new `TRADEBENCH_INSTANCE` name for the box. The key's IG credentials go in
+   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `jobs.yaml` (E10-T3).
 6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on ARM and
    publishes `ghcr.io/amfshr/tradebench-market-data:v0.1.0` (the Release workflow; a few minutes). The first time,
    either make the package public in GitHub's package settings, or log the box in to GHCR once with a classic
@@ -140,8 +143,11 @@ Then put the same value in both env files and restart `market-data`.
 
 ### Adding or removing a market (E10-T2; until E10-T4 changes markets in place)
 
-The markets are fixed at startup: `TRADEBENCH_EPICS` in `/etc/tradebench/market-data.env`, comma-separated (at most 20
-a key — IG allows 40 subscriptions a connection, two a market). Edit it, then restart the collector as above. **The
+The markets are fixed at startup: the `markets` of the key's jobs in `/etc/tradebench/jobs.yaml` (E10-T3; at most 20
+a key across its jobs — IG allows 40 subscriptions a connection, two a market). Edit the job — and raise its
+`version` — then restart the collector as above. Every job is checked at startup: an invalid one stops the start,
+naming the job and the rule, and the old process is already gone — so read the edit back before restarting, and keep
+the `logs market-data` window open. **The
 restart costs every market its ticks for those seconds, and ticks cannot be recovered** (the heal refills whole
 minutes of bars, never ticks) — choose a quiet moment for the markets already streaming. Then check:
 - the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
@@ -150,7 +156,16 @@ minutes of bars, never ticks) — choose a quiet moment for the markets already 
 Removing a market stops its capture and its daily jobs, so the day of the restart — its last captured day — is never
 healed or archived. So remove it on a day it does not trade (a Saturday), after the 00:10 UTC jobs have worked its
 last trading day: first confirm that day's `heal` and `archive` rows in `job_runs` succeeded (a failed one may still
-be retrying). Its data stays. A market named twice, or none at all, is refused at startup.
+be retrying). Its data stays. A market named twice in a job, or a job with none, is refused at startup.
+
+### Moving a box onto the job file (E10-T3 — once, with the release that carries it)
+
+Before deploying that release: create `/etc/tradebench/keys` (`install -d -m 0700`), move the four `IG_DEMO_*` lines
+from `market-data.env` into `keys/platform-demo.env`, write `jobs.yaml` from `deploy/env/jobs.example.yaml` with the
+markets `TRADEBENCH_EPICS` named, then in `market-data.env` **delete** `TRADEBENCH_EPICS`, `TRADEBENCH_USER` and
+`TRADEBENCH_IG_ENV` (the collector refuses to start while any is set — one source of truth) and add
+`TRADEBENCH_JOBS_FILE='/etc/tradebench/jobs.yaml'` and `TRADEBENCH_KEY='platform-demo'`. `chmod 600` the new files.
+Then deploy; its first line after the lock says how many markets the key streams, from how many jobs.
 
 ## 6. Restoring from a dump
 

@@ -1,0 +1,17 @@
+# /etc/tradebench/jobs.yaml on the box (0600; its path is TRADEBENCH_JOBS_FILE) — the stream jobs (E10-T3, D41, D42).
+# Hand-edited until control-service serves the jobs (E9-T8). No credentials here: a job names its key, and the key's
+# credentials live in /etc/tradebench/keys/<key>.env. Every job is checked at startup and any invalid one refuses them all.
+#   id, version  positive whole numbers; ids unique
+#   user         the owner; a user holds at most one demo key and one live key
+#   environment  demo | live, exactly
+#   key          the key that streams it; one user's, one environment's; at most 20 markets across its jobs
+#   markets      IG epics, each once; a market in two jobs of one key is streamed once
+#   public       optional (default false) — carried for control-service's read model, not acted on here
+jobs:
+  - id: 1
+    version: 1
+    user: platform
+    environment: demo
+    key: platform-demo
+    markets: [IX.D.DAX.DAILY.IP, IX.D.NASDAQ.CASH.IP]
+    public: true

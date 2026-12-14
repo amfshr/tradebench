@@ -15,14 +15,16 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); both live in **`v0.2.2`** (tagged on `35f2230`, deployed 2026-12-13 21:26Z, DAX and NASDAQ); **T3 next** (the job model and its source), its design nod first — the nod also settles the archive bucket layout (Alex, 2026-12-14); T3–T8 not started; T7 unblocked by T2.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); both live in **`v0.2.2`** (tagged on `35f2230`, deployed 2026-12-13 21:26Z, DAX and NASDAQ); **T3 🔶 in progress** (the job model and its source) — started 2026-12-14 on `e10-t3-job-model`, its design nod held the same day (R1–R6, §T3; Alex: "i agree with all six"), which also ruled the archive bucket layout (R6) and cut **T9** to build it (2026-12-14); T4–T9 not started; T7 unblocked by T2.
 
 ## Epic shape
 
 **Build order:** T1 is independent — it can go first or alongside anything. The spine is
-T2 (several markets, at startup) → T3 (the job model and its source) → T4 (live add and remove)
-→ T5 (the launcher) → T6 (per-key observability) → T8 (release `v0.3.0`). T7 (tick retention)
-follows T2 — NASDAQ is B33's trigger.
+T2 (several markets, at startup) → T3 (the job model and its source) → T9 (the archive bucket layout)
+→ T4 (live add and remove) → T5 (the launcher) → T6 (per-key observability) → T8 (release `v0.3.0`).
+T9 must land before T5 (where each key writes its own prefix, D42 R8); whether it runs before T4 or
+alongside it is T9's nod's call (*T9 cut 2026-12-14, the T3 nod's R6*). T7 (tick retention) follows
+T2 — NASDAQ is B33's trigger.
 
 **Every ticket:** a design nod (D13) before the code; every behavioural test mutation-verified
 (G5); the doctrine review before the PR. Docs that cite moved code kept true (the Field Manual,
@@ -170,9 +172,9 @@ low: NASDAQ ticks several times the DAX's overnight. To be re-measured over a fu
 **Found at the live check (2026-12-14):** a process's end is lost when its database stops first — **B38** (the backlog); not T2's
 scope.
 
-## T3 — The job model and its source ⬜ (next — T2 done 2026-12-14)
+## T3 — The job model and its source 🔶 (in progress — started 2026-12-14; design nod held 2026-12-14, Alex — D13)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `e10-t3-job-model` (cut from main `ff5aa91`, 2026-12-14) · **Started** 2026-12-14 · **Blocked by** —
 
 **What it is (D41, D42 / R9):** the job definition — id, version, user, a **mandatory** environment
 (`demo` | `live`), a key reference, markets, a public flag — read through an interface, `JobSource`,
@@ -184,13 +186,58 @@ and the file slots out.
 
 **Validation (P9 — refused loudly, never half-applied):** more than 20 markets on one key (IG's 40
 subscriptions, two a market); more than one demo key or more than one live key for one user (D41); an
-environment missing or not `demo` | `live`; a key reference with no env file; the job file unreadable
-or malformed. The per-user stream quota is **not** the collector's (D41 — `control-service` enforces it).
+environment missing or not `demo` | `live`; ~~a key reference with no env file~~ *(moved to T5 —
+amended 2026-12-14, the T3 nod, R3)*; the job file unreadable or malformed. The per-user stream quota
+is **not** the collector's (D41 — `control-service` enforces it).
 
-**For the nod:** the file's format and its place on the box; which startup env entries the job file
+**For the nod** *(held 2026-12-14 — the rulings follow)*: the file's format and its place on the box; which startup env entries the job file
 retires (`TRADEBENCH_EPICS`, and how `TRADEBENCH_USER`, `TRADEBENCH_IG_ENV`, `TRADEBENCH_INSTANCE` relate
 to a job); how a key's env file is named and found; what the public flag does in the collector before
 `control-service` reads it (recorded only, D41's read model is E9's).
+
+**Design nod — ruled 2026-12-14** (D13; Alex: "i agree with all six"):
+
+- **R1 — Format and place.** YAML, read with Jackson's YAML module — one small dependency from the
+  Jackson family already in use; the file is hand-edited until E9, and comments are wanted. Its path is
+  given by `TRADEBENCH_JOBS_FILE` (on the box `/etc/tradebench/jobs.yaml`); a committed example,
+  `deploy/env/jobs.example.yaml`.
+- **R2 — What leaves the env file.** `TRADEBENCH_EPICS` is retired — the collector **refuses to start** if
+  it is still set (one source of truth). `TRADEBENCH_USER` and `TRADEBENCH_IG_ENV` move into the job (its
+  user, its environment). `TRADEBENCH_INSTANCE` stays (the service's identity). Until T5's launcher, one
+  process runs one key: the env names it (`TRADEBENCH_KEY`, e.g. `platform-demo`), and the collector takes
+  every job for that key from the file.
+- **R3 — Credentials in T3 keep D16.** Apps read plain env only; compose loads the key's env file
+  (`/etc/tradebench/keys/<key>.env`) as a second `env_file`, so `IG_*` arrive as today; the collector
+  checks that the job's environment matches the credential set it was given. T5's launcher becomes the
+  injector (it reads each key's file and hands it to the key's child) — so the DoD's "a key with no env
+  file" refusal **moves to T5**, where the launcher can see the files (*T3's DoD and T5's DoD amended
+  2026-12-14, the T3 nod*).
+- **R4 — Several jobs on one key** are combined: a market in two jobs on the same key is subscribed once
+  (data is keyed `(user, source, market)`); the 20-market cap applies to the union; duplicate job ids are
+  refused.
+- **R5 — The public flag** is parsed and validated only; the collector does not act on it —
+  `control-service`'s read model (E9, D41) will.
+- **R6 — The archive bucket layout** (Alex's point, 2026-12-14: "so when we add users their data isn't
+  mushed together"). Ruled here, **built in its own small ticket — T9** (not T3: no scope added):
+  backups (the nightly dumps) move to their own bucket (they hold every user's data, need different
+  access, and a user named `dumps` would collide with today's top-level `dumps/`); user folders keyed by
+  an **immutable user id**, never the display name (names change or get reused); Hive-style partition
+  names `user=…/source=…/market=…/date=…/` so DuckDB and Spark read the dimensions from the path; the
+  `archives` table stays the index (one row per object — the manifest D25 names). **Build order:**
+  T3 → T9 → T4 → T5, or T9 alongside T4 — T9's nod's call.
+
+**The job file — the nod's sketch** (the shape `deploy/env/jobs.example.yaml` starts from):
+
+```yaml
+jobs:
+  - id: 1
+    version: 1
+    user: platform
+    environment: demo
+    key: platform-demo   # its credentials: /etc/tradebench/keys/platform-demo.env — never in this file
+    markets: [IX.D.DAX.DAILY.IP, IX.D.NASDAQ.CASH.IP]
+    public: true
+```
 
 **Tests:** each refusal its own failure-mode test, mutation-verified, with the 20-market boundary exact
 (20 accepted, 21 refused); a job file holding no credential field; the same tests run against an
@@ -259,7 +306,7 @@ both name T4 as a likely home; not folded in (Alex's call at the nod).
 
 ## T5 — The launcher ⬜
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4, T9
 
 **What it is (D42 / R6):** a separate small process in the collector's image — plain Java, no Spring
 (D6 as amended), **no Docker socket** — running **one child process per key**: started when the key gets
@@ -275,6 +322,12 @@ would kill each other (B1's 2026-10-03 finding).
   allowance, under its own `<user>/<source>` prefix.
 - **B1 gap 3** (one env file + unit per job) is answered by the env file per key the launcher hands
   each child.
+- **The launcher is the credential injector** *(amended 2026-12-14, the T3 nod, R3)*: it reads each
+  key's env file (`/etc/tradebench/keys/<key>.env`) and hands it to the key's child (in T3, compose loads
+  the file as a second `env_file`). **A key with no env file is refused here**, loudly (P9) — moved from
+  T3, where the collector cannot see the files; its own failure-mode test.
+- **After T9** (the archive bucket layout, ruled at the T3 nod's R6): each key's child archives under
+  T9's per-user layout.
 
 **For the nod:** what the lock is keyed on (the key name, or `(user, source)`); the backoff's shape and
 ceiling; what happens to the children when the launcher itself dies; how the launcher passes a child its
@@ -283,7 +336,8 @@ key's env file; the production compose (the launcher replaces the collector as t
 **Tests:** a failure-mode test — one key's child killed (and one crashing) while another key's capture
 runs: the other's ticks continuous, the crashed child restarted after its backoff (mutation: restart
 every child on any exit → red); a clean stop not restarted; a second child for one key refused; two keys
-side by side both holding their own lock.
+side by side both holding their own lock; *(amended 2026-12-14, the T3 nod)* a key with no env file
+refused.
 
 **DoD:** the board row.
 
@@ -362,5 +416,28 @@ adding a market.
 **For the nod:** whether T1 and T7 must be merged before the tag (Alex's call — the build order puts
 only T6 in front); the deploy's window (a weekend, as `v0.2.0` and `v0.2.1`); B14 if the added market is
 a key's third.
+
+**DoD:** the board row.
+
+## T9 — The archive bucket layout per user ⬜ (cut 2026-12-14 — the T3 nod's R6)
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+
+**What it is (the T3 nod's R6, 2026-12-14 — Alex: "so when we add users their data isn't mushed
+together"):** the archive's layout made ready for more than one user, before T5 has each key write its
+own prefix (D42 R8). Cut as its own small ticket so T3 takes no scope. Today the archive is
+`<user>/<source>/<market>/<day>` (D17) with the nightly dumps beside it under a top-level `dumps/`.
+
+- **Backups to their own bucket** — the nightly dumps hold every user's data, need different access, and
+  a user named `dumps` would collide with today's top-level `dumps/`. Their own token.
+- **User folders keyed by an immutable user id**, never the display name (names change or get reused).
+- **Hive-style partition names** — `user=…/source=…/market=…/date=…/` — so DuckDB and Spark read the
+  dimensions from the path.
+- **The `archives` table stays the index** — one row per object (the manifest D25 names).
+- **The move:** the ~240 existing objects copied to the new keys, the `archives` rows updated;
+  `reload-ticks`, `scripts/r2-mirror.sh`, `deploy/backup.sh` and the runbook updated.
+
+**Build order** (the T3 nod): T3 → T9 → T4 → T5, or T9 alongside T4 — this ticket's nod's call. It
+must land before T5.
 
 **DoD:** the board row.

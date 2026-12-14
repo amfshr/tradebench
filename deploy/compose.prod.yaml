@@ -38,7 +38,11 @@ services:
   market-data:
     image: ghcr.io/amfshr/tradebench-market-data:${TRADEBENCH_TAG:?set by deploy/deploy.sh}
     restart: unless-stopped # a FEED_DEAD exit(1) is restarted — the belt's outer loop (D27)
-    env_file: /etc/tradebench/market-data.env # TRADEBENCH_TAG comes from deploy/.env, written by deploy.sh
+    env_file: # TRADEBENCH_TAG comes from deploy/.env, written by deploy.sh
+      - /etc/tradebench/market-data.env # the service's own: instance, jobs, database, bucket, telemetry
+      - /etc/tradebench/keys/platform-demo.env # the key's IG credentials (E10-T3; the launcher injects them from T5)
+    volumes:
+      - /etc/tradebench/jobs.yaml:/etc/tradebench/jobs.yaml:ro # the stream jobs (TRADEBENCH_JOBS_FILE)
     environment:
       JAVA_OPTS: "-XX:MaxRAMPercentage=50"
     mem_limit: 1g

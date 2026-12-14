@@ -56,23 +56,28 @@
 
 ## Variable naming (the stable contract)
 
-- `TRADEBENCH_IG_ENV` — `demo` | `live`, required, selects everything IG-side.
+- ~~`TRADEBENCH_IG_ENV`~~ — *retired 2026-12-14 (E10-T3)*: the environment, `demo` | `live`, is the job's — a
+  mandatory field of each stream job (D41) — and selects everything IG-side; the collector refuses to start if the
+  entry is still set.
 - `IG_DEMO_IDENTIFIER / PASSWORD / API_KEY / ACCOUNT_ID` and the `IG_LIVE_*` mirror — only
   the selected set is read.
 - `TRADEBENCH_INSTANCE` — every process names itself before acting.
 - `TRADEBENCH_ARCHIVE_ENDPOINT / REGION / BUCKET / ACCESS_KEY_ID / SECRET_ACCESS_KEY` — the daily
   archive's S3-protocol bucket (E1-T6): all five or none; the access key and secret are secrets.
-- `TRADEBENCH_USER` — the owner of every row the instance writes (the platform tier's `platform`
-  until jobs carry real users, D31); required, never defaulted in code.
-- `TRADEBENCH_*` for all service config (`_CAPTURE_DIR`, `_EPICS`; later `_DB_URL`,
+- ~~`TRADEBENCH_USER`~~ — *retired 2026-12-14 (E10-T3)*: the owner of the rows is the job's `user` now (D31's
+  `platform` the platform tier's); refused if still set.
+- `TRADEBENCH_JOBS_FILE`, `TRADEBENCH_KEY` — the stream jobs' file and the key this process runs (E10-T3). The job
+  file holds no secret (an unknown field refuses it); a key's IG credentials are its own env file,
+  `/etc/tradebench/keys/<key>.env`, injected by compose until T5's launcher injects them.
+- `TRADEBENCH_*` for all service config (`_CAPTURE_DIR`; later `_DB_URL`,
   `_DB_PASSWORD`, `_SMTP_*`, `_MASTER_KEY`).
 - Source attribution follows the environment automatically (`ig-stream-demo` /
   `ig-stream-live`) — captured data always knows which wire it came from (PRD §7).
 
 ## Demo vs live is its own axis — never derived from the app's dev/staging/prod
 
-**`TRADEBENCH_IG_ENV` is deliberately independent of any application environment.** Each
-deployed instance pins its IG side explicitly in its own env file; app-staging↔IG-demo and
+**The IG environment is deliberately independent of any application environment.** Each
+job pins its IG side explicitly (until E10-T3, `TRADEBENCH_IG_ENV` in the instance's env file); app-staging↔IG-demo and
 app-prod↔IG-live are the *typical* pairings, but they are convention, not code — a staging
 instance may point at IG-live (e.g. shadow-diff verification) and a prod instance at
 IG-demo (e.g. first cautious deploy), and nothing in the platform assumes otherwise.
