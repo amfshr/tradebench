@@ -13,10 +13,10 @@ case "${TRADEBENCH_SINK:-}" in
   db)    sink_vars="TRADEBENCH_DB_URL TRADEBENCH_DB_USER TRADEBENCH_DB_PASSWORD" ;;
   *)     echo "TRADEBENCH_SINK must be 'jsonl' or 'db' in .env" >&2; exit 1 ;;
 esac
-for var in TRADEBENCH_SINK TRADEBENCH_INSTANCE TRADEBENCH_JOBS_FILE TRADEBENCH_KEY $sink_vars; do
+for var in TRADEBENCH_SINK TRADEBENCH_INSTANCE TRADEBENCH_STREAMS_FILE TRADEBENCH_KEY $sink_vars; do
   [[ -n "${!var:-}" ]] || { echo "Missing $var in .env" >&2; exit 1; }
 done
-# The key's environment, its markets and its owner are the job file's (E10-T3); the collector checks the rest at start.
+# The key's environment, its markets and its owner are the streams file's (E10-T3); the collector checks the rest at start.
 debug_flag=""
 [[ "${TRADEBENCH_DEBUG:-}" == "1" ]] && debug_flag="--debug-jvm"
 # shellcheck disable=SC2086 — debug_flag is empty or a single option, splitting is intended
