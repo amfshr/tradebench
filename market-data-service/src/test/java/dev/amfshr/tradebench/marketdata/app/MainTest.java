@@ -18,9 +18,9 @@ import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 
 import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
-import dev.amfshr.tradebench.core.jobs.JobDefinition;
-import dev.amfshr.tradebench.core.jobs.KeyJobs;
-import dev.amfshr.tradebench.marketdata.streams.InMemoryJobSource;
+import dev.amfshr.tradebench.core.streams.StreamDefinition;
+import dev.amfshr.tradebench.core.streams.KeyStreams;
+import dev.amfshr.tradebench.marketdata.streams.InMemoryStreamSource;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 
@@ -218,62 +218,62 @@ class MainTest {
                 .Credentials("owner", "a-synthetic-secret").toString());
     }
 
-    // --- the job file (E10-T3) -------------------------------------------------------------------
+    // --- the streams file (E10-T3) -------------------------------------------------------------------
 
-    private static final InMemoryJobSource JOBS = new InMemoryJobSource(List.of(new JobDefinition(1L, 1L, "a-synthetic-owner",
+    private static final InMemoryStreamSource STREAMS = new InMemoryStreamSource(List.of(new StreamDefinition(1L, 1L, "a-synthetic-owner",
             "demo", "synthetic-key", List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), null)));
 
     @Test
-    void theProcessStreamsItsKeysJobs() {
-        KeyJobs keyJobs = Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key"), JOBS);
+    void theProcessStreamsItsKeysStreams() {
+        KeyStreams keyStreams = Main.keyStreams(Map.of("TRADEBENCH_KEY", "synthetic-key"), STREAMS);
 
-        assertEquals("a-synthetic-owner", keyJobs.user(), "the owner is the job's word now, not TRADEBENCH_USER");
-        assertEquals(List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), keyJobs.markets());
+        assertEquals("a-synthetic-owner", keyStreams.user(), "the owner is the stream's word now, not TRADEBENCH_USER");
+        assertEquals(List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), keyStreams.markets());
     }
 
     @Test
     void aRetiredEntryStillSetRefusesToStart() {
-        // one source of truth: the job file (E10-T3, R2) — each entry it replaced is refused on its own
+        // one source of truth: the streams file (E10-T3, R2) — each entry it replaced is refused on its own
         for (String retired : List.of("TRADEBENCH_EPICS", "TRADEBENCH_USER", "TRADEBENCH_IG_ENV")) {
             IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
-                    () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "x"), JOBS), retired);
+                    () -> Main.keyStreams(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "x"), STREAMS), retired);
             assertTrue(thrown.getMessage().startsWith(retired + " is set"), thrown.getMessage());
         }
     }
 
     @Test
     void aProcessWithoutItsKeyRefusesToStart() {
-        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> Main.keyJobs(Map.of(), JOBS));
+        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> Main.keyStreams(Map.of(), STREAMS));
 
         assertTrue(thrown.getMessage().contains("'TRADEBENCH_KEY'"), thrown.getMessage());
     }
 
     @Test
-    void refusedJobsStopTheStartAsAConfigRefusal() {
+    void refusedStreamsStopTheStartAsAConfigRefusal() {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
-                () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "another-key"), JOBS));
+                () -> Main.keyStreams(Map.of("TRADEBENCH_KEY", "another-key"), STREAMS));
 
-        assertTrue(thrown.getMessage().contains("no job names the configured key"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("no stream names the configured key"), thrown.getMessage());
     }
 
     @Test
-    void theCredentialsAreTheSetTheJobsEnvironmentNames() {
+    void theCredentialsAreTheSetTheStreamsEnvironmentNames() {
         Map<String, String> demoOnly = Map.of("IG_DEMO_IDENTIFIER", "synthetic-user", "IG_DEMO_PASSWORD", "synthetic-pass",
                 "IG_DEMO_API_KEY", "synthetic-api-key", "IG_DEMO_ACCOUNT_ID", "SYNTH1");
-        KeyJobs live = Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-live"), new InMemoryJobSource(List.of(new JobDefinition(
+        KeyStreams live = Main.keyStreams(Map.of("TRADEBENCH_KEY", "synthetic-live"), new InMemoryStreamSource(List.of(new StreamDefinition(
                 1L, 1L, "a-synthetic-owner", "live", "synthetic-live", List.of("IX.D.SYNTHA.CASH.IP"), null))));
 
-        assertEquals("SYNTH1", Main.credentials(demoOnly, Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key"), JOBS))
-                .accountId(), "a demo job reads the demo set");
+        assertEquals("SYNTH1", Main.credentials(demoOnly, Main.keyStreams(Map.of("TRADEBENCH_KEY", "synthetic-key"), STREAMS))
+                .accountId(), "a demo stream reads the demo set");
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> Main.credentials(demoOnly, live));
-        assertTrue(thrown.getMessage().contains("IG_LIVE_"), "a live job never streams on the demo set: " + thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("IG_LIVE_"), "a live stream never runs on the demo set: " + thrown.getMessage());
     }
 
     @Test
-    void theJobFilesPlaceIsTheEnvironmentsWord() {
+    void theStreamsFilesPlaceIsTheEnvironmentsWord() {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
-                () -> Main.keyJobs(Map.of("TRADEBENCH_KEY", "synthetic-key")));
+                () -> Main.keyStreams(Map.of("TRADEBENCH_KEY", "synthetic-key")));
 
-        assertTrue(thrown.getMessage().contains("'TRADEBENCH_JOBS_FILE'"), thrown.getMessage());
+        assertTrue(thrown.getMessage().contains("'TRADEBENCH_STREAMS_FILE'"), thrown.getMessage());
     }
 }

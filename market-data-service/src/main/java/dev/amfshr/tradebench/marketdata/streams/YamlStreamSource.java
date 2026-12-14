@@ -17,57 +17,57 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
-import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
-import dev.amfshr.tradebench.core.jobs.JobDefinition;
+import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
+import dev.amfshr.tradebench.core.streams.StreamDefinition;
 
 /**
- * The job file on the box (E10-T3, R1): YAML, a list under {@code jobs}, hand-edited until {@code control-service}
- * serves the jobs. A field the model does not know is refused — so a credential typed into the file never loads —
+ * The streams file on the box (E10-T3, R1): YAML, a list under {@code streams}, hand-edited until {@code control-service}
+ * serves the streams. A field the model does not know is refused — so a credential typed into the file never loads —
  * and so is a field named twice. A refusal names the place and the field, never a value from the file nor the file's
  * path (an {@code .env} value) — G1.
  */
-public final class YamlJobSource implements JobSource {
+public final class YamlStreamSource implements StreamSource {
 
     private static final ObjectMapper YAML = new ObjectMapper(new YAMLFactory()
             .enable(JsonParser.Feature.STRICT_DUPLICATE_DETECTION))
             .enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
             .enable(DeserializationFeature.FAIL_ON_NULL_FOR_PRIMITIVES)
             .enable(DeserializationFeature.FAIL_ON_TRAILING_TOKENS) // a second document after `---` is not ignored
-            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT); // `id: 2.9` is not job 2
+            .disable(DeserializationFeature.ACCEPT_FLOAT_AS_INT); // `id: 2.9` is not stream 2
 
     private final Path file;
 
-    public YamlJobSource(Path file) {
+    public YamlStreamSource(Path file) {
         this.file = file;
     }
 
     @Override
-    public List<JobDefinition> load() {
+    public List<StreamDefinition> load() {
         String text;
         try {
             text = Files.readString(file);
         } catch (IOException e) {
-            throw new InvalidJobsException("the job file (TRADEBENCH_JOBS_FILE) cannot be read: " + e.getClass().getSimpleName());
+            throw new InvalidStreamsException("the streams file (TRADEBENCH_STREAMS_FILE) cannot be read: " + e.getClass().getSimpleName());
         }
         return parse(text);
     }
 
-    static List<JobDefinition> parse(String text) {
+    static List<StreamDefinition> parse(String text) {
         try {
             // an empty (or comment-only) file is no tree; otherwise read the text itself, so a refusal keeps its place
             @Nullable File parsed = YAML.readTree(text).isMissingNode() ? null : YAML.readValue(text, File.class);
-            if (parsed == null || parsed.jobs() == null) {
-                throw new InvalidJobsException("the job file holds no 'jobs' list");
+            if (parsed == null || parsed.streams() == null) {
+                throw new InvalidStreamsException("the streams file holds no 'streams' list");
             }
-            if (parsed.jobs().contains(null)) {
-                throw new InvalidJobsException("the job file holds an empty job entry");
+            if (parsed.streams().contains(null)) {
+                throw new InvalidStreamsException("the streams file holds an empty stream entry");
             }
-            return parsed.jobs().stream().map(j -> new JobDefinition(j.id(), j.version(), j.user(), j.environment(), j.key(),
+            return parsed.streams().stream().map(j -> new StreamDefinition(j.id(), j.version(), j.user(), j.environment(), j.key(),
                     j.markets(), j.isPublic())).toList();
         } catch (JsonProcessingException e) {
             // never the parser's own message, nor the exception as a cause: both quote the file, and a value typed
             // where it does not belong may be a secret (the E10-T3 doctrine review) — the place and the field name only
-            throw new InvalidJobsException("the job file is malformed at " + where(e) + ": " + what(e));
+            throw new InvalidStreamsException("the streams file is malformed at " + where(e) + ": " + what(e));
         }
     }
 
@@ -78,7 +78,7 @@ public final class YamlJobSource implements JobSource {
 
     private static String what(JsonProcessingException e) {
         if (e instanceof UnrecognizedPropertyException unknown) {
-            return "'" + unknown.getPropertyName() + "' is not a job's field";
+            return "'" + unknown.getPropertyName() + "' is not a stream's field";
         }
         String original = e.getOriginalMessage();
         if (original != null && original.startsWith("Duplicate field '")) {
@@ -102,10 +102,10 @@ public final class YamlJobSource implements JobSource {
         return path.toString();
     }
 
-    private record File(@Nullable List<@Nullable Job> jobs) {
+    private record File(@Nullable List<@Nullable Stream> streams) {
     }
 
-    private record Job(@Nullable Long id, @Nullable Long version, @Nullable String user, @Nullable String environment,
+    private record Stream(@Nullable Long id, @Nullable Long version, @Nullable String user, @Nullable String environment,
             @Nullable String key, @Nullable List<String> markets, @JsonProperty("public") @Nullable Boolean isPublic) {
     }
 }

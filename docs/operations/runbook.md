@@ -28,20 +28,20 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 2. `tailscale up --ssh` — follow the login link; the box now appears in your tailnet.
 3. From your Mac, check you can reach it over Tailscale: `ssh root@<its tailscale name>`.
 4. In Hetzner's console, **delete the firewall's SSH rule.** The box now has no public inbound port at all.
-5. Write the env files and the job file from the templates, with real values, mode 600:
+5. Write the env files and the streams file from the templates, with real values, mode 600:
    ```
    cd /opt/tradebench/deploy/env
    for f in market-data postgres backup; do cp $f.env.example /etc/tradebench/$f.env; done
-   cp key.example.env /etc/tradebench/keys/platform-demo.env && cp jobs.example.yaml /etc/tradebench/jobs.yaml
-   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 644 /etc/tradebench/jobs.yaml
+   cp key.example.env /etc/tradebench/keys/platform-demo.env && cp streams.example.yaml /etc/tradebench/streams.yaml
+   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 644 /etc/tradebench/streams.yaml
    nano /etc/tradebench/market-data.env   # and the others
    ```
    The role passwords in `postgres.env` must match `TRADEBENCH_DB_PASSWORD` and `TRADEBENCH_DB_MIGRATE_PASSWORD`
    in `market-data.env`. Pick a new `TRADEBENCH_INSTANCE` name for the box. The key's IG credentials go in
-   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `jobs.yaml` (E10-T3). **`jobs.yaml` is
+   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `streams.yaml` (E10-T3). **`streams.yaml` is
    `0644`, not `0600`:** the collector reads it itself, as the image's own user (uid 10001), through a read-only mount
    that keeps the host's owner and mode — at `0600` it cannot be read and the collector refuses to start. It holds no
-   secret by rule (a field the job model does not know refuses the file, and so does a second document after `---`),
+   secret by rule (a field the stream model does not know refuses the file, and so does a second document after `---`),
    and `/etc/tradebench` stays `0700`. The `.env` files are read by
    compose, as root, so they stay `0600`.
 6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on ARM and
@@ -148,14 +148,14 @@ Then put the same value in both env files and restart `market-data`.
 
 ### Adding or removing a market (E10-T2; until E10-T4 changes markets in place)
 
-The markets are fixed at startup: the `markets` of the key's jobs in `/etc/tradebench/jobs.yaml` (E10-T3; at most 20
-a key across its jobs — IG allows 40 subscriptions a connection, two a market). Edit the job — and raise its
-`version` — then restart the container, **not** `up -d` (the job file is a mount, and `up -d` sees no change in it, so
+The markets are fixed at startup: the `markets` of the key's streams in `/etc/tradebench/streams.yaml` (E10-T3; at most 20
+a key across its streams — IG allows 40 subscriptions a connection, two a market). Edit the stream — and raise its
+`version` — then restart the container, **not** `up -d` (the streams file is a mount, and `up -d` sees no change in it, so
 it leaves the old process running on the old markets):
 ```
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml restart market-data
 ```
-Every job is checked at startup: an invalid one stops the start, naming the job and the rule, and the old process is
+Every stream is checked at startup: an invalid one stops the start, naming the stream and the rule, and the old process is
 already gone — so read the edit back before restarting, keep the `logs market-data` window open, and look for the
 `streams:` line with the new count. **The
 restart costs every market its ticks for those seconds, and ticks cannot be recovered** (the heal refills whole
@@ -166,9 +166,9 @@ minutes of bars, never ticks) — choose a quiet moment for the markets already 
 Removing a market stops its capture and its daily jobs, so the day of the restart — its last captured day — is never
 healed or archived. So remove it on a day it does not trade (a Saturday), after the 00:10 UTC jobs have worked its
 last trading day: first confirm that day's `heal` and `archive` rows in `job_runs` succeeded (a failed one may still
-be retrying). Its data stays. A market named twice in a job, or a job with none, is refused at startup.
+be retrying). Its data stays. A market named twice in a stream, or a stream with none, is refused at startup.
 
-### Moving a box onto the job file (E10-T3 — once, with the release that carries it)
+### Moving a box onto the streams file (E10-T3 — once, with the release that carries it)
 
 The release before it and this one cannot share an env file: the old one needs `TRADEBENCH_USER`, `_EPICS`,
 `_IG_ENV` and `IG_DEMO_*` in `market-data.env`, and the new one refuses the first three. So **keep the old file**, and
@@ -177,18 +177,18 @@ put it back before any rollback across the move.
 cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.pre-e10t3   # the way back (see below)
 install -d -m 0700 /etc/tradebench/keys
 nano /etc/tradebench/keys/platform-demo.env   # the four IG_DEMO_* lines, moved from market-data.env
-cp /opt/tradebench/deploy/env/jobs.example.yaml /etc/tradebench/jobs.yaml && nano /etc/tradebench/jobs.yaml
-chmod 600 /etc/tradebench/keys/platform-demo.env && chmod 644 /etc/tradebench/jobs.yaml
+cp /opt/tradebench/deploy/env/streams.example.yaml /etc/tradebench/streams.yaml && nano /etc/tradebench/streams.yaml
+chmod 600 /etc/tradebench/keys/platform-demo.env && chmod 644 /etc/tradebench/streams.yaml
 nano /etc/tradebench/market-data.env
 ```
-In `jobs.yaml`, the markets `TRADEBENCH_EPICS` named. In `market-data.env`, **delete** `TRADEBENCH_EPICS`,
+In `streams.yaml`, the markets `TRADEBENCH_EPICS` named. In `market-data.env`, **delete** `TRADEBENCH_EPICS`,
 `TRADEBENCH_USER`, `TRADEBENCH_IG_ENV` and the four `IG_DEMO_*` lines (the collector refuses to start while any of the
-first three is set — one source of truth), and add `TRADEBENCH_JOBS_FILE='/etc/tradebench/jobs.yaml'` and
+first three is set — one source of truth), and add `TRADEBENCH_STREAMS_FILE='/etc/tradebench/streams.yaml'` and
 `TRADEBENCH_KEY='platform-demo'`. Then deploy, and watch `logs market-data`: a `streams:` line before the lock says how
-many markets the key streams, from how many jobs.
+many markets the key streams, for how many streams.
 
 Keep a copy of the moved file as well (`cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.e10t3`),
-so a second attempt is a copy, not the edits again — and never re-run the block above from the top once `jobs.yaml`
+so a second attempt is a copy, not the edits again — and never re-run the block above from the top once `streams.yaml`
 holds your markets: its `cp` would overwrite them with the example's.
 
 **The deploy's own signal is the `streams:` line, not `deploy.sh`'s "running".** `deploy.sh` says running once the
@@ -197,7 +197,7 @@ deploy, read `logs market-data`: a `streams:` line, the lock, `CONNECTED:WS-STRE
 wrong. The way back depends on how it went:
 
 - **`deploy.sh` failed and put the old tag back itself** (it says so — compose refused, e.g. the key's env file or
-  `jobs.yaml` missing). The old tag is now running on the moved `market-data.env` and cannot start on it. Put the old
+  `streams.yaml` missing). The old tag is now running on the moved `market-data.env` and cannot start on it. Put the old
   file back and recreate the container — `up -d`, not `restart`: a restart keeps the environment the container was
   created with. **Not** `rollback.sh`: a failed deploy never became the current release, so its rollback target is
   the release *before* the old one.
@@ -212,7 +212,7 @@ wrong. The way back depends on how it went:
   /opt/tradebench/deploy/rollback.sh
   ```
 
-Either way the key file and `jobs.yaml` can stay where they are: the old compose file reads only `market-data.env`.
+Either way the key file and `streams.yaml` can stay where they are: the old compose file reads only `market-data.env`.
 To try again, copy `market-data.env.e10t3` back over `market-data.env` and deploy. Once the new release has run a day,
 delete both copies — the `.pre-e10t3` one holds the IG credentials too.
 
@@ -250,7 +250,7 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 
 It runs in the collector's image with the collector's settings — `market-data.env`, the key's env file and the
-mounted `jobs.yaml`, whose job for `TRADEBENCH_KEY` names the user it reloads for (an invalid job file refuses it
+mounted `streams.yaml`, whose stream for `TRADEBENCH_KEY` names the user it reloads for (an invalid streams file refuses it
 too); naming its own entrypoint skips
 the OpenTelemetry agent, so a restore's lines never pass for the collector's in Grafana. `reload-ticks` prints a line a day — archived, inserted, now in the database — and exits non-zero naming any day that
 came back short; run it again safely (a tick already there is skipped). One market per run. **What a restore cannot

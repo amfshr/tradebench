@@ -33,5 +33,5 @@ echo
 echo "provisioned. Next, by hand:"
 echo "  1. tailscale up --ssh       (log in; then reach the box as root@<its tailscale name>)"
 echo "  2. remove the Hetzner firewall's SSH rule — no public inbound port remains"
-echo "  3. write /etc/tradebench/{market-data,postgres,backup}.env and keys/<key>.env (chmod 600), and jobs.yaml (chmod 644), from deploy/env/*.example"
+echo "  3. write /etc/tradebench/{market-data,postgres,backup}.env and keys/<key>.env (chmod 600), and streams.yaml (chmod 644), from deploy/env/*.example"
 echo "  4. /opt/tradebench/deploy/deploy.sh v<the release tag>"

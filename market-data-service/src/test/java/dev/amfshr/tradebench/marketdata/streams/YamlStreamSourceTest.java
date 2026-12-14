@@ -13,18 +13,18 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import dev.amfshr.tradebench.core.jobs.Environment;
-import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
-import dev.amfshr.tradebench.core.jobs.JobBook;
-import dev.amfshr.tradebench.core.jobs.JobDefinition;
-import dev.amfshr.tradebench.core.jobs.KeyJobs;
+import dev.amfshr.tradebench.core.streams.Environment;
+import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
+import dev.amfshr.tradebench.core.streams.StreamBook;
+import dev.amfshr.tradebench.core.streams.StreamDefinition;
+import dev.amfshr.tradebench.core.streams.KeyStreams;
 
 /** E10-T3: what only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
  * in), a field named twice — and the committed example, which must load as it stands. */
-class YamlJobSourceTest {
+class YamlStreamSourceTest {
 
     private static final String ONE_JOB = """
-            jobs:
+            streams:
               - id: 1
                 version: 1
                 user: synthetic-owner
@@ -37,25 +37,25 @@ class YamlJobSourceTest {
     Path dir;
 
     private String refusal(String text) throws IOException {
-        Path file = dir.resolve("jobs.yaml");
+        Path file = dir.resolve("streams.yaml");
         Files.writeString(file, text);
-        return assertThrows(InvalidJobsException.class, () -> new YamlJobSource(file).load()).getMessage();
+        return assertThrows(InvalidStreamsException.class, () -> new YamlStreamSource(file).load()).getMessage();
     }
 
     @Test
     void aWellFormedFileLoads() throws IOException {
-        Path file = dir.resolve("jobs.yaml");
+        Path file = dir.resolve("streams.yaml");
         Files.writeString(file, ONE_JOB);
 
-        assertEquals(List.of(new JobDefinition(1L, 1L, "synthetic-owner", "demo", "synthetic-key",
-                List.of("IX.D.SYNTHA.CASH.IP"), null)), new YamlJobSource(file).load());
+        assertEquals(List.of(new StreamDefinition(1L, 1L, "synthetic-owner", "demo", "synthetic-key",
+                List.of("IX.D.SYNTHA.CASH.IP"), null)), new YamlStreamSource(file).load());
     }
 
     @Test
     void anUnreadableFileIsRefusedWithoutNamingItsPath() {
         Path missing = dir.resolve("nowhere-synthetic.yaml");
 
-        String message = assertThrows(InvalidJobsException.class, () -> new YamlJobSource(missing).load()).getMessage();
+        String message = assertThrows(InvalidStreamsException.class, () -> new YamlStreamSource(missing).load()).getMessage();
 
         assertTrue(message.contains("cannot be read"), message);
         assertFalse(message.contains("nowhere-synthetic"), "the path is an .env value (G1): " + message);
@@ -66,7 +66,7 @@ class YamlJobSourceTest {
         // the model has no credential field, and an unknown field refuses the file: a secret never rides along
         String message = refusal(ONE_JOB + "    password: x\n");
 
-        assertEquals("the job file is malformed at line 9, column 1: 'password' is not a job's field", message,
+        assertEquals("the streams file is malformed at line 9, column 1: 'password' is not a stream's field", message,
                 "the field's name and its place — never its value");
     }
 
@@ -87,7 +87,7 @@ class YamlJobSourceTest {
                 ONE_JOB.replace("user: synthetic-owner", "user: \"SYNTHETIC-PLANTED-4"),
                 ONE_JOB + "\tenvironment: SYNTHETIC-PLANTED-5\n")) {
             String message = refusal(planted);
-            assertTrue(message.startsWith("the job file is malformed at line "), message);
+            assertTrue(message.startsWith("the streams file is malformed at line "), message);
             assertFalse(message.contains("PLANTED"), message);
         }
     }
@@ -97,48 +97,48 @@ class YamlJobSourceTest {
         String message = refusal(ONE_JOB.replace("version: 1", "version: SYNTHETIC-PLANTED"));
 
         assertTrue(message.contains("at line 3, column "), "the place, as the operator counts it: " + message);
-        assertTrue(message.contains("'jobs[0].version' holds the wrong kind of value"), message);
+        assertTrue(message.contains("'streams[0].version' holds the wrong kind of value"), message);
     }
 
     @Test
     void aFractionalIdIsNotAWholeOne() throws IOException {
         String message = refusal(ONE_JOB.replace("id: 1", "id: 2.9"));
 
-        assertTrue(message.contains("'jobs[0].id' holds the wrong kind of value"), message);
+        assertTrue(message.contains("'streams[0].id' holds the wrong kind of value"), message);
     }
 
     @Test
     void aSecondDocumentAfterTheJobsIsRefusedNotIgnored() throws IOException {
         String message = refusal(ONE_JOB + "---\nnote: SYNTHETIC-PLANTED-6\n");
 
-        assertTrue(message.startsWith("the job file is malformed at line "), message);
+        assertTrue(message.startsWith("the streams file is malformed at line "), message);
         assertFalse(message.contains("PLANTED"), message);
     }
 
     @Test
     void malformedYamlIsRefused() throws IOException {
-        assertTrue(refusal("jobs: [ { id: 1, \n").contains("malformed"));
+        assertTrue(refusal("streams: [ { id: 1, \n").contains("malformed"));
     }
 
     @Test
     void aFileWithoutAJobsListIsRefused() throws IOException {
-        assertTrue(refusal("job:\n  - id: 1\n").contains("malformed"), "an unknown top-level field");
+        assertTrue(refusal("stream:\n  - id: 1\n").contains("malformed"), "an unknown top-level field");
         String empty = refusal("# nothing yet\n");
-        assertTrue(empty.contains("no 'jobs' list"), empty);
-        assertTrue(refusal("jobs:\n").contains("no 'jobs' list"));
+        assertTrue(empty.contains("no 'streams' list"), empty);
+        assertTrue(refusal("streams:\n").contains("no 'streams' list"));
     }
 
     @Test
     void anEmptyJobEntryIsRefused() throws IOException {
-        assertTrue(refusal("jobs:\n  -\n").contains("empty job entry"));
+        assertTrue(refusal("streams:\n  -\n").contains("empty stream entry"));
     }
 
     @Test
     void theCommittedExampleLoadsAsItStands() {
-        KeyJobs example = JobBook.from(new YamlJobSource(Path.of("../deploy/env/jobs.example.yaml")).load()).forKey("platform-demo");
+        KeyStreams example = StreamBook.from(new YamlStreamSource(Path.of("../deploy/env/streams.example.yaml")).load()).forKey("platform-demo");
 
         assertEquals(Environment.DEMO, example.environment());
         assertEquals(2, example.markets().size());
-        assertTrue(example.jobs().getFirst().isPublic());
+        assertTrue(example.streams().getFirst().isPublic());
     }
 }

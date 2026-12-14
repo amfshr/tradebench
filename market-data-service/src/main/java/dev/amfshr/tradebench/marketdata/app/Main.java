@@ -55,12 +55,12 @@ import dev.amfshr.tradebench.marketdata.store.CaptureStore;
 import dev.amfshr.tradebench.marketdata.store.EventLog;
 import dev.amfshr.tradebench.marketdata.store.GapStore;
 import dev.amfshr.tradebench.marketdata.store.StatusStore;
-import dev.amfshr.tradebench.core.jobs.Environment;
-import dev.amfshr.tradebench.core.jobs.InvalidJobsException;
-import dev.amfshr.tradebench.core.jobs.JobBook;
-import dev.amfshr.tradebench.core.jobs.KeyJobs;
-import dev.amfshr.tradebench.marketdata.streams.JobSource;
-import dev.amfshr.tradebench.marketdata.streams.YamlJobSource;
+import dev.amfshr.tradebench.core.streams.Environment;
+import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
+import dev.amfshr.tradebench.core.streams.StreamBook;
+import dev.amfshr.tradebench.core.streams.KeyStreams;
+import dev.amfshr.tradebench.marketdata.streams.StreamSource;
+import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
 import dev.amfshr.tradebench.marketdata.supervise.PacerDiscovery;
@@ -83,20 +83,21 @@ public final class Main {
     static void main() throws Exception {
         Map<String, String> env = System.getenv();
         String instance = required(env, "TRADEBENCH_INSTANCE");
-        KeyJobs keyJobs = keyJobs(env);
-        String user = keyJobs.user();
-        List<String> epics = keyJobs.markets();
-        IgEnvironment igEnv = igEnvironment(keyJobs.environment());
+        KeyStreams keyStreams = keyStreams(env);
+        String user = keyStreams.user();
+        List<String> epics = keyStreams.markets();
+        IgEnvironment igEnv = igEnvironment(keyStreams.environment());
         String source = "ig-stream-" + igEnv.name().toLowerCase(java.util.Locale.ROOT);
         String restSource = "ig-rest-" + igEnv.name().toLowerCase(java.util.Locale.ROOT); // the heal's bars (P8)
         // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
         CaptureAssembly.Telemetry telemetry =
                 new CaptureAssembly.Telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, source);
         String sinkKind = required(env, "TRADEBENCH_SINK").strip().toLowerCase(java.util.Locale.ROOT);
-        IgCredentials credentials = credentials(env, keyJobs);
+        IgCredentials credentials = credentials(env, keyStreams);
+        int streams = keyStreams.streams().size();
         log(instance, "streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
-                + " in " + igEnv.name().toLowerCase(java.util.Locale.ROOT) + " from " + keyJobs.jobs().size()
-                + " job" + (keyJobs.jobs().size() == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
+                + " in " + igEnv.name().toLowerCase(java.util.Locale.ROOT) + " for " + streams + " stream"
+                + (streams == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
 
         SystemClock clock = new SystemClock();
         Instant started = clock.wallInstant();
@@ -354,37 +355,37 @@ public final class Main {
                 env.get("TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY"));
     }
 
-    /** The entries the job file replaced (E10-T3, R2): still set, they would be a second word on what the job says. */
+    /** The entries the streams file replaced (E10-T3, R2): still set, they would be a second word on what the stream says. */
     static final List<String> RETIRED = List.of("TRADEBENCH_EPICS", "TRADEBENCH_USER", "TRADEBENCH_IG_ENV");
 
-    /** What this process streams: the jobs for its key ({@code TRADEBENCH_KEY}) in the job file
-     * ({@code TRADEBENCH_JOBS_FILE}) — one key a process until the launcher (E10-T5). Refused before anything starts if
-     * a retired entry is still set, or the jobs are invalid (P9). */
-    static KeyJobs keyJobs(Map<String, String> env) {
-        return keyJobs(env, new YamlJobSource(Path.of(required(env, "TRADEBENCH_JOBS_FILE"))));
+    /** What this process streams: the streams for its key ({@code TRADEBENCH_KEY}) in the streams file
+     * ({@code TRADEBENCH_STREAMS_FILE}) — one key a process until the launcher (E10-T5). Refused before anything starts if
+     * a retired entry is still set, or the streams are invalid (P9). */
+    static KeyStreams keyStreams(Map<String, String> env) {
+        return keyStreams(env, new YamlStreamSource(Path.of(required(env, "TRADEBENCH_STREAMS_FILE"))));
     }
 
-    static KeyJobs keyJobs(Map<String, String> env, JobSource source) {
+    static KeyStreams keyStreams(Map<String, String> env, StreamSource source) {
         for (String retired : RETIRED) {
             if (env.containsKey(retired)) {
-                throw new IgFatalConfigException(retired + " is set, but the job file now says it (E10-T3) — remove it");
+                throw new IgFatalConfigException(retired + " is set, but the streams file now says it (E10-T3) — remove it");
             }
         }
         String key = required(env, "TRADEBENCH_KEY");
         try {
-            return JobBook.from(source.load()).forKey(key);
-        } catch (InvalidJobsException e) {
-            throw new IgFatalConfigException("the job file is refused: " + e.getMessage());
+            return StreamBook.from(source.load()).forKey(key);
+        } catch (InvalidStreamsException e) {
+            throw new IgFatalConfigException("the streams file is refused: " + e.getMessage());
         }
     }
 
-    /** The key's credentials, from its env file (D16) — the set its jobs' environment names: a live job given only
+    /** The key's credentials, from its env file (D16) — the set its streams' environment names: a live stream given only
      * {@code IG_DEMO_*} is refused, never streamed against the wrong wire (E10-T3, R3). */
-    static IgCredentials credentials(Map<String, String> env, KeyJobs keyJobs) {
-        return IgCredentials.fromEnv(env, igEnvironment(keyJobs.environment()));
+    static IgCredentials credentials(Map<String, String> env, KeyStreams keyStreams) {
+        return IgCredentials.fromEnv(env, igEnvironment(keyStreams.environment()));
     }
 
-    /** The job's environment as IG's client knows it — the contract (core) names no broker library. */
+    /** A stream's environment as IG's client knows it — the contract (core) names no broker library. */
     static IgEnvironment igEnvironment(Environment environment) {
         return switch (environment) {
             case DEMO -> IgEnvironment.DEMO;

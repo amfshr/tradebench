@@ -10,16 +10,16 @@
 1. **Apps read plain environment variables. Only.** Never files, never stores, never SDK
    calls — the *injector* varies by context (script, direnv, compose, secret manager); the
    app's contract never does. Required variables fail at startup naming the exact key; no
-   code defaults for anything machine- or account-shaped. *(2026-12-14, E10-T3: the stream jobs
-   are a file the collector reads — `TRADEBENCH_JOBS_FILE` — but they are config, not secrets:
-   the job file holds no credential by rule, an unknown field refuses it, and credentials still
+   code defaults for anything machine- or account-shaped. *(2026-12-14, E10-T3: the streams
+   are a file the collector reads — `TRADEBENCH_STREAMS_FILE` — but they are config, not secrets:
+   the streams file holds no credential by rule, an unknown field refuses it, and credentials still
    arrive only as environment variables.)*
 2. **One flag pins one environment, and the flag selects the credential set.**
    The environment, `demo|live`, selects `IG_DEMO_*` or `IG_LIVE_*` exclusively
    (`IgEnvironment.envPrefix()`). Flipping environments can never mix credentials with the
-   wrong base URL, *by construction*. *(Since E10-T3 the flag is the job's mandatory
-   `environment` (D41), no longer `TRADEBENCH_IG_ENV`: a key's jobs pin it, and the key's own
-   env file must carry the matching set — a live job given only `IG_DEMO_*` refuses to start.)*
+   wrong base URL, *by construction*. *(Since E10-T3 the flag is the stream's mandatory
+   `environment` (D41), no longer `TRADEBENCH_IG_ENV`: a key's streams pin it, and the key's own
+   env file must carry the matching set — a live stream given only `IG_DEMO_*` refuses to start.)*
 3. **One key per account is IG's reality — isolation comes from discipline, not key
    issuance.** *(Corrected 2026-09-28, Alex + playbook §6: IG issues ONE key per account;
    an earlier draft claimed per-service keys from the scraped reference — the playbook's
@@ -53,24 +53,24 @@
 | Context | Location | Loader | Notes |
 |---|---|---|---|
 | Local dev | `.env` at repo root (gitignored) | `scripts/run-capture.sh` (`set -a; source`), or direnv `.envrc` | `.env.example` documents names; single-quote values (`$` trap) |
-| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600`; a key's IG credentials in `/etc/tradebench/keys/<key>.env` (E10-T3) | compose `env_file:` (the launcher, from E10-T5) | the service's file holds no IG credential since E10-T3; the job file `jobs.yaml` is config (`0644`), not a secret |
+| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600`; a key's IG credentials in `/etc/tradebench/keys/<key>.env` (E10-T3) | compose `env_file:` (the launcher, from E10-T5) | the service's file holds no IG credential since E10-T3; the streams file `streams.yaml` is config (`0644`), not a secret |
 | CI | **nothing** | — | no broker secrets in CI ever; integration-gated tests don't run there |
 | Multi-user era | encrypted DB columns | app decrypts with env-provided master key | E8; never env files |
 | Optional local upgrade | 1Password | `op run --env-file` injects at launch | same variable names; secrets never on disk |
 
 ## Variable naming (the stable contract)
 
-- ~~`TRADEBENCH_IG_ENV`~~ — *retired 2026-12-14 (E10-T3)*: the environment, `demo` | `live`, is the job's — a
-  mandatory field of each stream job (D41) — and selects everything IG-side; the collector refuses to start if the
+- ~~`TRADEBENCH_IG_ENV`~~ — *retired 2026-12-14 (E10-T3)*: the environment, `demo` | `live`, is the stream's — a
+  mandatory field of each stream (D41) — and selects everything IG-side; the collector refuses to start if the
   entry is still set.
 - `IG_DEMO_IDENTIFIER / PASSWORD / API_KEY / ACCOUNT_ID` and the `IG_LIVE_*` mirror — only
   the selected set is read.
 - `TRADEBENCH_INSTANCE` — every process names itself before acting.
 - `TRADEBENCH_ARCHIVE_ENDPOINT / REGION / BUCKET / ACCESS_KEY_ID / SECRET_ACCESS_KEY` — the daily
   archive's S3-protocol bucket (E1-T6): all five or none; the access key and secret are secrets.
-- ~~`TRADEBENCH_USER`~~ — *retired 2026-12-14 (E10-T3)*: the owner of the rows is the job's `user` now (D31's
+- ~~`TRADEBENCH_USER`~~ — *retired 2026-12-14 (E10-T3)*: the owner of the rows is the stream's `user` now (D31's
   `platform` the platform tier's); refused if still set.
-- `TRADEBENCH_JOBS_FILE`, `TRADEBENCH_KEY` — the stream jobs' file and the key this process runs (E10-T3). The job
+- `TRADEBENCH_STREAMS_FILE`, `TRADEBENCH_KEY` — the streams' file and the key this process runs (E10-T3). The stream
   file holds no secret (an unknown field refuses it); a key's IG credentials are its own env file,
   `/etc/tradebench/keys/<key>.env`, injected by compose until T5's launcher injects them.
 - `TRADEBENCH_*` for all service config (`_CAPTURE_DIR`; later `_DB_URL`,
@@ -81,7 +81,7 @@
 ## Demo vs live is its own axis — never derived from the app's dev/staging/prod
 
 **The IG environment is deliberately independent of any application environment.** Each
-job pins its IG side explicitly (until E10-T3, `TRADEBENCH_IG_ENV` in the instance's env file); app-staging↔IG-demo and
+stream pins its IG side explicitly (until E10-T3, `TRADEBENCH_IG_ENV` in the instance's env file); app-staging↔IG-demo and
 app-prod↔IG-live are the *typical* pairings, but they are convention, not code — a staging
 instance may point at IG-live (e.g. shadow-diff verification) and a prod instance at
 IG-demo (e.g. first cautious deploy), and nothing in the platform assumes otherwise.

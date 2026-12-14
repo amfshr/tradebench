@@ -28,7 +28,7 @@ dependencies {
     implementation(project(":core"))
     implementation(project(":ig-client"))
     implementation(libs.jackson.databind)
-    implementation(libs.jackson.dataformat.yaml) // the job file (E10-T3, R1)
+    implementation(libs.jackson.dataformat.yaml) // the streams file (E10-T3, R1)
     implementation(libs.resilience4j.retry)
     // The collector's own metrics (E1-T16): the API only — the agent supplies the SDK in production, a no-op without it.
     implementation(libs.opentelemetry.api)
@@ -72,9 +72,9 @@ tasks.test {
     // DashboardsTest reads the dashboards: an edit to them must rerun it, not leave it up to date
     inputs.dir(rootProject.layout.projectDirectory.dir("deploy/grafana"))
         .withPropertyName("dashboards").withPathSensitivity(PathSensitivity.RELATIVE)
-    // YamlJobSourceTest loads the committed example job file (E10-T3): the same, for it
-    inputs.file(rootProject.layout.projectDirectory.file("deploy/env/jobs.example.yaml"))
-        .withPropertyName("jobExample").withPathSensitivity(PathSensitivity.RELATIVE)
+    // YamlStreamSourceTest loads the committed example streams file (E10-T3): the same, for it
+    inputs.file(rootProject.layout.projectDirectory.file("deploy/env/streams.example.yaml"))
+        .withPropertyName("streamsExample").withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 // A restore's second step (D39, E1-T17): bin/reload-ticks beside bin/market-data-service in the distribution

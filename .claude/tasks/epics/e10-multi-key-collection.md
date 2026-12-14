@@ -232,6 +232,13 @@ to a job); how a key's env file is named and found; what the public flag does in
   `control-service` refuses a bad job when it is saved by the same rules; the collector still judges what it loads
   (P9). Stays the collector's: `JobSource` and the YAML file (how it gets jobs). Stays `control-service`'s: the per-user
   stream quota (D41).
+- **R8 — They are streams, not jobs** (Alex, 2026-12-14: "i dont like the name its too vague … there will be the need
+  for other types of jobs" — backtests, Monte Carlo runs, trading bots). Renamed before anything deployed: package
+  `core.streams`; `JobDefinition` → `StreamDefinition`, `StreamJob` → `Stream`, `JobBook` → `StreamBook`, `KeyJobs` →
+  `KeyStreams`, `InvalidJobsException` → `InvalidStreamsException`; the collector's `StreamSource`,
+  `YamlStreamSource`, `InMemoryStreamSource`; the file `streams.yaml` (a `streams:` list) at `TRADEBENCH_STREAMS_FILE`.
+  No shared `Job` supertype yet — its common ground is clearer once a second kind exists. D41's "jobs" wording stays as
+  the record of its day; in this epic, "job" in R1–R7 means a stream.
 
 **The job file — the nod's sketch** (the shape `deploy/env/jobs.example.yaml` starts from):
 
