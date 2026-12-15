@@ -23,7 +23,7 @@ if [ ! -f /swapfile ]; then
     echo '/swapfile none swap sw 0 0' >> /etc/fstab
 fi
 [ -d /opt/tradebench/.git ] || git clone --quiet https://github.com/amfshr/tradebench.git /opt/tradebench
-install -d -m 0700 /etc/tradebench
+install -d -m 0700 /etc/tradebench /etc/tradebench/keys
 install -m 0644 /opt/tradebench/deploy/systemd/tradebench-backup.service /etc/systemd/system/
 install -m 0644 /opt/tradebench/deploy/systemd/tradebench-backup.timer /etc/systemd/system/
 systemctl daemon-reload
@@ -33,5 +33,5 @@ echo
 echo "provisioned. Next, by hand:"
 echo "  1. tailscale up --ssh       (log in; then reach the box as root@<its tailscale name>)"
 echo "  2. remove the Hetzner firewall's SSH rule — no public inbound port remains"
-echo "  3. write /etc/tradebench/{market-data,postgres,backup}.env from deploy/env/*.example (chmod 600)"
+echo "  3. write /etc/tradebench/{market-data,postgres,backup}.env and keys/<key>.env (chmod 600), and streams.yaml (chmod 644), from deploy/env/*.example"
 echo "  4. /opt/tradebench/deploy/deploy.sh v<the release tag>"

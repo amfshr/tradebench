@@ -14,7 +14,7 @@
 #              (the container name; psql runs inside it as its own POSTGRES_USER). G1: the exporter
 #              reads the per-market tick tables only — never strategy_events or the OMS tables.
 # tradebench — Tradebench's own market_data: set TRADEBENCH_PSQL_URL (postgres://user:pass@host/db),
-#              TRADEBENCH_USER (the owner of the rows — the service's own variable, required, D31) and
+#              TRADEBENCH_USER (the owner of the rows, D31 — set for this run; the collector takes it from its job) and
 #              optionally TRADEBENCH_SOURCE_NAME (default ig-stream-demo).
 # Nothing machine-specific is defaulted here (config discipline); the variables come from the shell.
 set -euo pipefail

@@ -9,7 +9,6 @@ import java.time.Instant;
 import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.logging.Level;
@@ -56,6 +55,12 @@ import dev.amfshr.tradebench.marketdata.store.CaptureStore;
 import dev.amfshr.tradebench.marketdata.store.EventLog;
 import dev.amfshr.tradebench.marketdata.store.GapStore;
 import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.core.streams.BrokerEnvironment;
+import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
+import dev.amfshr.tradebench.core.streams.StreamCatalog;
+import dev.amfshr.tradebench.core.streams.KeyAssignment;
+import dev.amfshr.tradebench.marketdata.streams.StreamSource;
+import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
 import dev.amfshr.tradebench.marketdata.supervise.PacerDiscovery;
@@ -78,16 +83,21 @@ public final class Main {
     static void main() throws Exception {
         Map<String, String> env = System.getenv();
         String instance = required(env, "TRADEBENCH_INSTANCE");
-        String user = platformUser(env);
-        List<String> epics = epics(env);
-        IgEnvironment igEnv = igEnvironment(required(env, "TRADEBENCH_IG_ENV"));
+        KeyAssignment keyAssignment = keyAssignment(env);
+        String user = keyAssignment.user();
+        List<String> epics = keyAssignment.markets();
+        IgEnvironment igEnv = igEnvironment(keyAssignment.environment());
         String source = "ig-stream-" + igEnv.name().toLowerCase(java.util.Locale.ROOT);
         String restSource = "ig-rest-" + igEnv.name().toLowerCase(java.util.Locale.ROOT); // the heal's bars (P8)
         // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
         CaptureAssembly.Telemetry telemetry =
                 new CaptureAssembly.Telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, source);
         String sinkKind = required(env, "TRADEBENCH_SINK").strip().toLowerCase(java.util.Locale.ROOT);
-        IgCredentials credentials = IgCredentials.fromEnv(env, igEnv);
+        IgCredentials credentials = credentials(env, keyAssignment);
+        int streams = keyAssignment.streams().size();
+        log(instance, "streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
+                + " in " + igEnv.name().toLowerCase(java.util.Locale.ROOT) + " for " + streams + " stream"
+                + (streams == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
 
         SystemClock clock = new SystemClock();
         Instant started = clock.wallInstant();
@@ -293,15 +303,6 @@ public final class Main {
         }
     }
 
-    private static IgEnvironment igEnvironment(String value) {
-        return switch (value.strip().toLowerCase(java.util.Locale.ROOT)) {
-            case "demo" -> IgEnvironment.DEMO;
-            case "live" -> IgEnvironment.LIVE;
-            default -> throw new IgFatalConfigException(
-                    "TRADEBENCH_IG_ENV must be 'demo' or 'live', got '" + value + "'");
-        };
-    }
-
     /** Where the daily archive goes: a bucket over the S3 protocol (E1-T6). All five settings or none —
      * none leaves the archive off and says so; some is a mistake, refused before anything runs. */
     record ArchiveConfig(URI endpoint, String region, String bucket, String accessKeyId, String secretAccessKey) {
@@ -354,25 +355,42 @@ public final class Main {
                 env.get("TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY"));
     }
 
-    /** The user every row this instance writes belongs to — the admin-owned platform tier's owner
-     * (`platform`, D31) until jobs carry real users. Named by the environment, never defaulted in
-     * code: an instance must say whose rows it writes before it writes one. */
-    static String platformUser(Map<String, String> env) {
-        return required(env, "TRADEBENCH_USER");
+    /** The entries the streams file replaced (E10-T3, R2): still set, they would be a second word on what the stream says. */
+    static final List<String> RETIRED = List.of("TRADEBENCH_EPICS", "TRADEBENCH_USER", "TRADEBENCH_IG_ENV");
+
+    /** What this process streams: the streams for its key ({@code TRADEBENCH_KEY}) in the streams file
+     * ({@code TRADEBENCH_STREAMS_FILE}) — one key a process until the launcher (E10-T5). Refused before anything starts if
+     * a retired entry is still set, or the streams are invalid (P9). */
+    static KeyAssignment keyAssignment(Map<String, String> env) {
+        return keyAssignment(env, new YamlStreamSource(Path.of(required(env, "TRADEBENCH_STREAMS_FILE"))));
     }
 
-    /** The markets, comma-separated: a list naming none, or one twice (subscribed twice, every tick delivered twice),
-     * is refused before anything starts (E10-T2). */
-    static List<String> epics(Map<String, String> env) {
-        List<String> epics = Arrays.stream(required(env, "TRADEBENCH_EPICS").split(","))
-                .map(String::strip).filter(s -> !s.isEmpty()).toList();
-        if (epics.isEmpty()) {
-            throw new IgFatalConfigException("TRADEBENCH_EPICS names no market");
+    static KeyAssignment keyAssignment(Map<String, String> env, StreamSource source) {
+        for (String retired : RETIRED) {
+            if (env.containsKey(retired)) {
+                throw new IgFatalConfigException(retired + " is set, but the streams file now says it (E10-T3) — remove it");
+            }
         }
-        if (new java.util.HashSet<>(epics).size() != epics.size()) {
-            throw new IgFatalConfigException("TRADEBENCH_EPICS names a market twice: " + epics);
+        String key = required(env, "TRADEBENCH_KEY");
+        try {
+            return StreamCatalog.from(source.load()).forKey(key);
+        } catch (InvalidStreamsException e) {
+            throw new IgFatalConfigException("the streams file is refused: " + e.getMessage());
         }
-        return epics;
+    }
+
+    /** The key's credentials, from its env file (D16) — the set its streams' environment names: a live stream given only
+     * {@code IG_DEMO_*} is refused, never streamed against the wrong wire (E10-T3, R3). */
+    static IgCredentials credentials(Map<String, String> env, KeyAssignment keyAssignment) {
+        return IgCredentials.fromEnv(env, igEnvironment(keyAssignment.environment()));
+    }
+
+    /** A stream's environment as IG's client knows it — the contract (core) names no broker library. */
+    static IgEnvironment igEnvironment(BrokerEnvironment environment) {
+        return switch (environment) {
+            case DEMO -> IgEnvironment.DEMO;
+            case LIVE -> IgEnvironment.LIVE;
+        };
     }
 
     static String required(Map<String, String> env, String key) {
