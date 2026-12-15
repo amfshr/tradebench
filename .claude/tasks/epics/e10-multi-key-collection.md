@@ -450,6 +450,10 @@ own prefix (D42 R8). Cut as its own small ticket so T3 takes no scope. Today the
 - **The `archives` table stays the index** — one row per object (the manifest D25 names).
 - **The move:** the ~240 existing objects copied to the new keys, the `archives` rows updated;
   `reload-ticks`, `scripts/r2-mirror.sh`, `deploy/backup.sh` and the runbook updated.
+- **The lake's layout for the backtester** *(added 2026-12-15 — D43, the tick-store session's R6)*: each file sorted by
+  time, with sensible row groups and zstd compression; one-minute bars stored and every other timeframe derived on read
+  (D15); vendor history (Databento) in the same layout under its own source; no table format (Iceberg, Delta) — the
+  `archives` table is the catalogue. The move rewrites the existing files into this shape, so it happens once.
 
 **Build order** (the T3 nod): T3 → T9 → T4 → T5, or T9 alongside T4 — this ticket's nod's call. It
 must land before T5.
