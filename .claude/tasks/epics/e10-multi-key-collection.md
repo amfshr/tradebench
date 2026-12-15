@@ -239,6 +239,13 @@ to a job); how a key's env file is named and found; what the public flag does in
   `YamlStreamSource`, `InMemoryStreamSource`; the file `streams.yaml` (a `streams:` list) at `TRADEBENCH_STREAMS_FILE`.
   No shared `Job` supertype yet — its common ground is clearer once a second kind exists. D41's "jobs" wording stays as
   the record of its day; in this epic, "job" in R1–R7 means a stream.
+- **R9 — The shared names, settled** (Alex, 2026-12-15: "looks good please do the renaming" — the cross-service types
+  are a contract, so the names are chosen once): `Stream` → **`MarketStream`** (no clash with `java.util.stream.Stream`
+  or IG's "subscription"), `StreamDefinition` → **`UncheckedMarketStream`** (the raw form, before the rules),
+  `StreamBook` → **`StreamCatalog`** ("book" means an order book in trading), `KeyStreams` → **`KeyAssignment`** (what a
+  key must stream), `Environment` → **`BrokerEnvironment`** (never the app's own staging/prod). Kept:
+  `InvalidStreamsException`, the package `core.streams`, the collector's `StreamSource` family, `streams.yaml`. R7 and R8
+  above keep the names of their day.
 
 **The job file — the nod's sketch** (the shape `deploy/env/jobs.example.yaml` starts from):
 

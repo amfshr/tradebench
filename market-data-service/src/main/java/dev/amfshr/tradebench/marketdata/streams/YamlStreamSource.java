@@ -18,7 +18,7 @@ import com.fasterxml.jackson.databind.exc.UnrecognizedPropertyException;
 import com.fasterxml.jackson.dataformat.yaml.YAMLFactory;
 
 import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
-import dev.amfshr.tradebench.core.streams.StreamDefinition;
+import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 
 /**
  * The streams file on the box (E10-T3, R1): YAML, a list under {@code streams}, hand-edited until {@code control-service}
@@ -42,7 +42,7 @@ public final class YamlStreamSource implements StreamSource {
     }
 
     @Override
-    public List<StreamDefinition> load() {
+    public List<UncheckedMarketStream> load() {
         String text;
         try {
             text = Files.readString(file);
@@ -52,7 +52,7 @@ public final class YamlStreamSource implements StreamSource {
         return parse(text);
     }
 
-    static List<StreamDefinition> parse(String text) {
+    static List<UncheckedMarketStream> parse(String text) {
         try {
             // an empty (or comment-only) file is no tree; otherwise read the text itself, so a refusal keeps its place
             @Nullable File parsed = YAML.readTree(text).isMissingNode() ? null : YAML.readValue(text, File.class);
@@ -62,7 +62,7 @@ public final class YamlStreamSource implements StreamSource {
             if (parsed.streams().contains(null)) {
                 throw new InvalidStreamsException("the streams file holds an empty stream entry");
             }
-            return parsed.streams().stream().map(j -> new StreamDefinition(j.id(), j.version(), j.user(), j.environment(), j.key(),
+            return parsed.streams().stream().map(j -> new UncheckedMarketStream(j.id(), j.version(), j.user(), j.environment(), j.key(),
                     j.markets(), j.isPublic())).toList();
         } catch (JsonProcessingException e) {
             // never the parser's own message, nor the exception as a cause: both quote the file, and a value typed
@@ -102,10 +102,10 @@ public final class YamlStreamSource implements StreamSource {
         return path.toString();
     }
 
-    private record File(@Nullable List<@Nullable Stream> streams) {
+    private record File(@Nullable List<@Nullable MarketStream> streams) {
     }
 
-    private record Stream(@Nullable Long id, @Nullable Long version, @Nullable String user, @Nullable String environment,
+    private record MarketStream(@Nullable Long id, @Nullable Long version, @Nullable String user, @Nullable String environment,
             @Nullable String key, @Nullable List<String> markets, @JsonProperty("public") @Nullable Boolean isPublic) {
     }
 }

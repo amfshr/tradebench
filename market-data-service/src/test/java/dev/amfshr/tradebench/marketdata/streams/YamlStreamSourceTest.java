@@ -13,11 +13,11 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-import dev.amfshr.tradebench.core.streams.Environment;
+import dev.amfshr.tradebench.core.streams.BrokerEnvironment;
 import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
-import dev.amfshr.tradebench.core.streams.StreamBook;
-import dev.amfshr.tradebench.core.streams.StreamDefinition;
-import dev.amfshr.tradebench.core.streams.KeyStreams;
+import dev.amfshr.tradebench.core.streams.StreamCatalog;
+import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
+import dev.amfshr.tradebench.core.streams.KeyAssignment;
 
 /** E10-T3: what only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
  * in), a field named twice — and the committed example, which must load as it stands. */
@@ -47,7 +47,7 @@ class YamlStreamSourceTest {
         Path file = dir.resolve("streams.yaml");
         Files.writeString(file, ONE_JOB);
 
-        assertEquals(List.of(new StreamDefinition(1L, 1L, "synthetic-owner", "demo", "synthetic-key",
+        assertEquals(List.of(new UncheckedMarketStream(1L, 1L, "synthetic-owner", "demo", "synthetic-key",
                 List.of("IX.D.SYNTHA.CASH.IP"), null)), new YamlStreamSource(file).load());
     }
 
@@ -135,9 +135,9 @@ class YamlStreamSourceTest {
 
     @Test
     void theCommittedExampleLoadsAsItStands() {
-        KeyStreams example = StreamBook.from(new YamlStreamSource(Path.of("../deploy/env/streams.example.yaml")).load()).forKey("platform-demo");
+        KeyAssignment example = StreamCatalog.from(new YamlStreamSource(Path.of("../deploy/env/streams.example.yaml")).load()).forKey("platform-demo");
 
-        assertEquals(Environment.DEMO, example.environment());
+        assertEquals(BrokerEnvironment.DEMO, example.environment());
         assertEquals(2, example.markets().size());
         assertTrue(example.streams().getFirst().isPublic());
     }
