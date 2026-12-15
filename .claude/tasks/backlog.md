@@ -817,3 +817,41 @@ on the dashboard; on an open-but-thin market it would spend points.
 instance, upserted or appended — that `lastSignBefore` reads, so a run's end is known to the heartbeat's resolution whatever
 stopped first; optionally compose/systemd ordering so the collector stops before Postgres on a host shutdown (not guaranteed on a
 reboot).
+
+## B39 — The archive streams a day from Postgres to Parquet, instead of holding it in the heap
+
+**Captured** 2026-12-15 (Alex's dashboard check of two markets; observed) · **Likely home** E10-T7 (it reshapes how ticks leave
+Postgres) or its own small ticket — **before more markets are added** · **Trigger** Alex's call — not cut, not scheduled · **Relates
+to** D43 · D39 · E1-T6 (the archive) · E10-T7 · `PostgresArchiveStore.ticks`, `DayParquet.writeTicks`, `DayParquet.readTicks`
+(`reload-ticks`)
+
+**Observed.** The heap in use after GC peaked at **322 MB** in the hour 00:00–01:00 UTC on 2026-12-15 — the 00:10 job archiving
+NASDAQ's first full weekday (≈700,000 ticks); the night before (NASDAQ's one Sunday hour) there was no peak, and the steady state is
+≈34 MB. The archiver loads the whole market-day into a Java list (`PostgresArchiveStore.ticks` → `DayParquet.writeTicks`) and the
+collector's heap limit is ≈512 MB (`-XX:MaxRAMPercentage=50` of a 1 GB container), inside the process that streams — so a busy US
+news day (1–1.5 million NASDAQ ticks) could run it out of memory. `reload-ticks` reads a file the same way.
+
+**Direction (a sketch for its nod).** Stream the rows: either DuckDB reads Postgres itself (its `postgres` extension, `COPY (SELECT
+…) TO 'day.parquet'`), bounded memory outside the Java heap, or Java reads with a cursor (JDBC fetch size) and appends batches to
+DuckDB. Memory stays flat whatever the day's size; the Parquet output is unchanged. A stopgap, if needed first: a larger container
+memory limit (the box has 4 GB).
+
+## B40 — The lake benchmark: a month of NASDAQ ticks through DuckDB, before E3's engine
+
+**Captured** 2026-12-15 (the tick-store design session, R4; Alex) · **Likely home** a small spike ticket ahead of E3's backtest
+engine · **Trigger** E3's build tickets being cut · **Relates to** D43 · D15 · E3 · `docs/design/sessions/2026-12-15-tick-storage-format.md`
+
+Replay a month of NASDAQ ticks, in time order, through DuckDB from a local Parquet copy, and time it (and a day's window read, the
+visual workbench's seek). Seconds settles D43's engine; anything slower is the evidence for a serving layer (QuestDB, ClickHouse,
+Timescale — loaded from the record, never the record). Record the numbers in the session record.
+
+## B41 — An automated mirror of the R2 lake to the home drive
+
+**Captured** 2026-12-15 (Alex: "given that I have an 8 TB HDD I may need to do more automated backups") · **Likely home** a small
+ops ticket · **Trigger** Alex's call — not cut, not scheduled · **Relates to** D43 (the local copy backtests read) · B25 (closed:
+`scripts/r2-mirror.sh`, run by hand) · E1-T17
+
+`scripts/r2-mirror.sh` copies the archive to the Mac with a read-only token, by hand (B25 ruled no scheduler then). Schedule it —
+weekly, via launchd on the Mac — onto the 8 TB drive, with a line in its log per run and a failure that says so; `copy`, never
+`sync`, as now. The home copy is D43's local lake.
+

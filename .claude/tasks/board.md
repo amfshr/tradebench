@@ -196,7 +196,9 @@ nod N1–N4). **Working shape:** git worktree `.claude/worktrees/e2-docs-reader`
 
 The rest of PRD §11 phase 1: basic chart over stored data → indicator DSL v0 (look-ahead
 rejection from day one) → backtest job runner v0 (default FLAT⇄IN_POSITION machine) → first
-results page. **Design input from E1's data (Alex, 2026-12-13): outlier awareness.** IG demo sent a bad price
+results page. **The data it reads (D43, 2026-12-15):** the Parquet lake through DuckDB in-process, from a local copy (the
+box's or the home mirror) — never R2 per run; a benchmark spike first (B40) settles whether a serving layer is needed.
+**Design input from E1's data (Alex, 2026-12-13): outlier awareness.** IG demo sent a bad price
 2026-11-05 22:06:30–:34 UTC — ticks ~19,000–19,500, ~25% below the market, in the thin hour — stored as sent (P8, never
 altered); backtesting must be outlier-aware so a strategy cannot trade on a glitch. **Language semantics ruled 2026-09-27**
 (`docs/design/sessions/2026-09-27-indicators-and-predicates.md`, decisions D7–D9; PRD Q#6

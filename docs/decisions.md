@@ -750,3 +750,20 @@ one key's fatal fault from ending another's capture (B1's 2026-10-03 finding —
 conditions); a restart to apply a change would lose every market's ticks for its seconds, and ticks cannot be healed
 — the heal refills whole minutes of bars, never ticks (Alex, correcting the first strawman); and there is no quiet hour
 to restart in, since markets trade at different times. Session record: R6–R10. Epic E10.
+
+## D43 — The tick store: Parquet in object storage is the record; DuckDB in-process reads it; Postgres keeps only the hot window — **Accepted** (2026-12-15, Alex)
+
+**The record** of ticks and bars is Parquet in object storage (R2), mirrored to a local drive — written once a market-day
+is sealed, never edited (D25, D39). **The read engine** for backtests and research is DuckDB, in-process — Java and
+Python read the same files; backtests read a **local copy** of the lake (the box's, or the home mirror), not R2 per run.
+**Postgres keeps only the hot window** of ticks (E10-T7); no TimescaleDB. A time-series database (QuestDB, ClickHouse,
+Timescale) is added only as a **serving layer, loaded from the record**, and only if a measurement shows the need — the
+benchmark spike before E3's engine (B40) is that measurement. **The lake's layout** (E10-T9): Hive-style partitions
+`user=…/source=…/market=…/date=…`, files sorted by time with zstd compression, one-minute bars stored and every other
+timeframe derived on read (D15), vendor history in the same layout under its own source; no table format (Iceberg, Delta)
+until several writers or schema evolution need one — the `archives` table is the catalogue. **Why:** the backtester's
+read pattern is ordered scans of a few markets over weeks to years, which a columnar file and an embedded engine serve
+best; Parquet is the cheapest storage (≈6 bytes a tick against ≈175 in Postgres), portable, rebuildable and already
+proven by the restore drill; a database as the only record would lock the data to one engine and one disk (Timescale's
+tiering to object storage is a cloud-only feature) and grow the dumps back. Answers the PRD's open question #4 and the
+seed pack's data-platform design §8. Session record: `docs/design/sessions/2026-12-15-tick-storage-format.md`.
