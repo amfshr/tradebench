@@ -855,3 +855,14 @@ ops ticket · **Trigger** Alex's call — not cut, not scheduled · **Relates to
 weekly, via launchd on the Mac — onto the 8 TB drive, with a line in its log per run and a failure that says so; `copy`, never
 `sync`, as now. The home copy is D43's local lake.
 
+## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4`
+
+**Captured** 2026-12-15 (the `v0.2.4` release run's annotations; Alex) · **Likely home** a small CI PR · **Trigger** Alex's call — not
+urgent: the actions still run (GitHub forces them onto Node 24) · **Relates to** `.github/workflows/` (ci, release, pages, web-ci) ·
+E0-T4 (gitleaks SHA-pinned in CI)
+
+The release run warned: "Node.js 20 is deprecated … actions/checkout@v4, actions/setup-java@v4, docker/build-push-action@v6,
+docker/login-action@v3, docker/setup-buildx-action@v3, gradle/actions/setup-gradle@v4 [are] forced to run on Node.js 24", and
+"setup-java v4 is deprecated … migrate to actions/setup-java@v5". Bump each to its current major (read each release's notes for
+breaking changes), keep any SHA pins, and let CI prove it on the PR — the release workflow on a throwaway tag or a manual run.
+
