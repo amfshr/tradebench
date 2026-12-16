@@ -231,9 +231,20 @@ then points the row at it — it deletes nothing, and a second run skips what mo
    read-only token read on the backup bucket too, and add `TRADEBENCH_BACKUP_BUCKET` to
    `~/.config/tradebench/r2-readonly.env`.
 2. **Deploy** the release as usual. Its first archive (00:10 UTC) writes the new layout.
-3. **Move the older days** — a dry run first, then the run. **Not between 00:10 UTC and the end of the daily jobs, and
-   not while a failed `heal` or `archive` in the last 7 days is waiting to retry** (a re-archive mid-move is refused,
-   not overwritten, but it stops the move — check `job_runs` first, as §6's precondition query does):
+3. **Move the older days** — a dry run first, then the run. **Only while no archive can land:** after the daily jobs
+   have finished, finished well before the next 00:10 UTC, and with no failed `heal` or `archive` waiting to retry (a
+   retry, or a heal that finally succeeds, re-archives its day). A re-archive the move sees is refused, not copied over —
+   but one landing in the instant between its look and its copy would be, so this guard is what keeps the record whole.
+   First this must return **no rows** (the latest run of each market-day, every job, the last 8 days):
+   ```
+   docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d market_data -c \
+     "SELECT * FROM (SELECT DISTINCT ON (job_name, user_id, source_id, instrument_id, covers_date)
+        job_name, instrument_id, covers_date, status FROM job_runs
+        WHERE job_name IN ('heal', 'archive') AND covers_date >= current_date - 8
+        ORDER BY job_name, user_id, source_id, instrument_id, covers_date, started_utc DESC) latest
+      WHERE status <> 'succeeded'"
+   ```
+   Then:
    ```
    docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
        --entrypoint /opt/market-data-service/bin/relayout-archive market-data --dry-run
@@ -241,7 +252,7 @@ then points the row at it — it deletes nothing, and a second run skips what mo
        --entrypoint /opt/market-data-service/bin/relayout-archive market-data
    ```
    Each line names an object's old and new key; the last says how many moved and how many were already in place. A
-   mismatch stops it loud, that row untouched, nothing overwritten — run it again once the cause is known. **After any
+   mismatch stops it loud, that row untouched — run it again once the cause is known. **After any
    rollback to an earlier release, run it again** (the earlier archiver writes the old layout).
 4. **Check every row moved** — this must print `0` before anything is deleted:
    ```
@@ -251,11 +262,19 @@ then points the row at it — it deletes nothing, and a second run skips what mo
    Then the restore drill (§6, step 2 only, into the box's own database — a tick already there is skipped) over the new
    layout, every day whole; then `scripts/r2-mirror.sh` on the Mac.
 5. **Only when step 4 printed `0` and the drill passed**, delete the old keys — `platform/…` in the archive bucket — by
-   hand, once, with the collector's archive key (as §6, step 2 fetches the lake):
-   `rclone delete "lake:$TRADEBENCH_ARCHIVE_BUCKET/platform"` inside that subshell.
+   hand, once, with the collector's archive key: the dry run lists what would go, then the delete.
+   ```
+   ( set -a; . /etc/tradebench/market-data.env; set +a
+     export RCLONE_CONFIG=/dev/null RCLONE_CONFIG_LAKE_TYPE=s3 RCLONE_CONFIG_LAKE_PROVIDER=Cloudflare \
+       RCLONE_CONFIG_LAKE_NO_CHECK_BUCKET=true RCLONE_CONFIG_LAKE_ENDPOINT="$TRADEBENCH_ARCHIVE_ENDPOINT" \
+       RCLONE_CONFIG_LAKE_ACCESS_KEY_ID="$TRADEBENCH_ARCHIVE_ACCESS_KEY_ID" \
+       RCLONE_CONFIG_LAKE_SECRET_ACCESS_KEY="$TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY"
+     rclone delete --dry-run "lake:$TRADEBENCH_ARCHIVE_BUCKET/platform" )
+   ```
+   Read the list — every path starts `platform/`, none `user=` — then run the same block with `--dry-run` removed.
 6. **Once the backup bucket holds a week of dailies and a Sunday's weekly** (about eight days after step 1), delete the
-   old dumps from the archive bucket the same way: `rclone delete "lake:$TRADEBENCH_ARCHIVE_BUCKET/dumps"`. From then the
-   archive bucket holds the lake alone.
+   old dumps from the archive bucket: the same block with `/dumps` in place of `/platform` (every listed path starts
+   `dumps/`). From then the archive bucket holds the lake alone.
 
 ## 6. Restoring from a dump
 

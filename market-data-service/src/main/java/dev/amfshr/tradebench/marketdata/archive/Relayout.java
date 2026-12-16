@@ -9,11 +9,12 @@ import org.jspecify.annotations.Nullable;
 /**
  * The archive's one-off move into the lake layout (E10-T9, D43). For each Parquet object the catalogue lists: copy it to
  * its {@link ArchiveLayout} key inside the bucket, read the copy back and check its SHA-256 against the catalogue's, and
- * only then point the catalogue row at it — so a row never names an object that is not there, whole. <b>Nothing already at
- * a target is ever overwritten:</b> the same bytes there (a stopped run's copy) are only repointed to; other bytes (a day the
- * archiver re-archived meanwhile) stop the run loud — the newer file is kept. A row already at its key is skipped, so a
- * stopped run is simply run again. Nothing is deleted: the old keys stay until every row has moved and a drill has read
- * the new ones.
+ * only then point the catalogue row at it — so a row never names an object that is not there, whole. <b>A target found
+ * already holding bytes is never copied over:</b> the same bytes (a stopped run's copy) are only repointed to; other bytes
+ * (a day the archiver re-archived meanwhile) stop the run loud, the newer file kept. The look and the copy are two calls,
+ * so an archive landing between them would still be copied over — the runbook runs the move only while no archive can
+ * land (the daily jobs done, nothing waiting to retry). A row already at its key is skipped, so a stopped run is simply
+ * run again. Nothing is deleted: the old keys stay until every row has moved and a drill has read the new ones.
  */
 public final class Relayout {
 
@@ -76,8 +77,8 @@ public final class Relayout {
                 }
             }
             if (!catalogue.point(row.id(), row.key(), target)) {
-                throw new IllegalStateException("the catalogue row for " + row.key() + " changed under the run"
-                        + " — stopped; nothing was overwritten, run it again");
+                throw new IllegalStateException("the catalogue row for " + row.key() + " changed under the run — stopped."
+                        + " The archive wrote meanwhile: check " + target + " against its row before running again");
             }
             out.accept("relayout: moved " + row.key() + " → " + target);
             moved++;
