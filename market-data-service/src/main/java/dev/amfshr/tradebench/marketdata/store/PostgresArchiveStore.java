@@ -36,6 +36,11 @@ public final class PostgresArchiveStore implements ArchiveStore {
         }
     }
 
+    /** The owner's immutable id — the lake's {@code user=} folder (E10-T9). */
+    public short userId() {
+        return userId;
+    }
+
     @Override
     public List<ArchivedTick> ticks(String epic, Instant from, Instant to) {
         try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""

@@ -2,6 +2,7 @@ package dev.amfshr.tradebench.marketdata.app;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import java.math.BigDecimal;
@@ -40,7 +41,7 @@ class ReloadTicksTest extends PostgresTestBase {
 
     /** A day's file where the archiver puts it: user / source / market / day. */
     private void archived(String day, ArchivedTick... ticks) throws Exception {
-        Path dir = Files.createDirectories(root.resolve("platform/ig-stream-demo").resolve(DAX).resolve(day));
+        Path dir = Files.createDirectories(root.resolve("user=1/feed=ig-demo/market=" + DAX + "/date=" + day));
         DayParquet.writeTicks(dir.resolve("ticks.parquet"), List.of(ticks));
     }
 
@@ -60,8 +61,8 @@ class ReloadTicksTest extends PostgresTestBase {
 
         assertTrue(run("2026-10-15", "2026-10-16"), String.join("\n", out));
         assertEquals(List.of(
-                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-demo) — 2 archived, 2 inserted, 2 in the database",
-                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-stream-demo) — 1 archived, 1 inserted, 1 in the database",
+                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-demo) — 2 archived, 2 inserted, 2 in the database",
+                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-demo) — 1 archived, 1 inserted, 1 in the database",
                 "reload-ticks: 2 days, every one whole"), out, "the 14th is outside the range");
     }
 
@@ -73,23 +74,23 @@ class ReloadTicksTest extends PostgresTestBase {
 
         assertFalse(run("2026-10-15", "2026-10-16"));
         assertEquals(List.of(
-                "ERROR reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-demo) — 2 archived, 1 inserted, 1 in the database"
+                "ERROR reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-demo) — 2 archived, 1 inserted, 1 in the database"
                         + " — SHORT: archived ticks are missing",
-                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-stream-demo) — 1 archived, 1 inserted, 1 in the database",
+                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-demo) — 1 archived, 1 inserted, 1 in the database",
                 "ERROR reload-ticks: 2 days, some SHORT or refused"), out, "a later whole day does not hide an earlier short one");
     }
 
     @Test
     void aDayWithTwoSourcesIsOneDayWithALineForEachSource() throws Exception {
         archived("2026-10-15", tick("2026-10-15T09:00:00Z"));
-        Path live = Files.createDirectories(root.resolve("platform/ig-stream-live").resolve(DAX).resolve("2026-10-15"));
+        Path live = Files.createDirectories(root.resolve("user=1/feed=ig-live/market=" + DAX + "/date=2026-10-15"));
         DayParquet.writeTicks(live.resolve("ticks.parquet"), List.of(new ArchivedTick(Instant.parse("2026-10-15T09:00:00Z"),
                 new BigDecimal("24510.5"), new BigDecimal("24511.7"), "ig-stream-live")));
 
         assertTrue(run("2026-10-15", "2026-10-15"), String.join("\n", out));
         assertEquals(List.of(
-                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-demo) — 1 archived, 1 inserted, 1 in the database",
-                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-live) — 1 archived, 1 inserted, 1 in the database",
+                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-demo) — 1 archived, 1 inserted, 1 in the database",
+                "reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-live) — 1 archived, 1 inserted, 1 in the database",
                 "reload-ticks: 1 days, every one whole"), out, "each source's ticks counted as its own; one day, not two files");
     }
 
@@ -106,9 +107,9 @@ class ReloadTicksTest extends PostgresTestBase {
         archived("2026-10-16", tick("2026-10-16T09:00:00Z"));
 
         assertFalse(run("2026-10-15", "2026-10-16"));
-        assertTrue(out.get(0).startsWith("ERROR reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-demo) — refused, nothing written: "),
+        assertTrue(out.get(0).startsWith("ERROR reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-demo) — refused, nothing written: "),
                 out.get(0));
-        assertEquals("reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-stream-demo) — 1 archived, 1 inserted, 1 in the database",
+        assertEquals("reload-ticks: IX.D.DAX.DAILY.IP 2026-10-16 (ig-demo) — 1 archived, 1 inserted, 1 in the database",
                 out.get(1));
         assertEquals("ERROR reload-ticks: 2 days, some SHORT or refused", out.get(2));
         try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement();
@@ -119,15 +120,25 @@ class ReloadTicksTest extends PostgresTestBase {
     }
 
     @Test
-    void anUnknownUserIsRefusedForEveryDay() throws Exception {
+    void anUnknownUserIsRefusedBeforeAnyDay() throws Exception {
+        // the lake keys a user by id (E10-T9): a user the database does not know has no folder to read — refused first
         archived("2026-10-15", tick("2026-10-15T09:00:00Z"));
-        Path elsewhere = Files.createDirectories(root.resolve("nobody/ig-stream-demo").resolve(DAX).resolve("2026-10-15"));
-        Files.copy(root.resolve("platform/ig-stream-demo").resolve(DAX).resolve("2026-10-15/ticks.parquet"),
-                elsewhere.resolve("ticks.parquet"));
 
-        assertFalse(ReloadTicks.run(root, "nobody", DAX, LocalDate.parse("2026-10-15"), LocalDate.parse("2026-10-15"),
+        IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> ReloadTicks.run(root, "nobody", DAX,
+                LocalDate.parse("2026-10-15"), LocalDate.parse("2026-10-15"), database.dataSource(), out::add));
+        assertTrue(thrown.getMessage().contains("unknown user"), thrown.getMessage());
+        assertTrue(out.isEmpty(), "nothing reloaded, nothing claimed");
+    }
+
+    @Test
+    void anotherUsersFolderIsNeverRead() throws Exception {
+        // a second user's files sit under user=2: reloading user 1 never touches them
+        Path other = Files.createDirectories(root.resolve("user=2/feed=ig-demo/market=" + DAX + "/date=2026-10-15"));
+        DayParquet.writeTicks(other.resolve("ticks.parquet"), List.of(tick("2026-10-15T09:00:00Z")));
+
+        assertFalse(ReloadTicks.run(root, "platform", DAX, LocalDate.parse("2026-10-15"), LocalDate.parse("2026-10-15"),
                 database.dataSource(), out::add));
-        assertTrue(out.get(0).startsWith("ERROR reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-stream-demo) — refused"), out.get(0));
+        assertTrue(out.getFirst().startsWith("ERROR reload-ticks: no archived ticks for " + DAX), out.getFirst());
     }
 
     @Test

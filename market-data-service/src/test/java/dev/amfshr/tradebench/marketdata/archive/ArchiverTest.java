@@ -30,11 +30,12 @@ class ArchiverTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
     private static final MarketDay DAX_D = new MarketDay(DAX, LocalDate.of(2026, 10, 15));
-    private static final String PREFIX = "platform/ig-stream-demo/IX.D.DAX.DAILY.IP/2026-10-15";
+    // written out by hand, not from ArchiveLayout: the lake layout pinned independently (E10-T9)
+    private static final String PREFIX = "user=1/feed=ig-demo/market=IX.D.DAX.DAILY.IP/date=2026-10-15";
 
     private final MemoryStore store = new MemoryStore();
     private final RecordingBucket bucket = new RecordingBucket();
-    private final Archiver archiver = new Archiver(store, bucket, "platform/ig-stream-demo");
+    private final Archiver archiver = new Archiver(store, bucket, new ArchiveLayout(1, "ig-demo"));
 
     @Test
     void aDayBecomesItsTwoObjectsAndAManifestRowEach() throws Exception {
@@ -44,8 +45,8 @@ class ArchiverTest {
 
         ObjectNode detail = archiver.run(DAX_D);
 
-        assertEquals(List.of(PREFIX + "/ticks.parquet", PREFIX + "/bars.parquet"), new ArrayList<>(bucket.objects.keySet()));
-        assertEquals(List.of("parquet_ticks_day " + PREFIX + "/ticks.parquet", "parquet_bars_day " + PREFIX + "/bars.parquet"),
+        assertEquals(List.of(PREFIX + "/ticks.parquet", PREFIX + "/bars_1m.parquet"), new ArrayList<>(bucket.objects.keySet()));
+        assertEquals(List.of("parquet_ticks_day " + PREFIX + "/ticks.parquet", "parquet_bars_day " + PREFIX + "/bars_1m.parquet"),
                 store.rows.stream().map(r -> r.kind + " " + r.key).toList());
         for (Row row : store.rows) {
             byte[] landed = bucket.objects.get(row.key);
@@ -135,6 +136,16 @@ class ArchiverTest {
             }
             objects.put(key, Files.readAllBytes(file));
             digests.put(key, sha256);
+        }
+
+        @Override
+        public void copy(String from, String to) {
+            throw new UnsupportedOperationException("the archiver never copies");
+        }
+
+        @Override
+        public String sha256(String key) {
+            throw new UnsupportedOperationException("the archiver never reads back");
         }
     }
 }

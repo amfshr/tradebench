@@ -43,6 +43,7 @@ import dev.amfshr.tradebench.marketdata.jobs.JobTuning;
 import dev.amfshr.tradebench.marketdata.jobs.JobsRunner;
 import dev.amfshr.tradebench.marketdata.store.PostgresHealStore;
 import dev.amfshr.tradebench.marketdata.store.PostgresJobRunStore;
+import dev.amfshr.tradebench.marketdata.archive.ArchiveLayout;
 import dev.amfshr.tradebench.marketdata.archive.Archiver;
 import dev.amfshr.tradebench.marketdata.archive.S3ObjectStore;
 import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
@@ -162,9 +163,10 @@ public final class Main {
                             Duration.ofSeconds(2)),
                     clock, 720, HEAL_ALLOWANCE_RESERVE));
             if (archive != null) {
-                phases.add(new Archiver(new PostgresArchiveStore(db.dataSource(), user, source),
-                        new S3ObjectStore(archive.endpoint(), archive.region(), archive.bucket(), archive.accessKeyId(),
-                                archive.secretAccessKey()), user + "/" + source));
+                PostgresArchiveStore archiveStore = new PostgresArchiveStore(db.dataSource(), user, source);
+                phases.add(new Archiver(archiveStore, new S3ObjectStore(archive.endpoint(), archive.region(),
+                        archive.bucket(), archive.accessKeyId(), archive.secretAccessKey()),
+                        new ArchiveLayout(archiveStore.userId(), ArchiveLayout.feedOf(source))));
                 log(instance, "daily job: heal, then archive to the configured bucket"); // never its name: an .env value (G1)
             } else {
                 log(instance, "daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box");
