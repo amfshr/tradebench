@@ -109,6 +109,10 @@ implementation) is **E10-T3**; the dynamic reload — a market added or removed 
 restart — is **E10-T4**; gap 3 is answered by one env file per key on the box (D42). The isolation findings above stand as the
 design intent D42 ruled. It leaves the backlog when those tickets merge.
 
+**2026-12-15 — E10-T3 merged** (PR #38, merge `d920d56`, `v0.2.4`): the job model behind a source interface is built — named
+`StreamSource` there (R8: the collector's jobs are streams), the contract shared in `core` (R7). B1 stays open for E10-T4 (the
+dynamic reload) and E10-T5 (the launcher, the per-key lock).
+
 **Heartbeat fail-fast during a database outage** (captured here 2026-10-05 from the T9 outage drill) → graduated to
 **E1-T10 #22** (the PR #14 review's finding 22: `HealthProbe.publish()` one connection/batch per heartbeat, or
 short-circuit after the first pool-timeout failure); no longer a B1 item.

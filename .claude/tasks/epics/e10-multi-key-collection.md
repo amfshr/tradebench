@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); both live in **`v0.2.2`** (tagged on `35f2230`, deployed 2026-12-13 21:26Z, DAX and NASDAQ); **T3 🔶 in progress** (the job model and its source) — started 2026-12-14 on `e10-t3-job-model`, its design nod held the same day (R1–R6, §T3; Alex: "i agree with all six"), which also ruled the archive bucket layout (R6) and cut **T9** to build it (2026-12-14); T4–T9 not started; T7 unblocked by T2.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); production runs **`v0.2.4`** (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`) — `v0.2.2` before it; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T9 🔶 in progress** (the archive bucket and lake layout, D43) — started 2026-12-16, its design nod under way (Alex, 2026-12-16: "start the T9 nod now"); T4–T8 not started; T4 and T7 unblocked.
 
 ## Epic shape
 
@@ -25,6 +25,9 @@ T2 (several markets, at startup) → T3 (the job model and its source) → T9 (t
 T9 must land before T5 (where each key writes its own prefix, D42 R8); whether it runs before T4 or
 alongside it is T9's nod's call (*T9 cut 2026-12-14, the T3 nod's R6*). T7 (tick retention) follows
 T2 — NASDAQ is B33's trigger.
+
+*Alex's sequencing (2026-12-16, after T3):* T9 (its nod now) → a discussion on the collector's `Main` and its
+runnables (Alex's item — not a ticket) → T4 → T5 → T6 → T7 (with B39) → T8.
 
 **Every ticket:** a design nod (D13) before the code; every behavioural test mutation-verified
 (G5); the doctrine review before the PR. Docs that cite moved code kept true (the Field Manual,
@@ -172,7 +175,7 @@ low: NASDAQ ticks several times the DAX's overnight. To be re-measured over a fu
 **Found at the live check (2026-12-14):** a process's end is lost when its database stops first — **B38** (the backlog); not T2's
 scope.
 
-## T3 — The job model and its source 🔶 (in progress — started 2026-12-14; design nod held 2026-12-14, Alex — D13)
+## T3 — The job model and its source ✅ (done 2026-12-15 — PR #38, merged by Alex 2026-12-15T20:29:43Z, merge `d920d56`, `v0.2.4`; deployed 2026-12-15 22:15Z; the live check 2026-12-16; design nod held 2026-12-14, Alex — D13)
 
 **Type** build · **Branch** `e10-t3-job-model` (cut from main `ff5aa91`, 2026-12-14) · **Started** 2026-12-14 · **Blocked by** —
 
@@ -266,9 +269,40 @@ in-memory `JobSource`, proving the interface is the seam.
 
 **DoD:** the board row.
 
+**Merged (2026-12-15).** PR #38 (`e10-t3-job-model` → `main`, opened 2026-12-14T20:04:42Z), merged by Alex — GitHub stamps
+2026-12-15T20:29:43Z — merge `d920d56`; on the head `89169c2` `build` and `web` green, the GitGuardian check reads skipped. Commits:
+`8f1c3d9` the `JobSource` seam and the YAML file · `e302937` the key's credentials matched to the jobs' environment (R3) · `dc59413` the
+box moves onto the job file (examples, compose, provisioning, the runbook, the design docs) · `e42ece6` the doctrine review's findings ·
+`0824f04` the re-review's findings · `3574a6f` the synthetic fixture reworded · `778621c` R7 (the contract to `core`) · `705b97d`,
+`184dcbc` R8 (streams) · `0338cca`, `28c7795` R9 (the shared names — `0338cca` carries only the file renames and does not build alone;
+`28c7795` completes it). **Evidence** (the PR body's figures): 37 mutants killed, one survivor removed as dead code; the 35-mutant set
+re-run on the moved and renamed code — all killed; `./gradlew build` 592 tests green. **Reviews:** the doctrine review **FAIL** (the
+job file unreadable by the container's uid at 0600 — reproduced; the rollback across the move broken) → fixed in `e42ece6`; the
+re-review **PASS-with-findings** → fixed in `0824f04`. **GitGuardian:** incident 43264944 flagged the synthetic
+`password: not-a-real-one` fixture in the first commit — a false positive, the fixture replaced (`3574a6f`), no history rewrite;
+whether the incident is resolved on the dashboard is not verified here.
+
+**Released (2026-12-15).** **`v0.2.4`** tagged on `d920d56`. **`v0.2.3` is a stray tag** on `ff5aa91` (the
+board commit after E10-T2 — pushed before PR #38 merged; the same code as `v0.2.2`, only planning files differ) — **never deployed**;
+recorded so nobody wonders.
+
+**Deployed (2026-12-15 22:15Z).** The box moved onto `/etc/tradebench/streams.yaml` (0644) and the key's env file
+`/etc/tradebench/keys/platform-demo.env`; the collector's line `streams: the configured key streams 2 markets in demo for 1 stream`;
+`CONNECTED:WS-STREAMING` 22:15:06Z; a ~9 s streaming gap across the deploy.
+
+**The live check (2026-12-16, Alex).** The 00:10Z jobs under `v0.2.4` all succeeded: the DAX's 2026-12-15 heal (8 minutes missing —
+IG's empty minutes, 0 points) and archive (136,231 ticks, 0.73 MB); NASDAQ's heal (nothing missing) and archive (697,480 ticks,
+4.06 MB). Production health: CPU ~0.4%, heap after GC flat at ~34 MB, ~5 minor GCs an hour at ~2.2 ms (the Serial collector), 28
+threads steady.
+
+**Housekeeping (Alex's, open 2026-12-16):** delete `/etc/tradebench/market-data.env.pre-e10t3` and `.e10t3` on the box after a day;
+delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16).
+
 ## T4 — Live market add and remove on a running key ⬜
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+
+*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion.*
 
 **What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
 an added market's pair (prices and candles) subscribed on the live connection, a removed market's
@@ -440,9 +474,12 @@ a key's third.
 
 **DoD:** the board row.
 
-## T9 — The archive bucket layout per user ⬜ (cut 2026-12-14 — the T3 nod's R6)
+## T9 — The archive bucket layout per user 🔶 (in progress — started 2026-12-16, its design nod under way; cut 2026-12-14 — the T3 nod's R6)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+**Type** build · **Branch** `e10-t9-lake-layout` (to be cut) · **Started** 2026-12-16 · **Blocked by** —
+
+*Unblocked 2026-12-15 by T3's merge (PR #38). Started 2026-12-16 — Alex: "start the T9 nod now"; the branch not yet cut (2026-12-16).
+Alex's sequencing (2026-12-16) puts T9 before T4.*
 
 **What it is (the T3 nod's R6, 2026-12-14 — Alex: "so when we add users their data isn't mushed
 together"):** the archive's layout made ready for more than one user, before T5 has each key write its
