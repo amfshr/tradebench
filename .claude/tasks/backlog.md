@@ -870,3 +870,22 @@ docker/login-action@v3, docker/setup-buildx-action@v3, gradle/actions/setup-grad
 "setup-java v4 is deprecated … migrate to actions/setup-java@v5". Bump each to its current major (read each release's notes for
 breaking changes), keep any SHA pins, and let CI prove it on the PR — the release workflow on a throwaway tag or a manual run.
 
+## B43 — The user identity model: an immutable id, a handle, a changeable email
+
+**Captured** 2026-12-16 (Alex, at E10-T9's nod: "when someone signs up should we ask for a username handle like github does which
+becomes taken and immutable forever, the email we ask for can be changed") · **Likely home** E9's user management (with
+`control-service` and the Cloudflare Access login) · **Trigger** E9's user-management ticket and its nod · **Relates to** D31 (the
+platform app, Access then roles) · D41 (users, keys and jobs) · D17 (`user_id` in every key) · E10-T9 R1 (lake folders `user=<id>`)
+
+**The standard model** (GitHub's): an immutable numeric account id is the identity; the `login` handle is unique but changeable,
+with redirects kept and old names eventually released; emails are changeable, and an account may hold several; login goes through
+an identity provider linked to the id. The identity is a surrogate key; handles and emails are attributes with uniqueness rules;
+login methods are linked identities. Making the email the identity is what welds an account to it.
+
+**Where Tradebench stands.** Everything is already keyed on `users.id` — every row's `user_id`, and T9's `user=<id>` lake paths — so
+the lake is right whatever the handle policy. `users` today is `id smallint` (identity) and `name text UNIQUE`
+(`V1__baseline.sql`).
+
+**Open for E9's nod:** the handle chosen at invite, unique; changeable by the user or only by the admin; never reused once released
+(Claude leans: admin-only changes and no reuse, for three users); the email changeable; the Cloudflare Access identity linked to the
+id; `users.id` is `smallint` — enough for invite-only, revisit if the platform opens.
