@@ -889,3 +889,16 @@ the lake is right whatever the handle policy. `users` today is `id smallint` (id
 **Open for E9's nod:** the handle chosen at invite, unique; changeable by the user or only by the admin; never reused once released
 (Claude leans: admin-only changes and no reuse, for three users); the email changeable; the Cloudflare Access identity linked to the
 id; `users.id` is `smallint` — enough for invite-only, revisit if the platform opens.
+
+## B44 — Remove the lake move's one-off code once E10-T9 has closed
+
+**Captured** 2026-12-16 (Alex: "I don't want to have migration code lying about indefinitely … in a few months that can be
+cleaned up") · **Likely home** a small cleanup PR · **Trigger** E10-T9 closed — the move run, the restore drill over the new layout
+passed, the old `platform/…` keys deleted (so nothing left for it to move) · **Relates to** E10-T9 (R4) · D43
+
+`relayout-archive` exists for one run on one box. Once T9 has closed, delete it with everything that only it uses: `app/RelayoutArchive`,
+`archive/Relayout` and `RelayoutTest`, `store/PostgresRelayoutCatalogue` and its test, the `relayoutArchiveScripts` start script in
+`market-data-service/build.gradle.kts`, and the runbook's "Moving the archive into the lake layout" section (its result stays recorded
+in the Done history). Keep `ObjectStore.copy` / `sha256` only if something else uses them by then — otherwise they go too, with their
+`S3ObjectStoreTest` cases. A user added before the cleanup never needs it: the archiver already writes the lake layout.
+
