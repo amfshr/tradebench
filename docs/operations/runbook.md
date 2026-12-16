@@ -162,7 +162,8 @@ restart costs every market its ticks for those seconds, and ticks cannot be reco
 minutes of bars, never ticks) — choose a quiet moment for the markets already streaming. Then check:
 - the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
 - the next morning, the new market's `heal` and `archive` rows in `job_runs`, and its folder
-  `<user>/<source>/<market>/<day>` in R2. The heal never asks IG for minutes before a market's first record.
+  `user=<id>/feed=<feed>/market=<epic>/date=<day>` in the archive bucket (the lake layout, E10-T9). The heal never asks IG
+  for minutes before a market's first record.
 Removing a market stops its capture and its daily jobs, so the day of the restart — its last captured day — is never
 healed or archived. So remove it on a day it does not trade (a Saturday), after the 00:10 UTC jobs have worked its
 last trading day: first confirm that day's `heal` and `archive` rows in `job_runs` succeeded (a failed one may still
@@ -216,6 +217,32 @@ Either way the key file and `streams.yaml` can stay where they are: the old comp
 To try again, copy `market-data.env.e10t3` back over `market-data.env` and deploy. Once the new release has run a day,
 delete both copies — the `.pre-e10t3` one holds the IG credentials too.
 
+### Moving the archive into the lake layout (E10-T9 — once, with the release that carries it)
+
+From that release the archiver writes `user=<id>/feed=<feed>/market=<epic>/date=<day>/` (`ticks.parquet`,
+`bars_1m.parquet`), and the dumps go to **their own bucket**. The archive's older days move once, by a command in the image
+that copies each object inside the bucket, reads the copy back and checks its SHA-256 against the `archives` row, and only
+then points the row at it — it deletes nothing, and a second run skips what moved.
+
+1. **In Cloudflare, before the deploy:** create the backup bucket, and an API token read-write on it alone. Put both in
+   `/etc/tradebench/backup.env` (`TRADEBENCH_BACKUP_BUCKET`, `RCLONE_CONFIG_R2_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY`). The
+   nightly dump goes there from the next night; the old `dumps/` in the archive bucket ages out on its own (8 and 29
+   days). Give the Mac's read-only token read on the backup bucket too, and add `TRADEBENCH_BACKUP_BUCKET` to
+   `~/.config/tradebench/r2-readonly.env`.
+2. **Deploy** the release as usual. Its first archive (00:10 UTC) writes the new layout.
+3. **Move the older days** — a dry run first, then the run:
+   ```
+   docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
+       --entrypoint /opt/market-data-service/bin/relayout-archive market-data --dry-run
+   docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
+       --entrypoint /opt/market-data-service/bin/relayout-archive market-data
+   ```
+   Each line names an object's old and new key; the last says how many moved and how many were already in place. A
+   mismatch stops it loud, that row untouched — run it again once the cause is known.
+4. **Check every row resolves:** the restore drill (§6, step 2 only, into a scratch database or the box's own — a tick
+   already there is skipped) over the new layout, every day whole; then `scripts/r2-mirror.sh` on the Mac.
+5. **Only after the drill**, delete the old keys (`platform/…` in the archive bucket) — by hand, once.
+
 ## 6. Restoring from a dump
 
 A dump holds everything but the ticks' rows (D39); the ticks come back from the Parquet archive in a second step.
@@ -231,7 +258,8 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres psql
 Every day up to yesterday should read `succeeded` (its latest run). If an archive has been failing, don't restore yet: run the daily job until
 it catches up (or, if only bars or events need repairing and the `ticks` table itself is intact, restore from a
 `pg_restore -l` list with the `TABLE DATA public ticks` line removed, which leaves the box's ticks as they are). Then,
-with `backup.env` loaded (`set -a; . /etc/tradebench/backup.env; set +a`):
+with `backup.env` loaded (`set -a; . /etc/tradebench/backup.env; set +a`) — its remote `r2` reaches the backup bucket
+only (E10-T9); step 2 reaches the archive bucket with the collector's own archive key:
 
 ```
 # 1 — the dump: schema, bars, events, gaps, job runs (seconds)
@@ -241,11 +269,15 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml stop market-data
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres \
     pg_restore -U postgres -d market_data --clean --if-exists < /tmp/restore.dump
 
-# 2 — the ticks, from the archive (about a minute a month of DAX)
-rclone copy r2:<bucket>/platform /var/backups/tradebench/archive/platform
+# 2 — the ticks, from the lake (about a minute a month of DAX; NASDAQ is ~5×): the archive key, in a subshell
+( set -a; . /etc/tradebench/market-data.env; set +a
+  RCLONE_CONFIG_LAKE_TYPE=s3 RCLONE_CONFIG_LAKE_PROVIDER=Cloudflare RCLONE_CONFIG_LAKE_NO_CHECK_BUCKET=true \
+  RCLONE_CONFIG_LAKE_ENDPOINT="$TRADEBENCH_ARCHIVE_ENDPOINT" RCLONE_CONFIG_LAKE_ACCESS_KEY_ID="$TRADEBENCH_ARCHIVE_ACCESS_KEY_ID" \
+  RCLONE_CONFIG_LAKE_SECRET_ACCESS_KEY="$TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY" \
+  rclone copy "lake:$TRADEBENCH_ARCHIVE_BUCKET" /var/backups/tradebench/lake --include 'user=*/**' )
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
-    -v /var/backups/tradebench/archive:/archive:ro --entrypoint /opt/market-data-service/bin/reload-ticks \
-    market-data /archive IX.D.DAX.DAILY.IP <first archived day> <last archived day>
+    -v /var/backups/tradebench/lake:/lake:ro --entrypoint /opt/market-data-service/bin/reload-ticks \
+    market-data /lake IX.D.DAX.DAILY.IP <first archived day> <last archived day>
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 

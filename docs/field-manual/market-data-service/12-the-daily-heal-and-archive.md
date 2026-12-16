@@ -156,7 +156,7 @@ contract):
 | File | Columns |
 |---|---|
 | `ticks.parquet` | `ts_utc` (UTC, microseconds), `bid`, `ask`, `source` |
-| `bars.parquet` | `start_utc`, `bid_o`…`bid_c`, `ask_o`…`ask_c`, `ltv` (optional), `source` |
+| `bars_1m.parquet` | `start_utc`, `bid_o`…`bid_c`, `ask_o`…`ask_c`, `ltv` (optional), `source` |
 
 Prices are `DECIMAL(18,6)`: exact, and a price that needs more than six decimals fails the export
 rather than be rounded. Every row carries its source, so a healed bar is visible in the file.
@@ -164,8 +164,11 @@ Files are Zstandard-compressed. They are written through an in-memory DuckDB, be
 Java Parquet library needs Hadoop at runtime; DuckDB also reads a folder of daily files as one
 table, which is how a backtest will read them.
 
-The files go into the bucket at `<user>/<source>/<epic>/<date>/ticks.parquet` (and `bars.parquet`),
-uploaded with their SHA-256 so S3 and R2 verify the bytes they received. Then one row per file goes
+The files go into the bucket at `user=<id>/feed=<feed>/market=<epic>/date=<day>/ticks.parquet` (and
+`bars_1m.parquet`) — the lake layout (E10-T9, D43). The names are Hive-style, so DuckDB reads the user, feed, market
+and date from the path (`read_parquet('…/*/*/*/*/ticks.parquet', hive_partitioning = true)`). The user is the
+immutable id, never the name. The feed is the capture that wrote the files (`ig-demo`, `ig-live`) — not the rows'
+`source`, because a bars file holds streamed and healed rows and each row keeps its own. Uploaded with their SHA-256 so S3 and R2 verify the bytes they received. Then one row per file goes
 into `archives` — only after the file landed, so a row always names an object that exists. A re-run
 replaces both. A day with nothing recorded archives nothing, and its row says so.
 
