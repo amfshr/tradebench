@@ -520,6 +520,10 @@ must land before T5.
 - **R5 — The nightly dumps move to their own backup bucket with their own token** (Alex creates both in
   Cloudflare); the old `dumps/` prefix ages out under its 8/29-day retention; the collector's key then
   reaches only the archive bucket.
+  *Corrected 2026-12-16 (the doctrine review's finding 2): the old `dumps/` does **not** age out — `backup.sh`'s retention
+  prunes only `$TRADEBENCH_BACKUP_BUCKET`, so once that names the new bucket nothing deletes the archive bucket's dumps.
+  They are deleted by hand once the backup bucket holds a week of dailies and a weekly (the runbook's move, step 6).
+  Claude's premise was wrong; the outcome R5 wants — the archive bucket holding the lake alone — stands.*
 - **R6 — Released alone as `v0.2.5` and watched:** Alex creates the bucket and token and updates
   `backup.env` → deploy → `relayout-archive` dry run, then the run → every row resolves (a `reload-ticks`
   drill over the new layout) → the mirror updated → only then the old keys deleted. Not tied to the quiet

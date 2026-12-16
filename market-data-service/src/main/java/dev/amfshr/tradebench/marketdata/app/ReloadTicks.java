@@ -45,8 +45,14 @@ public final class ReloadTicks {
         out.accept("reload-ticks into the configured database"); // never its URL: an .env value (G1)
         try (Database db = Database.connect(Main.required(env, "TRADEBENCH_DB_URL"),
                 Main.required(env, "TRADEBENCH_DB_USER"), Main.required(env, "TRADEBENCH_DB_PASSWORD"))) {
-            boolean whole = run(Path.of(args[0]), Main.keyAssignment(env).user(), args[1], LocalDate.parse(args[2]),
-                    LocalDate.parse(args[3]), db.dataSource(), out);
+            boolean whole;
+            try {
+                whole = run(Path.of(args[0]), Main.keyAssignment(env).user(), args[1], LocalDate.parse(args[2]),
+                        LocalDate.parse(args[3]), db.dataSource(), out);
+            } catch (RuntimeException e) { // an unknown user, a refused streams file: a line, not a stack trace (D37)
+                out.accept(LogLine.error("reload-ticks: refused before any day — " + e.getMessage()));
+                whole = false;
+            }
             System.exit(whole ? 0 : 1);
         }
     }

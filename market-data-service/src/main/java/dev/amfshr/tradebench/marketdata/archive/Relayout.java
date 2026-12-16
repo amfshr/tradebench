@@ -4,12 +4,16 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.function.Consumer;
 
+import org.jspecify.annotations.Nullable;
+
 /**
  * The archive's one-off move into the lake layout (E10-T9, D43). For each Parquet object the catalogue lists: copy it to
  * its {@link ArchiveLayout} key inside the bucket, read the copy back and check its SHA-256 against the catalogue's, and
- * only then point the catalogue row at it — so a row never names an object that is not there, whole. An object already
- * at its key is skipped, so a run that stopped half-way is simply run again. A mismatch stops the run loud, its row
- * untouched. Nothing is deleted: the old keys stay until a restore drill has read the new ones.
+ * only then point the catalogue row at it — so a row never names an object that is not there, whole. <b>Nothing already at
+ * a target is ever overwritten:</b> the same bytes there (a stopped run's copy) are only repointed to; other bytes (a day the
+ * archiver re-archived meanwhile) stop the run loud — the newer file is kept. A row already at its key is skipped, so a
+ * stopped run is simply run again. Nothing is deleted: the old keys stay until every row has moved and a drill has read
+ * the new ones.
  */
 public final class Relayout {
 
@@ -54,20 +58,39 @@ public final class Relayout {
                 moved++;
                 continue;
             }
-            bucket.copy(row.key(), target);
-            String landed = bucket.sha256(target);
-            if (!landed.equals(row.sha256())) {
-                throw new IllegalStateException("the copy at " + target + " does not match the catalogue's"
-                        + " checksum for " + row.key() + " — stopped; that row still names the old key");
+            @Nullable String there = read(target, row);
+            if (there != null && !there.equals(row.sha256())) {
+                throw new IllegalStateException(target + " already holds other bytes than the catalogue's for " + row.key()
+                        + " (re-archived since the run began?) — not overwritten; stopped, that row still names the old key");
+            }
+            if (there == null) {
+                try {
+                    bucket.copy(row.key(), target);
+                } catch (Exception e) {
+                    throw new IllegalStateException("copying " + row.key() + " → " + target + " failed: " + e.getMessage(), e);
+                }
+                @Nullable String landed = read(target, row);
+                if (!row.sha256().equals(landed)) {
+                    throw new IllegalStateException("the copy at " + target + " does not match the catalogue's"
+                            + " checksum for " + row.key() + " — stopped; that row still names the old key");
+                }
             }
             if (!catalogue.point(row.id(), row.key(), target)) {
                 throw new IllegalStateException("the catalogue row for " + row.key() + " changed under the run"
-                        + " — stopped");
+                        + " — stopped; nothing was overwritten, run it again");
             }
             out.accept("relayout: moved " + row.key() + " → " + target);
             moved++;
         }
         return new Report(moved, already);
+    }
+
+    private @Nullable String read(String key, Row row) {
+        try {
+            return bucket.sha256(key);
+        } catch (Exception e) {
+            throw new IllegalStateException("reading " + key + " (for " + row.key() + ") failed: " + e.getMessage(), e);
+        }
     }
 
     /** The key a row's object belongs at in the lake. */

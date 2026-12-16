@@ -39,7 +39,18 @@ class ReloadTicksTest extends PostgresTestBase {
         }
     }
 
-    /** A day's file where the archiver puts it: user / source / market / day. */
+    /** A second owner in the database, as a second user will be (E10-T5): its id, read back, never assumed. */
+    private int secondOwner() throws Exception {
+        try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO users (name) VALUES ('a-second-owner') ON CONFLICT (name) DO NOTHING");
+            try (var r = s.executeQuery("SELECT id FROM users WHERE name = 'a-second-owner'")) {
+                r.next();
+                return r.getInt(1);
+            }
+        }
+    }
+
+    /** A day's file where the archiver puts it: user / feed / market / day. */
     private void archived(String day, ArchivedTick... ticks) throws Exception {
         Path dir = Files.createDirectories(root.resolve("user=1/feed=ig-demo/market=" + DAX + "/date=" + day));
         DayParquet.writeTicks(dir.resolve("ticks.parquet"), List.of(ticks));
@@ -128,6 +139,20 @@ class ReloadTicksTest extends PostgresTestBase {
                 LocalDate.parse("2026-10-15"), LocalDate.parse("2026-10-15"), database.dataSource(), out::add));
         assertTrue(thrown.getMessage().contains("unknown user"), thrown.getMessage());
         assertTrue(out.isEmpty(), "nothing reloaded, nothing claimed");
+    }
+
+    @Test
+    void aSecondUsersTicksAreReadFromItsOwnIdsFolder() throws Exception {
+        // the user's folder is its id, looked up — never assumed to be 1 (the doctrine review's finding 4)
+        int id = secondOwner();
+        Path dir = Files.createDirectories(root.resolve("user=" + id + "/feed=ig-demo/market=" + DAX + "/date=2026-10-15"));
+        DayParquet.writeTicks(dir.resolve("ticks.parquet"), List.of(tick("2026-10-15T09:00:00Z")));
+        archived("2026-10-15", tick("2026-10-15T09:00:00Z"), tick("2026-10-15T09:00:01Z")); // user 1's: never read here
+
+        assertTrue(ReloadTicks.run(root, "a-second-owner", DAX, LocalDate.parse("2026-10-15"), LocalDate.parse("2026-10-15"),
+                database.dataSource(), out::add));
+        assertEquals("reload-ticks: IX.D.DAX.DAILY.IP 2026-10-15 (ig-demo) — 1 archived, 1 inserted, 1 in the database",
+                out.getFirst());
     }
 
     @Test

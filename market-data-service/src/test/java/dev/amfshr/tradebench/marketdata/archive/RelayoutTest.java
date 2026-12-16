@@ -44,9 +44,10 @@ class RelayoutTest {
         Relayout.Report report = new Relayout(catalogue, bucket, out::add).run(false);
 
         assertEquals(new Relayout.Report(2, 0), report);
-        assertEquals(List.of("copy " + OLD_TICKS + " → " + NEW_TICKS, "read " + NEW_TICKS, "point 1 → " + NEW_TICKS,
-                "copy " + OLD_BARS + " → " + NEW_BARS, "read " + NEW_BARS, "point 2 → " + NEW_BARS), bucket.calls,
-                "the copy and its check come before the row, every time");
+        assertEquals(List.of("read " + NEW_TICKS, "copy " + OLD_TICKS + " → " + NEW_TICKS, "read " + NEW_TICKS,
+                "point 1 → " + NEW_TICKS, "read " + NEW_BARS, "copy " + OLD_BARS + " → " + NEW_BARS, "read " + NEW_BARS,
+                "point 2 → " + NEW_BARS), bucket.calls,
+                "the target looked at first, then the copy and its check, and only then the row — every time");
         assertTrue(bucket.objects.containsKey(OLD_TICKS) && bucket.objects.containsKey(OLD_BARS), "nothing deleted");
     }
 
@@ -61,6 +62,43 @@ class RelayoutTest {
 
         assertTrue(thrown.getMessage().contains("does not match"), thrown.getMessage());
         assertTrue(catalogue.points.isEmpty(), "no row repointed — the first one's copy was wrong, and the run stopped");
+    }
+
+    @Test
+    void aDayReArchivedSinceTheRunBeganIsNeverOverwritten() {
+        // the doctrine review's race: the archiver re-archived the day under the new key (sha-B) after the run read its
+        // rows (old key, sha-1) — copying would put the older file back over the newer one
+        catalogue.rows.add(row(1, Archiver.BARS, OLD_BARS));
+        bucket.objects.put(NEW_BARS, "sha-B");
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> new Relayout(catalogue, bucket, out::add).run(false));
+
+        assertTrue(thrown.getMessage().contains("not overwritten"), thrown.getMessage());
+        assertEquals("sha-B", bucket.objects.get(NEW_BARS), "the newer file is kept");
+        assertEquals(List.of("read " + NEW_BARS), bucket.calls, "looked at, never copied over");
+        assertTrue(catalogue.points.isEmpty());
+    }
+
+    @Test
+    void aStoppedRunsCopyAlreadyAtTheTargetIsRepointedToNotCopiedAgain() throws Exception {
+        catalogue.rows.add(row(1, Archiver.TICKS, OLD_TICKS));
+        bucket.objects.put(NEW_TICKS, "sha-1"); // the same bytes, copied by a run that stopped before its repoint
+
+        assertEquals(new Relayout.Report(1, 0), new Relayout(catalogue, bucket, out::add).run(false));
+        assertEquals(List.of("read " + NEW_TICKS, "point 1 → " + NEW_TICKS), bucket.calls);
+    }
+
+    @Test
+    void aFailedCopyNamesTheObjectItWasMoving() {
+        catalogue.rows.add(row(1, Archiver.TICKS, OLD_TICKS));
+        bucket.copyFails = true;
+
+        IllegalStateException thrown = assertThrows(IllegalStateException.class,
+                () -> new Relayout(catalogue, bucket, out::add).run(false));
+
+        assertTrue(thrown.getMessage().contains(OLD_TICKS) && thrown.getMessage().contains("the specified key does not exist"),
+                thrown.getMessage());
     }
 
     @Test
@@ -127,6 +165,7 @@ class RelayoutTest {
         final Map<String, String> objects = new LinkedHashMap<>(); // key → the sha-256 of its bytes
         final List<String> calls = new ArrayList<>();
         String corrupt = "";
+        boolean copyFails;
 
         @Override
         public void put(String key, Path file, String sha256) {
@@ -136,6 +175,9 @@ class RelayoutTest {
         @Override
         public void copy(String from, String to) {
             calls.add("copy " + from + " → " + to);
+            if (copyFails) {
+                throw new IllegalStateException("the specified key does not exist"); // S3's words: no key named
+            }
             objects.put(to, to.equals(corrupt) ? "garbled" : objects.get(from));
         }
 

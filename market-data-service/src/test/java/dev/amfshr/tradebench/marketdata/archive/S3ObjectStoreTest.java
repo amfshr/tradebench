@@ -2,6 +2,7 @@ package dev.amfshr.tradebench.marketdata.archive;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -115,6 +116,13 @@ class S3ObjectStoreTest {
         byte[] landed = reader.getObjectAsBytes(GetObjectRequest.builder().bucket(BUCKET)
                 .key("user=1/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet").build()).asByteArray();
         assertArrayEquals(Files.readAllBytes(file), landed);
+    }
+
+    @Test
+    void nothingStoredReadsAsNoDigestNotAnError() throws Exception {
+        try (S3ObjectStore store = store()) {
+            assertNull(store.sha256("user=9/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet"));
+        }
     }
 
     @Test

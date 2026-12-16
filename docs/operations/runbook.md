@@ -12,7 +12,7 @@
 | Account | What to create | What to keep |
 |---|---|---|
 | Hetzner Cloud | an account and a project | — |
-| Cloudflare R2 | a bucket (its name is an env value, G1) and an API token scoped to it, read and write | the access key id, the secret, the account's S3 endpoint |
+| Cloudflare R2 | **two buckets** (their names are env values, G1): the archive (the Parquet lake) and the backups (the nightly dumps — every user's data, so their own access, E10-T9). Three API tokens: the collector's, read-write on the archive alone; the backup's, read-write on the backups alone; and the Mac's, read-only on both | each token's access key id and secret, the account's S3 endpoint |
 | Grafana Cloud | a free stack in the **EU** region | its OTLP endpoint, and an access-policy token with metrics and logs write — base64 of `<instance id>:<token>` is the header's value |
 | healthchecks.io | one check: period 1 minute, grace 5 minutes (a second, period 1 day, for the nightly dump — optional) | each check's ping URL |
 | Tailscale | a free personal account, installed on your Mac | — |
@@ -69,7 +69,7 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 9. **Prove the nightly dump once**, rather than waiting for 02:30:
    ```
    systemctl start tradebench-backup.service
-   journalctl -u tradebench-backup --no-pager | tail     # no error; then `rclone ls r2:<bucket>/dumps` shows it
+   journalctl -u tradebench-backup --no-pager | tail     # no error; then `rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/dumps"` (backup.env loaded) shows it
    systemctl list-timers tradebench-backup.timer          # the next run, tonight
    ```
 10. **The first day's check** (carried from E1-T6, which could only fake it): the first archive lands in R2 with
@@ -226,11 +226,14 @@ then points the row at it — it deletes nothing, and a second run skips what mo
 
 1. **In Cloudflare, before the deploy:** create the backup bucket, and an API token read-write on it alone. Put both in
    `/etc/tradebench/backup.env` (`TRADEBENCH_BACKUP_BUCKET`, `RCLONE_CONFIG_R2_ACCESS_KEY_ID`, `…_SECRET_ACCESS_KEY`). The
-   nightly dump goes there from the next night; the old `dumps/` in the archive bucket ages out on its own (8 and 29
-   days). Give the Mac's read-only token read on the backup bucket too, and add `TRADEBENCH_BACKUP_BUCKET` to
+   nightly dump goes there from the next night. The old `dumps/` in the archive bucket does **not** age out by itself —
+   `backup.sh`'s retention now prunes the backup bucket only — so it is deleted by hand in step 6. Give the Mac's
+   read-only token read on the backup bucket too, and add `TRADEBENCH_BACKUP_BUCKET` to
    `~/.config/tradebench/r2-readonly.env`.
 2. **Deploy** the release as usual. Its first archive (00:10 UTC) writes the new layout.
-3. **Move the older days** — a dry run first, then the run:
+3. **Move the older days** — a dry run first, then the run. **Not between 00:10 UTC and the end of the daily jobs, and
+   not while a failed `heal` or `archive` in the last 7 days is waiting to retry** (a re-archive mid-move is refused,
+   not overwritten, but it stops the move — check `job_runs` first, as §6's precondition query does):
    ```
    docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
        --entrypoint /opt/market-data-service/bin/relayout-archive market-data --dry-run
@@ -238,10 +241,21 @@ then points the row at it — it deletes nothing, and a second run skips what mo
        --entrypoint /opt/market-data-service/bin/relayout-archive market-data
    ```
    Each line names an object's old and new key; the last says how many moved and how many were already in place. A
-   mismatch stops it loud, that row untouched — run it again once the cause is known.
-4. **Check every row resolves:** the restore drill (§6, step 2 only, into a scratch database or the box's own — a tick
-   already there is skipped) over the new layout, every day whole; then `scripts/r2-mirror.sh` on the Mac.
-5. **Only after the drill**, delete the old keys (`platform/…` in the archive bucket) — by hand, once.
+   mismatch stops it loud, that row untouched, nothing overwritten — run it again once the cause is known. **After any
+   rollback to an earlier release, run it again** (the earlier archiver writes the old layout).
+4. **Check every row moved** — this must print `0` before anything is deleted:
+   ```
+   docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d market_data -tAc \
+     "SELECT count(*) FROM archives WHERE kind <> 'pg_dump' AND object_key NOT LIKE 'user=%'"
+   ```
+   Then the restore drill (§6, step 2 only, into the box's own database — a tick already there is skipped) over the new
+   layout, every day whole; then `scripts/r2-mirror.sh` on the Mac.
+5. **Only when step 4 printed `0` and the drill passed**, delete the old keys — `platform/…` in the archive bucket — by
+   hand, once, with the collector's archive key (as §6, step 2 fetches the lake):
+   `rclone delete "lake:$TRADEBENCH_ARCHIVE_BUCKET/platform"` inside that subshell.
+6. **Once the backup bucket holds a week of dailies and a Sunday's weekly** (about eight days after step 1), delete the
+   old dumps from the archive bucket the same way: `rclone delete "lake:$TRADEBENCH_ARCHIVE_BUCKET/dumps"`. From then the
+   archive bucket holds the lake alone.
 
 ## 6. Restoring from a dump
 
@@ -263,8 +277,8 @@ only (E10-T9); step 2 reaches the archive bucket with the collector's own archiv
 
 ```
 # 1 — the dump: schema, bars, events, gaps, job runs (seconds)
-rclone ls r2:<bucket>/dumps/daily
-rclone copyto r2:<bucket>/dumps/daily/market_data-<day>.dump /tmp/restore.dump
+rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/dumps/daily"
+rclone copyto "r2:$TRADEBENCH_BACKUP_BUCKET/dumps/daily/market_data-<day>.dump" /tmp/restore.dump
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml stop market-data
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres \
     pg_restore -U postgres -d market_data --clean --if-exists < /tmp/restore.dump
