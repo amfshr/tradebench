@@ -893,12 +893,15 @@ id; `users.id` is `smallint` — enough for invite-only, revisit if the platform
 ## B44 — Remove the lake move's one-off code once E10-T9 has closed
 
 **Captured** 2026-12-16 (Alex: "I don't want to have migration code lying about indefinitely … in a few months that can be
-cleaned up") · **Likely home** a small cleanup PR · **Trigger** E10-T9 closed — the move run, the restore drill over the new layout
-passed, the old `platform/…` keys deleted (so nothing left for it to move) · **Relates to** E10-T9 (R4) · D43
+cleaned up"; tightened 2026-12-18 — "once the migration has occurred … it should almost be within the code, at least, not
+visible that this ever took place") · **Likely home** a small cleanup PR, **straight after the move is verified** · **Trigger**
+the move verified: the manifest count `0`, the restore drill over the new layout passed, the old `platform/…` keys deleted
+(the checklist's step 11) — not the old dumps' deletion eight days later, which needs no code · **Relates to** E10-T9 (R4) · D43
 
 `relayout-archive` exists for one run on one box. Once T9 has closed, delete it with everything that only it uses: `app/RelayoutArchive`,
 `archive/Relayout` and `RelayoutTest`, `store/PostgresRelayoutCatalogue` and its test, the `relayoutArchiveScripts` start script in
-`market-data-service/build.gradle.kts`, and the runbook's "Moving the archive into the lake layout" section (its result stays recorded
-in the Done history). Keep `ObjectStore.copy` / `sha256` only if something else uses them by then — otherwise they go too, with their
+`market-data-service/build.gradle.kts`, the runbook's "Moving the archive into the lake layout" section, and the dated checklist
+`docs/operations/2026-12-17-v0.2.5-lake-move.md` (the result stays recorded in the board's Done history and the epic — history, not
+code). Keep `ObjectStore.copy` / `sha256` only if something else uses them by then — otherwise they go too, with their
 `S3ObjectStoreTest` cases. A user added before the cleanup never needs it: the archiver already writes the lake layout.
 
