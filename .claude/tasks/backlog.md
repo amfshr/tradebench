@@ -922,3 +922,18 @@ Trade-offs to weigh at the nod: isolation by default (databases) vs by grant (sc
 moving a service to its own instance later (a database moves whole; a schema needs a dump of just that schema); Flyway per schema.
 Revisiting D17 is Alex's call (G2); the backup layout `postgres/<database>/` fits either.
 
+**The users, carried into the same session** (Alex, 2026-12-18 — kept integers in the lake, deferred the rest to E9):
+today `market_data.users` is the owner dimension only — `id smallint` identity and a unique `name`, one row, `1 | platform`
+(V1, renamed by V3); every fact table and the lake path (`user=<id>`) carry the id; the code looks it up by the name
+`streams.yaml` gives. No accounts, logins or roles yet — D31 puts those in `control-service`. To settle then:
+- **One id across services.** `user=2` in the lake, `user_id = 2` in `market_data` and the account `control-service` knows
+  as 2 must be the same person — one source of truth (`control-service` mints the user, `market_data` receives the same id)
+  or one shared `users` table (the schema-per-service option above).
+- **Internal integer, public UUID.** Ids stay integers inside (the lake's paths, the foreign keys); anything shown outside
+  (API responses, URLs) carries a separate `public_id uuid` on the account (`DEFAULT gen_random_uuid()`, so existing rows
+  get one at the migration). Guessing an integer path grants nothing — the bucket is private and access is authorised by
+  `control-service` (presigned URLs, if ever, are signed and expire); the UUID only stops ids leaking counts or being walked.
+- **`smallint` caps at 32,767 users** — widening is an `ALTER` and leaves every lake path as it is.
+- **Until then, one row.** No second user is inserted by hand before this is ruled, so the ids the session adopts start
+  from a single, known row.
+
