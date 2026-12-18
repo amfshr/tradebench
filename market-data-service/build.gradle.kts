@@ -85,7 +85,15 @@ val reloadTicksScripts = tasks.register<CreateStartScripts>("reloadTicksScripts"
     outputDir = layout.buildDirectory.dir("reload-ticks-scripts").get().asFile
     classpath = tasks.startScripts.get().classpath
 }
-distributions.main { contents { from(reloadTicksScripts) { into("bin") } } }
+// The lake move (E10-T9): bin/relayout-archive, run once on the box after the release that writes the new layout
+val relayoutArchiveScripts = tasks.register<CreateStartScripts>("relayoutArchiveScripts") {
+    applicationName = "relayout-archive"
+    mainClass = "dev.amfshr.tradebench.marketdata.app.RelayoutArchive"
+    defaultJvmOpts = listOf("--enable-native-access=ALL-UNNAMED")
+    outputDir = layout.buildDirectory.dir("relayout-archive-scripts").get().asFile
+    classpath = tasks.startScripts.get().classpath
+}
+distributions.main { contents { from(reloadTicksScripts) { into("bin") }; from(relayoutArchiveScripts) { into("bin") } } }
 
 tasks.register<Test>("replayAcceptance") {
     group = "verification"

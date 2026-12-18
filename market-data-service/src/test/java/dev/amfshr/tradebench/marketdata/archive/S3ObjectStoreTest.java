@@ -2,6 +2,7 @@ package dev.amfshr.tradebench.marketdata.archive;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 import java.net.InetSocketAddress;
 import java.net.URI;
@@ -99,6 +100,41 @@ class S3ObjectStoreTest {
         }
 
         assertEquals(List.of(Base64.getEncoder().encodeToString(HexFormat.of().parseHex(digest))), seen);
+    }
+
+    @Test
+    void aCopyLandsAtItsNewKeyAndItsDigestIsReadBackFromTheBucket() throws Exception {
+        // E10-T9's move: copied inside the bucket, and the digest the move checks is the stored bytes', computed here
+        Path file = Files.writeString(dir.resolve("ticks.parquet"), "a day's ticks, moved");
+        try (S3ObjectStore store = store()) {
+            store.put("old/ticks.parquet", file, sha256(file));
+            store.copy("old/ticks.parquet", "user=1/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet");
+
+            assertEquals(sha256(file), store.sha256("user=1/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet"));
+            assertEquals(sha256(file), store.sha256("old/ticks.parquet"), "the original is kept");
+        }
+        byte[] landed = reader.getObjectAsBytes(GetObjectRequest.builder().bucket(BUCKET)
+                .key("user=1/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet").build()).asByteArray();
+        assertArrayEquals(Files.readAllBytes(file), landed);
+    }
+
+    @Test
+    void nothingStoredReadsAsNoDigestNotAnError() throws Exception {
+        try (S3ObjectStore store = store()) {
+            assertNull(store.sha256("user=9/feed=ig-demo/market=M/date=2026-10-15/ticks.parquet"));
+        }
+    }
+
+    @Test
+    void aStoredObjectsDigestIsItsBytesNotItsName() throws Exception {
+        Path first = Files.writeString(dir.resolve("a"), "first");
+        Path second = Files.writeString(dir.resolve("b"), "second");
+        try (S3ObjectStore store = store()) {
+            store.put("digest/x", first, sha256(first));
+            store.put("digest/x", second, sha256(second));
+
+            assertEquals(sha256(second), store.sha256("digest/x"), "replaced bytes, a new digest");
+        }
     }
 
     private static S3ObjectStore store() {

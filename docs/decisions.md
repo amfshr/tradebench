@@ -759,7 +759,7 @@ Python read the same files; backtests read a **local copy** of the lake (the box
 **Postgres keeps only the hot window** of ticks (E10-T7); no TimescaleDB. A time-series database (QuestDB, ClickHouse,
 Timescale) is added only as a **serving layer, loaded from the record**, and only if a measurement shows the need — the
 benchmark spike before E3's engine (B40) is that measurement. **The lake's layout** (E10-T9): Hive-style partitions
-`user=…/source=…/market=…/date=…`, files sorted by time with zstd compression, one-minute bars stored and every other
+`user=…/source=…/market=…/date=…` *(refined 2026-12-16 at E10-T9's nod, R1–R3: `user=<id>/feed=<feed>/market=<epic>/date=<day>/` — the user's immutable id, and `feed=` the capture that wrote the files, since a bars file mixes streamed and healed rows whose own `source` column stays; files `ticks.parquet`, `bars_1m.parquet`)*, files sorted by time with zstd compression, one-minute bars stored and every other
 timeframe derived on read (D15), vendor history in the same layout under its own source; no table format (Iceberg, Delta)
 until several writers or schema evolution need one — the `archives` table is the catalogue. **Why:** the backtester's
 read pattern is ordered scans of a few markets over weeks to years, which a columnar file and an embedded engine serve

@@ -38,11 +38,20 @@ public final class TickReload {
     private final String user;
     private final String epic;
 
-    /** @param user the user every reloaded tick belongs to (the archive's first path segment) */
+    /** @param user the user every reloaded tick belongs to — its id is the archive's {@code user=} folder (E10-T9) */
     public TickReload(DataSource db, String user, String epic) {
         this.db = db;
         this.user = user;
         this.epic = epic;
+    }
+
+    /** The user's immutable id: where the user's files sit in the lake (E10-T9). */
+    public short userId() {
+        try (Connection c = db.getConnection()) {
+            return Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
+        } catch (SQLException e) {
+            throw new PersistenceException("the user could not be looked up", e);
+        }
     }
 
     /** Puts one UTC day's archived ticks back; the day's bounds are the archiver's, [00:00, 24:00). */

@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); production runs **`v0.2.4`** (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`) — `v0.2.2` before it; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T9 🔶 in progress** (the archive bucket and lake layout, D43) — started 2026-12-16, its design nod under way (Alex, 2026-12-16: "start the T9 nod now"); T4–T8 not started; T4 and T7 unblocked.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); production runs **`v0.2.4`** (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`) — `v0.2.2` before it; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T9 🔶 in progress** (the archive bucket and lake layout, D43) — started 2026-12-16 on `e10-t9-lake-layout`; its design nod ruled 2026-12-16 (R1–R6, §T9 — the layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/`); built on the branch, PR to follow; to be released alone as `v0.2.5`; T4–T8 not started; T4 and T7 unblocked.
 
 ## Epic shape
 
@@ -474,12 +474,13 @@ a key's third.
 
 **DoD:** the board row.
 
-## T9 — The archive bucket layout per user 🔶 (in progress — started 2026-12-16, its design nod under way; cut 2026-12-14 — the T3 nod's R6)
+## T9 — The archive bucket layout per user 🔶 (in progress — started 2026-12-16, design nod ruled 2026-12-16, built on its branch, PR to follow; cut 2026-12-14 — the T3 nod's R6)
 
-**Type** build · **Branch** `e10-t9-lake-layout` (to be cut) · **Started** 2026-12-16 · **Blocked by** —
+**Type** build · **Branch** `e10-t9-lake-layout` (cut from main `5d8bd01`, 2026-12-16) · **Started** 2026-12-16 · **Blocked by** —
 
-*Unblocked 2026-12-15 by T3's merge (PR #38). Started 2026-12-16 — Alex: "start the T9 nod now"; the branch not yet cut (2026-12-16).
-Alex's sequencing (2026-12-16) puts T9 before T4.*
+*Unblocked 2026-12-15 by T3's merge (PR #38). Started 2026-12-16 — Alex: "start the T9 nod now"; the branch cut the same day.
+Alex's sequencing (2026-12-16) puts T9 before T4. Built on the branch 2026-12-16 (`51e216d` the layout and `relayout-archive`,
+`f859b89` the mirror, the restore, the runbook and the dumps' own bucket); no PR opened yet; not deployed.*
 
 **What it is (the T3 nod's R6, 2026-12-14 — Alex: "so when we add users their data isn't mushed
 together"):** the archive's layout made ready for more than one user, before T5 has each key write its
@@ -490,16 +491,44 @@ own prefix (D42 R8). Cut as its own small ticket so T3 takes no scope. Today the
   a user named `dumps` would collide with today's top-level `dumps/`. Their own token.
 - **User folders keyed by an immutable user id**, never the display name (names change or get reused).
 - **Hive-style partition names** — `user=…/source=…/market=…/date=…/` — so DuckDB and Spark read the
-  dimensions from the path.
+  dimensions from the path. *(The second level is `feed=`, not `source=` — the T9 nod, R2.)*
 - **The `archives` table stays the index** — one row per object (the manifest D25 names).
 - **The move:** the ~240 existing objects copied to the new keys, the `archives` rows updated;
   `reload-ticks`, `scripts/r2-mirror.sh`, `deploy/backup.sh` and the runbook updated.
 - **The lake's layout for the backtester** *(added 2026-12-15 — D43, the tick-store session's R6)*: each file sorted by
   time, with sensible row groups and zstd compression; one-minute bars stored and every other timeframe derived on read
   (D15); vendor history (Databento) in the same layout under its own source; no table format (Iceberg, Delta) — the
-  `archives` table is the catalogue. The move rewrites the existing files into this shape, so it happens once.
+  `archives` table is the catalogue. ~~The move rewrites the existing files into this shape, so it happens once.~~
+  *(The existing files are already time-sorted and zstd, so the move is a rename, no rewrite — the T9 nod, R4.)*
 
 **Build order** (the T3 nod): T3 → T9 → T4 → T5, or T9 alongside T4 — this ticket's nod's call. It
 must land before T5.
+
+**Design nod — ruled 2026-12-16** (D13; Alex: "i agree with all six, go ahead"):
+
+- **R1 — User folders keyed by the immutable numeric user id** (`user=1`), never the name — names change or
+  get reused, and a name is personal.
+- **R2 — The second level is the feed**, `feed=ig-demo` / `feed=ig-live` (the capture that wrote the files;
+  vendor history later `feed=databento`), not `source=` — a bars file holds streamed and healed rows, and
+  each row keeps its own `source` column (P8).
+- **R3 — The files are `ticks.parquet` and `bars_1m.parquet`** — the timeframe in the name (D15, D43).
+- **R4 — The move is a one-off command in the image, `relayout-archive`:** from the `archives` manifest, a
+  server-side copy; the copy read back and its SHA-256 checked against the row; only then the row repointed
+  (and only if it still names the old key). Already-moved objects are skipped, so a stopped run is rerun;
+  `--dry-run`; it deletes nothing — the old keys go by hand after a restore drill over the new layout. The
+  existing files are already time-sorted and zstd, so it is a rename, no rewrite.
+- **R5 — The nightly dumps move to their own backup bucket with their own token** (Alex creates both in
+  Cloudflare); the old `dumps/` prefix ages out under its 8/29-day retention; the collector's key then
+  reaches only the archive bucket.
+  *Corrected 2026-12-16 (the doctrine review's finding 2): the old `dumps/` does **not** age out — `backup.sh`'s retention
+  prunes only `$TRADEBENCH_BACKUP_BUCKET`, so once that names the new bucket nothing deletes the archive bucket's dumps.
+  They are deleted by hand once the backup bucket holds a week of dailies and a weekly (the runbook's move, step 6).
+  Claude's premise was wrong; the outcome R5 wants — the archive bucket holding the lake alone — stands.*
+- **R6 — Released alone as `v0.2.5` and watched:** Alex creates the bucket and token and updates
+  `backup.env` → deploy → `relayout-archive` dry run, then the run → every row resolves (a `reload-ticks`
+  drill over the new layout) → the mirror updated → only then the old keys deleted. Not tied to the quiet
+  hour.
+
+**The resulting layout:** `user=<id>/feed=<feed>/market=<epic>/date=<day>/{ticks,bars_1m}.parquet`.
 
 **DoD:** the board row.

@@ -87,4 +87,17 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
         OhlcPrices p = new OhlcPrices(BigDecimal.ONE, BigDecimal.TWO, BigDecimal.ONE, BigDecimal.TWO);
         return new Bar1m(DAX, Instant.parse(iso), p, p, null);
     }
+
+    @Test
+    void theOwnersIdIsTheDatabasesWord() throws Exception {
+        // the lake's user= folder (E10-T9): the id the users table gave the owner, never a constant
+        try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement()) {
+            s.execute("INSERT INTO users (name) VALUES ('a-second-owner') ON CONFLICT (name) DO NOTHING");
+            try (var r = s.executeQuery("SELECT id FROM users WHERE name = 'a-second-owner'")) {
+                r.next();
+                assertEquals(r.getShort(1), new PostgresArchiveStore(database.dataSource(), "a-second-owner", "ig-stream-demo").userId());
+            }
+        }
+        assertEquals(1, archive.userId(), "the platform user, seeded first");
+    }
 }

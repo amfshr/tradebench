@@ -29,13 +29,13 @@ public final class Archiver implements DayPhase {
 
     private final ArchiveStore store;
     private final ObjectStore bucket;
-    private final String keyPrefix;
+    private final ArchiveLayout layout;
 
-    /** @param keyPrefix the owner and source the objects sit under, e.g. {@code platform/ig-stream-demo} */
-    public Archiver(ArchiveStore store, ObjectStore bucket, String keyPrefix) {
+    /** @param layout where the owner's files sit in the lake (E10-T9) */
+    public Archiver(ArchiveStore store, ObjectStore bucket, ArchiveLayout layout) {
         this.store = store;
         this.bucket = bucket;
-        this.keyPrefix = keyPrefix;
+        this.layout = layout;
     }
 
     @Override
@@ -55,12 +55,12 @@ public final class Archiver implements DayPhase {
         }
         Path dir = Files.createTempDirectory("archive-");
         try {
-            Path ticksFile = dir.resolve("ticks.parquet");
-            Path barsFile = dir.resolve("bars.parquet");
+            Path ticksFile = dir.resolve(ArchiveLayout.TICKS_FILE);
+            Path barsFile = dir.resolve(ArchiveLayout.BARS_FILE);
             DayParquet.writeTicks(ticksFile, ticks);
             DayParquet.writeBars(barsFile, bars);
-            long bytes = put(day, TICKS, "ticks.parquet", ticksFile) + put(day, BARS, "bars.parquet", barsFile);
-            return detail.put("archived", 2).put("bytes", bytes).put("prefix", prefix(day));
+            long bytes = put(day, TICKS, ArchiveLayout.TICKS_FILE, ticksFile) + put(day, BARS, ArchiveLayout.BARS_FILE, barsFile);
+            return detail.put("archived", 2).put("bytes", bytes).put("prefix", layout.prefix(day.epic(), day.day()));
         } finally {
             try (var files = Files.list(dir)) {
                 for (Path f : files.toList()) {
@@ -73,14 +73,10 @@ public final class Archiver implements DayPhase {
 
     private long put(MarketDay day, String kind, String name, Path file) throws Exception {
         String sha256 = HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(Files.readAllBytes(file)));
-        String key = prefix(day) + "/" + name;
+        String key = layout.prefix(day.epic(), day.day()) + "/" + name;
         long bytes = Files.size(file);
         bucket.put(key, file, sha256);
         store.record(day.epic(), day.day(), kind, key, bytes, sha256); // only once the object landed
         return bytes;
-    }
-
-    private String prefix(MarketDay day) {
-        return keyPrefix + "/" + day.epic() + "/" + day.day();
     }
 }

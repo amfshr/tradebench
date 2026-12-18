@@ -870,3 +870,70 @@ docker/login-action@v3, docker/setup-buildx-action@v3, gradle/actions/setup-grad
 "setup-java v4 is deprecated … migrate to actions/setup-java@v5". Bump each to its current major (read each release's notes for
 breaking changes), keep any SHA pins, and let CI prove it on the PR — the release workflow on a throwaway tag or a manual run.
 
+## B43 — The user identity model: an immutable id, a handle, a changeable email
+
+**Captured** 2026-12-16 (Alex, at E10-T9's nod: "when someone signs up should we ask for a username handle like github does which
+becomes taken and immutable forever, the email we ask for can be changed") · **Likely home** E9's user management (with
+`control-service` and the Cloudflare Access login) · **Trigger** E9's user-management ticket and its nod · **Relates to** D31 (the
+platform app, Access then roles) · D41 (users, keys and jobs) · D17 (`user_id` in every key) · E10-T9 R1 (lake folders `user=<id>`)
+
+**The standard model** (GitHub's): an immutable numeric account id is the identity; the `login` handle is unique but changeable,
+with redirects kept and old names eventually released; emails are changeable, and an account may hold several; login goes through
+an identity provider linked to the id. The identity is a surrogate key; handles and emails are attributes with uniqueness rules;
+login methods are linked identities. Making the email the identity is what welds an account to it.
+
+**Where Tradebench stands.** Everything is already keyed on `users.id` — every row's `user_id`, and T9's `user=<id>` lake paths — so
+the lake is right whatever the handle policy. `users` today is `id smallint` (identity) and `name text UNIQUE`
+(`V1__baseline.sql`).
+
+**Open for E9's nod:** the handle chosen at invite, unique; changeable by the user or only by the admin; never reused once released
+(Claude leans: admin-only changes and no reuse, for three users); the email changeable; the Cloudflare Access identity linked to the
+id; `users.id` is `smallint` — enough for invite-only, revisit if the platform opens.
+
+## B44 — Remove the lake move's one-off code once E10-T9 has closed
+
+**Captured** 2026-12-16 (Alex: "I don't want to have migration code lying about indefinitely … in a few months that can be
+cleaned up"; tightened 2026-12-18 — "once the migration has occurred … it should almost be within the code, at least, not
+visible that this ever took place") · **Likely home** a small cleanup PR, **straight after the move is verified** · **Trigger**
+the move verified: the manifest count `0`, the restore drill over the new layout passed, the old `platform/…` keys deleted
+(the checklist's step 11) — not the old dumps' deletion eight days later, which needs no code · **Relates to** E10-T9 (R4) · D43
+
+`relayout-archive` exists for one run on one box. Once T9 has closed, delete it with everything that only it uses: `app/RelayoutArchive`,
+`archive/Relayout` and `RelayoutTest`, `store/PostgresRelayoutCatalogue` and its test, the `relayoutArchiveScripts` start script in
+`market-data-service/build.gradle.kts`, the runbook's "Moving the archive into the lake layout" section, and the dated checklist
+`docs/operations/2026-12-17-v0.2.5-lake-move.md` (the result stays recorded in the board's Done history and the epic — history, not
+code). Keep `ObjectStore.copy` / `sha256` only if something else uses them by then — otherwise they go too, with their
+`S3ObjectStoreTest` cases. A user added before the cleanup never needs it: the archiver already writes the lake layout.
+
+## B45 — One database per service, or one database with a schema per service
+
+**Captured** 2026-12-18 (Alex, organising the backup bucket by database: "I feel like each service will have a separate table, and
+the ACLs will be managed accordingly, as this will be less overhead than multiple DBs") · **Likely home** E9's design, when
+`control-service` brings the second service's data · **Trigger** that design session — not before · **Relates to** **D17** (one
+Postgres instance per environment, one *database* per service — ruled 2026-09-28), D22, D31 (`control-service` owns the `control`
+database), E10-T9 (the backup bucket's `postgres/<database>/` folders)
+
+D17 chose a database per service so Postgres itself enforces "never reach into another service's tables" — plain Postgres cannot
+query across databases — and each service's credentials see only its own; `market_data` is additionally a published read-only data
+product. Alex's alternative, raised 2026-12-18, is less overhead: one database with **a schema per service** and per-schema grants
+(`GRANT USAGE ON SCHEMA control TO control_app`, revoked for the others) — still separated by the engine's permissions, one
+connection pool and one dump, and cross-service reads possible only where granted (e.g. the backtester reading `market_data`).
+Trade-offs to weigh at the nod: isolation by default (databases) vs by grant (schemas); one dump and restore vs one per service;
+moving a service to its own instance later (a database moves whole; a schema needs a dump of just that schema); Flyway per schema.
+Revisiting D17 is Alex's call (G2); the backup layout `postgres/<database>/` fits either.
+
+**The users, carried into the same session** (Alex, 2026-12-18 — kept integers in the lake, deferred the rest to E9):
+today `market_data.users` is the owner dimension only — `id smallint` identity and a unique `name`, one row, `1 | platform`
+(V1, renamed by V3); every fact table and the lake path (`user=<id>`) carry the id; the code looks it up by the name
+`streams.yaml` gives. No accounts, logins or roles yet — D31 puts those in `control-service`. To settle then:
+- **One id across services.** `user=2` in the lake, `user_id = 2` in `market_data` and the account `control-service` knows
+  as 2 must be the same person — one source of truth (`control-service` mints the user, `market_data` receives the same id)
+  or one shared `users` table (the schema-per-service option above).
+- **Internal integer, public UUID.** Ids stay integers inside (the lake's paths, the foreign keys); anything shown outside
+  (API responses, URLs) carries a separate `public_id uuid` on the account (`DEFAULT gen_random_uuid()`, so existing rows
+  get one at the migration). Guessing an integer path grants nothing — the bucket is private and access is authorised by
+  `control-service` (presigned URLs, if ever, are signed and expire); the UUID only stops ids leaking counts or being walked.
+- **`smallint` caps at 32,767 users** — widening is an `ALTER` and leaves every lake path as it is.
+- **Until then, one row.** No second user is inserted by hand before this is ruled, so the ids the session adopts start
+  from a single, known row.
+

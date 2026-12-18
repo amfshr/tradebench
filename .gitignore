@@ -35,6 +35,12 @@ web/**/coverage/
 *.iml
 .vscode/
 .DS_Store
+# Eclipse / the VS Code Java extension's project files and compile output (scoped like build/: a src/ package named bin stays)
+.project
+.classpath
+.settings/
+bin/
+!**/src/**/bin/
 
 # --- local data / scratch ---
 *.parquet

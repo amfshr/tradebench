@@ -13,6 +13,7 @@ import java.util.stream.Stream;
 
 import javax.sql.DataSource;
 
+import dev.amfshr.tradebench.marketdata.archive.ArchiveLayout;
 import dev.amfshr.tradebench.marketdata.archive.DayParquet;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.store.Database;
@@ -21,8 +22,8 @@ import dev.amfshr.tradebench.marketdata.store.TickReload;
 /**
  * {@code reload-ticks <archive root> <epic> <first day> <last day>} — a restore's second step (D39, E1-T17): the
  * archived ticks of each UTC day put back into the configured database, after {@code pg_restore} of a dump that
- * left them out. Reads {@code <root>/<user>/<source>/<epic>/<day>/ticks.parquet} — a local copy of the archive, the
- * layout the archiver writes. Exits non-zero, naming the day, if a day comes back short or the range holds no file.
+ * left them out. Reads {@code <root>/user=<id>/feed=<feed>/market=<epic>/date=<day>/ticks.parquet} — a local copy of the
+ * lake, the layout the archiver writes (E10-T9). Exits non-zero, naming the day, if a day comes back short or the range holds no file.
  */
 public final class ReloadTicks {
 
@@ -44,8 +45,14 @@ public final class ReloadTicks {
         out.accept("reload-ticks into the configured database"); // never its URL: an .env value (G1)
         try (Database db = Database.connect(Main.required(env, "TRADEBENCH_DB_URL"),
                 Main.required(env, "TRADEBENCH_DB_USER"), Main.required(env, "TRADEBENCH_DB_PASSWORD"))) {
-            boolean whole = run(Path.of(args[0]), Main.keyAssignment(env).user(), args[1], LocalDate.parse(args[2]),
-                    LocalDate.parse(args[3]), db.dataSource(), out);
+            boolean whole;
+            try {
+                whole = run(Path.of(args[0]), Main.keyAssignment(env).user(), args[1], LocalDate.parse(args[2]),
+                        LocalDate.parse(args[3]), db.dataSource(), out);
+            } catch (RuntimeException e) { // an unknown user, a refused streams file: a line, not a stack trace (D37)
+                out.accept(LogLine.error("reload-ticks: refused before any day — " + e.getMessage()));
+                whole = false;
+            }
             System.exit(whole ? 0 : 1);
         }
     }
@@ -54,12 +61,13 @@ public final class ReloadTicks {
     static boolean run(Path root, String user, String epic, LocalDate first, LocalDate last, DataSource db,
             Consumer<String> out) throws IOException {
         TickReload reload = new TickReload(db, user, epic);
+        Path userRoot = root.resolve("user=" + reload.userId());
         Set<LocalDate> days = new TreeSet<>();
         boolean whole = true;
         for (LocalDate day = first; !day.isAfter(last); day = day.plusDays(1)) {
-            for (Path file : files(root.resolve(user), epic, day)) {
-                String source = file.getParent().getParent().getParent().getFileName().toString();
-                String what = "reload-ticks: " + epic + " " + day + " (" + source + ")";
+            for (Path file : files(userRoot, epic, day)) {
+                String feed = file.getParent().getParent().getParent().getFileName().toString().substring("feed=".length());
+                String what = "reload-ticks: " + epic + " " + day + " (" + feed + ")";
                 days.add(day);
                 TickReload.Day result;
                 try {
@@ -89,8 +97,8 @@ public final class ReloadTicks {
         if (!Files.isDirectory(userRoot)) {
             return List.of();
         }
-        try (Stream<Path> sources = Files.list(userRoot)) {
-            return sources.map(source -> source.resolve(epic).resolve(day.toString()).resolve("ticks.parquet"))
+        try (Stream<Path> feeds = Files.list(userRoot)) {
+            return feeds.map(feed -> feed.resolve("market=" + epic).resolve("date=" + day).resolve(ArchiveLayout.TICKS_FILE))
                     .filter(Files::isRegularFile).sorted().toList();
         }
     }
