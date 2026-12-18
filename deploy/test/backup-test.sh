@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # backup.sh's dump (E1-T7; D39): driven against stubbed docker, rclone, curl and stat in a temporary tree — the dump
-# leaves the ticks out (the Parquet archive holds them), keeps everything else, and still goes to R2 as before.
+# leaves the ticks out (the Parquet archive holds them), keeps everything else, and goes to the backup bucket under
+# postgres/market_data/ (E10-T9), pruned where it is written.
 # Run from the repository root: deploy/test/backup-test.sh
 set -u
 T=$(mktemp -d)
@@ -22,5 +23,11 @@ grep -q -- "--exclude-table-data=ticks" <<< "$dump" || fail "the dump does not l
 grep -q -- "-Fc" <<< "$dump" || fail "the dump is not the custom format: $dump"
 grep -q " market_data$" <<< "$dump" || fail "the dump is not of market_data: $dump"
 grep -qE -- "--exclude-table(=| )|-T |--table|-t " <<< "${dump//--exclude-table-data=ticks/}" && fail "the dump leaves out more than the ticks' rows: $dump"
-grep -q "copyto .*r2:test-bucket/dumps/daily/market_data-" "$T/rclone.calls" || fail "the dump did not go to R2: $(cat "$T/rclone.calls")"
-[ "$failures" = 0 ] && echo "backup: the dump leaves the ticks to the archive, keeps the rest, and goes to R2" || exit 1
+grep -q "copyto .*r2:test-bucket/postgres/market_data/daily/market_data-" "$T/rclone.calls" \
+    || fail "the dump did not go to the backup bucket under postgres/market_data/daily: $(cat "$T/rclone.calls")"
+grep -qx "delete --min-age 8d r2:test-bucket/postgres/market_data/daily" "$T/rclone.calls" \
+    || fail "the dailies are not pruned where they are written: $(cat "$T/rclone.calls")"
+grep -qx "delete --min-age 29d r2:test-bucket/postgres/market_data/weekly" "$T/rclone.calls" \
+    || fail "the weeklies are not pruned where they are written: $(cat "$T/rclone.calls")"
+grep -q "dumps/" "$T/rclone.calls" && fail "something still goes to the old dumps/ folder: $(cat "$T/rclone.calls")"
+[ "$failures" = 0 ] && echo "backup: the dump leaves the ticks to the archive, keeps the rest, and goes to postgres/market_data/ in the backup bucket" || exit 1

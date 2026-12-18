@@ -23,7 +23,7 @@ mirror "$T/r2.env" || fail "the mirror failed: $(cat "$T/out")"
 grep -q "^== IX.D.TEST.IP (ig-demo, user 1)$" "$T/out" || fail "the market is not named: $(cat "$T/out")"
 
 rm "$T/rclone.calls"; mirror "$T/r2.env" --dumps
-grep -qx "copy r2ro:synthetic-backups/dumps $T/mirror/dumps" "$T/rclone.calls" || fail "--dumps did not copy the dumps from the backup bucket: $(cat "$T/rclone.calls")"
+grep -qx "copy r2ro:synthetic-backups/postgres $T/mirror/backups/postgres" "$T/rclone.calls" || fail "--dumps did not copy the dumps from the backup bucket: $(cat "$T/rclone.calls")"
 grep -q "sync" "$T/rclone.calls" && fail "the mirror syncs — R2's retirements would delete the copy at home"
 
 printf 'TRADEBENCH_MIRROR_DIR=%s/mirror\n' "$T" > "$T/nobucket.env"

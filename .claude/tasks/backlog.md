@@ -905,3 +905,20 @@ the move verified: the manifest count `0`, the restore drill over the new layout
 code). Keep `ObjectStore.copy` / `sha256` only if something else uses them by then — otherwise they go too, with their
 `S3ObjectStoreTest` cases. A user added before the cleanup never needs it: the archiver already writes the lake layout.
 
+## B45 — One database per service, or one database with a schema per service
+
+**Captured** 2026-12-18 (Alex, organising the backup bucket by database: "I feel like each service will have a separate table, and
+the ACLs will be managed accordingly, as this will be less overhead than multiple DBs") · **Likely home** E9's design, when
+`control-service` brings the second service's data · **Trigger** that design session — not before · **Relates to** **D17** (one
+Postgres instance per environment, one *database* per service — ruled 2026-09-28), D22, D31 (`control-service` owns the `control`
+database), E10-T9 (the backup bucket's `postgres/<database>/` folders)
+
+D17 chose a database per service so Postgres itself enforces "never reach into another service's tables" — plain Postgres cannot
+query across databases — and each service's credentials see only its own; `market_data` is additionally a published read-only data
+product. Alex's alternative, raised 2026-12-18, is less overhead: one database with **a schema per service** and per-schema grants
+(`GRANT USAGE ON SCHEMA control TO control_app`, revoked for the others) — still separated by the engine's permissions, one
+connection pool and one dump, and cross-service reads possible only where granted (e.g. the backtester reading `market_data`).
+Trade-offs to weigh at the nod: isolation by default (databases) vs by grant (schemas); one dump and restore vs one per service;
+moving a service to its own instance later (a database moves whole; a schema needs a dump of just that schema); Flyway per schema.
+Revisiting D17 is Alex's call (G2); the backup layout `postgres/<database>/` fits either.
+

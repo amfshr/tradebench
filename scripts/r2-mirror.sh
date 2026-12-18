@@ -6,7 +6,8 @@
 # Reads TRADEBENCH_R2_ENV (default ~/.config/tradebench/r2-readonly.env), which holds the read-only remote
 # RCLONE_CONFIG_R2RO_*, the archive bucket TRADEBENCH_ARCHIVE_BUCKET, the backup bucket TRADEBENCH_BACKUP_BUCKET (for
 # --dumps) and the local folder TRADEBENCH_MIRROR_DIR — all personal (G1), so none of them is here. It prints none of them
-# itself; an error rclone raises names the path it failed on. The lake lands in <mirror>/lake/user=…/feed=…/market=…/date=…/.
+# itself; an error rclone raises names the path it failed on. The lake lands in <mirror>/lake/user=…/feed=…/market=…/date=…/,
+# the dumps in <mirror>/backups/postgres/<database>/{daily,weekly}/.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 env_file=${TRADEBENCH_R2_ENV:-$HOME/.config/tradebench/r2-readonly.env}
@@ -22,7 +23,7 @@ export RCLONE_CONFIG=/dev/null # the remote is the env file's RCLONE_CONFIG_R2RO
 # only the lake's folders: the bucket may still hold the old layout's keys until they are deleted (E10-T9)
 rclone copy "r2ro:$TRADEBENCH_ARCHIVE_BUCKET" "$TRADEBENCH_MIRROR_DIR/lake" --include 'user=*/**'
 if [ "${1:-}" = --dumps ]; then
-    rclone copy "r2ro:$TRADEBENCH_BACKUP_BUCKET/dumps" "$TRADEBENCH_MIRROR_DIR/dumps"
+    rclone copy "r2ro:$TRADEBENCH_BACKUP_BUCKET/postgres" "$TRADEBENCH_MIRROR_DIR/backups/postgres"
 fi
 
 summary="$(pwd)/scripts/analysis/archive-summary.sql"

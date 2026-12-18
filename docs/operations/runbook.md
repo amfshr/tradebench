@@ -69,7 +69,7 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 9. **Prove the nightly dump once**, rather than waiting for 02:30:
    ```
    systemctl start tradebench-backup.service
-   journalctl -u tradebench-backup --no-pager | tail     # no error; then `rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/dumps"` (backup.env loaded) shows it
+   journalctl -u tradebench-backup --no-pager | tail     # no error; then `rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/postgres/market_data"` (backup.env loaded) shows it
    systemctl list-timers tradebench-backup.timer          # the next run, tonight
    ```
 10. **The first day's check** (carried from E1-T6, which could only fake it): the first archive lands in R2 with
@@ -300,8 +300,8 @@ only (E10-T9); step 2 reaches the archive bucket with the collector's own archiv
 
 ```
 # 1 — the dump: schema, bars, events, gaps, job runs (seconds)
-rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/dumps/daily"
-rclone copyto "r2:$TRADEBENCH_BACKUP_BUCKET/dumps/daily/market_data-<day>.dump" /tmp/restore.dump
+rclone ls "r2:$TRADEBENCH_BACKUP_BUCKET/postgres/market_data/daily"
+rclone copyto "r2:$TRADEBENCH_BACKUP_BUCKET/postgres/market_data/daily/market_data-<day>.dump" /tmp/restore.dump
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml stop market-data
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres \
     pg_restore -U postgres -d market_data --clean --if-exists < /tmp/restore.dump
