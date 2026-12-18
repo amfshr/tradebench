@@ -219,6 +219,10 @@ delete both copies — the `.pre-e10t3` one holds the IG credentials too.
 
 ### Moving the archive into the lake layout (E10-T9 — once, with the release that carries it)
 
+*As run on 2026-12-18 (Alex): into a **new archive bucket** — the old one copied across as it is (`rclone copy`, keys
+unchanged), the collector pointed at the new one at the deploy, the steps below run there, and the old bucket deleted
+whole once verified; the evening's checklist is `docs/operations/2026-12-17-v0.2.5-lake-move.md`.*
+
 From that release the archiver writes `user=<id>/feed=<feed>/market=<epic>/date=<day>/` (`ticks.parquet`,
 `bars_1m.parquet`), and the dumps go to **their own bucket**. The archive's older days move once, by a command in the image
 that copies each object inside the bucket, reads the copy back and checks its SHA-256 against the `archives` row, and only
