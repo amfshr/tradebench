@@ -571,12 +571,13 @@ traded); the first real new-layout files 2026-12-21 00:10Z, for Sunday's open. *
 
 ## T10 — The collector's entry point 🔶 (started 2026-12-19; the `Main`/runnables discussion its design nod, held 2026-12-19, Alex — D13, D44)
 
-**Type** build · **Branch** `e10-t10-entry-point` (to be cut from main after the 2026-12-19 docs commit) · **Started** 2026-12-19 · **Blocked by** —
+**Type** build · **Branch** `e10-t10-entry-point` (cut from main `0c93346`, 2026-12-19) · **Started** 2026-12-19 · **Blocked by** —
 
 *The `Main`/runnables discussion — Alex's item (raised 2026-12-14: "clean up the runnables in collection service, i.e.
 making main cleaner"), sequenced 2026-12-16 after T9 and before T4 as "not a ticket" — held 2026-12-19 and resolved
 into this ticket. The discussion was its design nod (D13). Record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`
-(CLOSED); decision **D44**. Blocks T4 (R5).*
+(CLOSED); decision **D44**. Blocks T4 (R5). Built on the branch 2026-12-19 (`4eaa452` the code, `2243fad` the docs);
+doctrine review running; PR to follow; not deployed.*
 
 **What it is:** `Main` had grown into a second composition root that also parsed configuration and ran threads (the
 session record's "Why now"); T5 makes it the per-key child and T4 adds a reconciler to it. Split it before either lands,
