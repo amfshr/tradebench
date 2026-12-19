@@ -776,7 +776,8 @@ opened in today's order (the single-instance lock before any IG contact), run as
 today's shutdown order; **`Workers`** owns the named threads and reports the first essential one that died; and
 **`ConsoleLog`** is the line every part says. No lifecycle framework and no new dependency: `CaptureAssembly`'s explicit,
 conditional shutdown order stays. **The jsonl sink is retired** — the collector always writes to Postgres. **A dead jobs
-thread** leaves capture running and is said as an `ERROR` line on every heartbeat. **Why:** `Main` had become a second
+thread or event writer** leaves capture running and is said as an `ERROR` line on every heartbeat *(the event writer added
+2026-12-19 at PR #41's review, Alex: "yes watch the event writer too")*; a dead pump or sweep still exits the process. **Why:** `Main` had become a second
 composition root that also parsed configuration and ran threads in three different patterns, with a liveness check that
 watched two of five; T5 makes it the per-key child and T4 adds a reconciler, and both would have landed in it. A
 lifecycle manager's generic reverse-order stop would close the sink under a pump still writing. The jsonl sink was

@@ -937,3 +937,65 @@ today `market_data.users` is the owner dimension only — `id smallint` identity
 - **Until then, one row.** No second user is inserted by hand before this is ruled, so the ids the session adopts start
   from a single, known row.
 
+## B46 — The code's package structure: grouped by what sits together, domain apart from services
+
+**Captured** 2026-12-19 (Alex, after reading E10-T10's code: "there is not much depth in the structure, it's quite flat and records
+and domains are amidst the services … the code file structure is not that readable in terms of what sits together … to me the
+resilience belt should be a package with the various components as sub packages and domain objects being separated … a rethink
+might be worth it … it's quite invasive") · **Likely home** a design session (D13), then a mechanical move of its own · **Trigger**
+E10-T8 done — open, not on the board · **Relates to** D13 · E10-T4, E10-T5 (they rewrite `supervise` and `app`) · E10-T8 (`v0.3.0`) ·
+E9-T8 (`control-service` consumes `core`'s shared contract) · `docs/field-manual/`, `docs/design/` (they cite code paths)
+
+**Today** (counted on E10-T10's branch): `market-data-service`'s `marketdata` is 11 flat packages — `app` 10 files, `archive` 9,
+`coverage` 2, `events` 8, `heal` 12, `ingest` 4, `jobs` 9, `metrics` 3, `store` 18, `streams` 4, `supervise` 16. `supervise` (the
+resilience belt) holds its pure cores, its impure shell, its value types and its tuning side by side; `store` holds every Postgres
+adapter for every feature plus the lock and the database; value records (`StreamState`, `ServiceEvent`, `JobRun`, `OpenGap`…) sit
+beside the services that use them.
+
+**What:** a design session first (D13) — survey the paradigms (package-by-layer; package-by-feature; hexagonal ports and adapters,
+with domain/application/adapter sub-packages; Java modules, `module-info`, as an enforced boundary) and rule a target map for every
+module (`core`, `ig-client`, `market-data-service`); then a mechanical move, no behaviour change, optionally with an ArchUnit-style
+test so the boundaries hold.
+
+**The findings behind it** (Claude's, checked 2026-12-19 on E10-T10's branch):
+- **Two ways of organising, mixed.** Most packages are by feature (`heal`, `archive`, `jobs`, `supervise`), but `store` is by
+  layer — the Postgres adapters for the heal, the archive, the jobs and observability, plus the lock and the database. Reading "the
+  heal" means `heal/` and `store/PostgresHealStore`. This is the strongest argument for the move.
+- **The packages hide almost nothing.** 76 of `marketdata`'s 84 top-level classes are public (all 15 in `supervise`). The move can
+  put real boundaries in: a few public entry points per feature, held by an ArchUnit test.
+- **`supervise` is more than the belt.** It holds the belt's pure cores (`StalenessWatchdog`, `BackoffPolicy`, `ReconnectClassifier`,
+  `WitnessQuarantine`), its shell (`Supervisor`), the IG stream adapter (`IgStreamControl`) and `Tuning` side by side — plus two
+  things that are not the belt: `PacerDiscovery` (REST rate limits) and `HealthProbe` (status publishing).
+
+**Cautions for the session:**
+- **Java has no sub-package visibility.** `belt.core` and `belt.shell` are unrelated packages to the compiler, so a deep tree forces
+  classes public. Prefer one package per feature with a shallow split inside, not deep nesting.
+- **A shared domain package holds only shared values.** Only values several features use go there (`StreamState`, `ServiceEvent`); a
+  value one feature uses (e.g. `heal.OpenGap`) stays in that feature.
+
+**An illustrative target** (a sketch for the session, not a ruling — Claude's recommendation, Alex to rule):
+
+```
+marketdata/
+  app/        entry point, config, workers
+  capture/    stream → queues → pump  (ingest + the capture store)
+  belt/       the resilience belt, its pure cores and its shell
+  heal/       the heal and its Postgres store
+  archive/    the archive, the lake layout, the object store
+  jobs/       the daily schedule
+  telemetry/  metrics, health probe, status
+  domain/     only the values several features share
+  db/         the database, migrations, the lock
+```
+
+**When** (Claude's recommendation, Alex to rule): after E10 closes (T8, `v0.3.0` — the collector's functionality complete for
+multi-user) and **before E9-T8**, when `control-service` starts consuming `core`'s shared contract. Not mid-E10: T4 and T5 rewrite
+`supervise` and `app`, and the move would collide with them. Interim rule: T4's and T5's new classes take a shape the session can keep.
+
+**Versioning:** an internal move changes no deployable contract (env, schema, lake layout, wire), so under semantic versioning it is
+not a major bump; the project is at `0.x`, and a `1.0.0` is better reserved for a product milestone (e.g. multi-user collection with
+`control-service` reading it). Alex floated "1.x → 2.x" — his call at the session.
+
+**Cost to weigh:** every Field Manual chapter and design doc cites code paths (`docs/field-manual/`, `docs/design/`), so the move
+carries a docs sweep; git history follows the renames with `git log --follow`.
+
