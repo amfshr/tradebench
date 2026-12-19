@@ -15,7 +15,7 @@
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); production runs **`v0.2.4`** (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`) — `v0.2.2` before it; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T9 🔶 in progress** (the archive bucket and lake layout, D43) — started 2026-12-16 on `e10-t9-lake-layout`; its design nod ruled 2026-12-16 (R1–R6, §T9 — the layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/`); built on the branch, PR to follow; to be released alone as `v0.2.5`; T4–T8 not started; T4 and T7 unblocked.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). T4–T8 not started; T4 and T7 unblocked; T5 blocked by T4 only.
 
 ## Epic shape
 
@@ -296,13 +296,13 @@ IG's empty minutes, 0 points) and archive (136,231 ticks, 0.73 MB); NASDAQ's hea
 threads steady.
 
 **Housekeeping (Alex's, open 2026-12-16):** delete `/etc/tradebench/market-data.env.pre-e10t3` and `.e10t3` on the box after a day;
-delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16).
+delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16). *2026-12-19: the box's `.pre-e10t3` and `.e10t3` copies removed with T9's clean-up; the branch still listed locally and in the local `origin` refs.*
 
 ## T4 — Live market add and remove on a running key ⬜
 
 **Type** build · **Branch** `—` · **Started** — · **Blocked by** —
 
-*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion.*
+*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.*
 
 **What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
 an added market's pair (prices and candles) subscribed on the live connection, a removed market's
@@ -361,7 +361,7 @@ both name T4 as a likely home; not folded in (Alex's call at the nod).
 
 ## T5 — The launcher ⬜
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4, T9
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4
 
 **What it is (D42 / R6):** a separate small process in the collector's image — plain Java, no Spring
 (D6 as amended), **no Docker socket** — running **one child process per key**: started when the key gets
@@ -474,13 +474,13 @@ a key's third.
 
 **DoD:** the board row.
 
-## T9 — The archive bucket layout per user 🔶 (in progress — started 2026-12-16, design nod ruled 2026-12-16, built on its branch, PR to follow; cut 2026-12-14 — the T3 nod's R6)
+## T9 — The archive bucket layout per user ✅ (done 2026-12-19 — PR #39, merged by Alex 2026-12-18T18:16:19Z, merge `40c78bf`, `v0.2.5`; deployed 2026-12-19 09:56Z; B44's cleanup PR #40, merge `958aa7c`; design nod ruled 2026-12-16, Alex — D13; cut 2026-12-14 — the T3 nod's R6)
 
 **Type** build · **Branch** `e10-t9-lake-layout` (cut from main `5d8bd01`, 2026-12-16) · **Started** 2026-12-16 · **Blocked by** —
 
 *Unblocked 2026-12-15 by T3's merge (PR #38). Started 2026-12-16 — Alex: "start the T9 nod now"; the branch cut the same day.
 Alex's sequencing (2026-12-16) puts T9 before T4. Built on the branch 2026-12-16 (`51e216d` the layout and `relayout-archive`,
-`f859b89` the mirror, the restore, the runbook and the dumps' own bucket); no PR opened yet; not deployed.*
+`f859b89` the mirror, the restore, the runbook and the dumps' own bucket); no PR opened yet; not deployed.* *(Done 2026-12-19 — the closing note at the end of this section.)*
 
 **What it is (the T3 nod's R6, 2026-12-14 — Alex: "so when we add users their data isn't mushed
 together"):** the archive's layout made ready for more than one user, before T5 has each key write its
@@ -532,3 +532,34 @@ must land before T5.
 **The resulting layout:** `user=<id>/feed=<feed>/market=<epic>/date=<day>/{ticks,bars_1m}.parquet`.
 
 **DoD:** the board row.
+
+**Done (2026-12-19).** **PR #39** merged by Alex 2026-12-18T18:16:19Z, merge `40c78bf`; on its head `0c8ff9d` `build`, `web` and
+GitGuardian green; tagged **`v0.2.5`** (the release build green, the image pre-pulled). The PR body's figures: `./gradlew build` 613
+tests; 25 mutants killed and 1 equivalent on the code (the catalogue's kind filter, which the joins already enforce), 5 killed on the
+mirror script; the doctrine review **FAIL** (a move racing a re-archive could overwrite the newer file; the irreversible delete
+ungated; the old dumps never ageing out) → fixed in `7b382f9`, the re-review **PASS-with-findings** → fixed in `679df6b`.
+
+**Ruled during the move (Alex, 2026-12-18).** The lake moved into a **new, better-named archive bucket** — the old one copied across
+with rclone, keys unchanged, and `relayout-archive` run there — rather than relaid in place; the old bucket then deleted whole. The
+backup bucket is organised by engine and database: `postgres/<database>/{daily,weekly}/`. Integer user ids stay in the lake (a public
+UUID only if ids are ever exposed — B45, for E9). The new bucket's name is kept, although an early checklist commit on the branch
+(`d88fa6d`) named it. **B45** (a schema or a database per service, and the users carried) added for E9's design.
+
+**The move, in brief.** 2026-12-18: the old dumps (8 dailies, 4 weeklies) copied into the backup bucket's `postgres/market_data/`
+with their original dates (`rclone check` 12 matching); the archive's 120 files copied, 0 differences. 2026-12-19 (a Saturday,
+markets closed — no ticks lost): the re-copy 124 matching (Friday's 4 files added); the retry query 0 rows; `v0.2.5` deployed 09:56Z
+(the streams line, the lock, `CONNECTED:WS-STREAMING`); `relayout-archive` dry run 124 to move, then 124 moved, 0 already in place;
+0 rows left on an old key; a restore drill from the new layout into the box's database — the DAX 55 days, NASDAQ 7, every day whole,
+0 inserted; the Mac mirror with the new script summarised both markets; the 124 old-layout copies deleted from the new bucket (dry run
+124), `user=1/` left alone (124 objects, 56.6 MiB); the old archive bucket emptied (a guarded delete, 136) and deleted in Cloudflare
+with its token; the box's leftover env copies and the drill's copy removed (`/etc/tradebench` now holds `backup.env`, `keys/`,
+`market-data.env`, `postgres.env`, `release`, `release.previous`, `streams.yaml`). The 02:30Z dump on 2026-12-19 landed in the backup
+bucket's `postgres/market_data/daily/`.
+
+**B44 closed.** **PR #40** (`e10-t9-b44-cleanup`) removed the move's code, tests, start script, runbook section and checklist
+(`ObjectStore` back to its pre-T9 form), and the runbook's finished E10-T3 one-off section; the runbook §4 now says never roll back
+below `v0.2.5`. The doctrine review pass-with-findings, all four addressed; merged by Alex 2026-12-19T10:31:30Z, merge `958aa7c`.
+
+**Still to see (the next session's check-up):** the first archive written by `v0.2.5` runs 2026-12-20 00:10Z (Saturday's — nothing
+traded); the first real new-layout files 2026-12-21 00:10Z, for Sunday's open. **Housekeeping (Alex's):** delete the branches
+`e10-t9-lake-layout` and `e10-t9-b44-cleanup`.

@@ -26,8 +26,10 @@ collection**: one process per IG key under a launcher, markets changed in place,
 **E10-T2** (PR #37: NASDAQ beside the DAX on one key; a quarantined market stops observing, B17) and **E10-T3** (PR #38:
 what a key streams comes from `streams.yaml` behind `StreamSource`; the shared stream contract lives in `core.streams` —
 `MarketStream`, `StreamCatalog`, `KeyAssignment`) are done and live in `v0.2.4` (deployed 2026-12-15). The tick store is
-ruled D43 (Parquet in object storage is the record; DuckDB reads it). Next (board): E10-T9 — the archive bucket and lake
-layout — with its design nod.
+ruled D43 (Parquet in object storage is the record; DuckDB reads it). **E10-T9** (PR #39, #40: the lake in its own
+bucket, `user=<id>/feed=<feed>/market=<epic>/date=<day>/`; the dumps in a backup bucket under `postgres/<database>/`)
+is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). Next (board): the `Main`/runnables
+discussion, then E10-T4 — live market add and remove — with its design nod.
 
 ## Read-first order
 
