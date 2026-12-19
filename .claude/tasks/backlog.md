@@ -890,7 +890,7 @@ the lake is right whatever the handle policy. `users` today is `id smallint` (id
 (Claude leans: admin-only changes and no reuse, for three users); the email changeable; the Cloudflare Access identity linked to the
 id; `users.id` is `smallint` — enough for invite-only, revisit if the platform opens.
 
-## B44 — Remove the lake move's one-off code once E10-T9 has closed
+## B44 — Remove the lake move's one-off code once E10-T9 has closed — closed 2026-12-19 (the E10-T9 cleanup, PR #40)
 
 **Captured** 2026-12-16 (Alex: "I don't want to have migration code lying about indefinitely … in a few months that can be
 cleaned up"; tightened 2026-12-18 — "once the migration has occurred … it should almost be within the code, at least, not

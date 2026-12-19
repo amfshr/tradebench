@@ -20,7 +20,7 @@ if [ "${1:-}" = --dumps ]; then
 fi
 export RCLONE_CONFIG=/dev/null # the remote is the env file's RCLONE_CONFIG_R2RO_*; no config file to look for
 
-# only the lake's folders: the bucket may still hold the old layout's keys until they are deleted (E10-T9)
+# only the lake's folders (user=…/): nothing else in the bucket is the lake
 rclone copy "r2ro:$TRADEBENCH_ARCHIVE_BUCKET" "$TRADEBENCH_MIRROR_DIR/lake" --include 'user=*/**'
 if [ "${1:-}" = --dumps ]; then
     rclone copy "r2ro:$TRADEBENCH_BACKUP_BUCKET/postgres" "$TRADEBENCH_MIRROR_DIR/backups/postgres"
