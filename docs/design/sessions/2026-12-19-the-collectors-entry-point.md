@@ -65,7 +65,9 @@ From Alex, 2026-12-19 ("agree with all six, go ahead"; "yes retire the json sink
   `TRADEBENCH_CAPTURE_DIR` go, with the script, the env examples and the docs that cite them. → D44
 - **R3 — A dead jobs thread keeps capture running and says so every heartbeat.** A restart would lose ticks the heal
   cannot refill, so capture outranks the day's heal and archive; but one `FATAL` line is easy to miss, so the dead
-  worker is an `ERROR` line on every beat. The one behaviour change. → D44
+  worker is an `ERROR` line on every beat. The one behaviour change. *Amended 2026-12-19 at PR #41's review (Alex: "yes
+  watch the event writer too"): the event writer, unwatched before, is treated the same — capture runs on, an `ERROR`
+  line every beat.* → D44
 - **R4 — The name is `ApiKeyCapture`.** Alex, against `KeyCollector`: "a key can be anything". The name says what
   bounds it — one IG API key: its one streaming connection, its markets stored, healed and archived, its heartbeat. It
   stays in `marketdata.app`; T5's launcher runs one per key.
