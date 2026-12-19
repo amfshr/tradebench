@@ -767,3 +767,18 @@ best; Parquet is the cheapest storage (≈6 bytes a tick against ≈175 in Postg
 proven by the restore drill; a database as the only record would lock the data to one engine and one disk (Timescale's
 tiering to object storage is a cloud-only feature) and grow the dumps back. Answers the PRD's open question #4 and the
 seed pack's data-platform design §8. Session record: `docs/design/sessions/2026-12-15-tick-storage-format.md`.
+
+## D44 — The collector's entry point: configuration, the key's capture and its threads apart; the jsonl sink retired — **Accepted** (2026-12-19, Alex)
+
+`Main` reads as four steps: **`CollectorConfig`** reads and checks the environment once, every refusal before anything
+opens, its `toString()` naming settings and never values; **`ApiKeyCapture`** holds everything one IG API key runs —
+opened in today's order (the single-instance lock before any IG contact), run as the boot and the heartbeat, stopped in
+today's shutdown order; **`Workers`** owns the named threads and reports the first essential one that died; and
+**`ConsoleLog`** is the line every part says. No lifecycle framework and no new dependency: `CaptureAssembly`'s explicit,
+conditional shutdown order stays. **The jsonl sink is retired** — the collector always writes to Postgres. **A dead jobs
+thread** leaves capture running and is said as an `ERROR` line on every heartbeat. **Why:** `Main` had become a second
+composition root that also parsed configuration and ran threads in three different patterns, with a liveness check that
+watched two of five; T5 makes it the per-key child and T4 adds a reconciler, and both would have landed in it. A
+lifecycle manager's generic reverse-order stop would close the sink under a pump still writing. The jsonl sink was
+E1-T3's evidence path and drove most of the nullable state. A restart for a dead jobs thread would lose ticks the heal
+cannot refill. Session record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`. Epic E10, T10.

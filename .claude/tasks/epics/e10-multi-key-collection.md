@@ -14,20 +14,25 @@
 > (notify-then-fetch — E9-T8), D40 (NASDAQ the second market), D39 (the Parquet archive is the tick
 > record; `reload-ticks`); backlog B1 (its remainder), B17, B30, B31, B32, B33 (all folded in
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
+> Added 2026-12-19: the session `docs/design/sessions/2026-12-19-the-collectors-entry-point.md` (CLOSED, R1–R6)
+> and **D44** (the collector's entry point — T10).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). T4–T8 not started; T4 and T7 unblocked; T5 blocked by T4 only.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10; to be released alone as `v0.2.6`). T4–T8 not started; T4 blocked by T10 (2026-12-19); T7 unblocked; T5 blocked by T4 only.
 
 ## Epic shape
 
 **Build order:** T1 is independent — it can go first or alongside anything. The spine is
 T2 (several markets, at startup) → T3 (the job model and its source) → T9 (the archive bucket layout)
-→ T4 (live add and remove) → T5 (the launcher) → T6 (per-key observability) → T8 (release `v0.3.0`).
+→ T10 (the collector's entry point) → T4 (live add and remove) → T5 (the launcher) → T6 (per-key
+observability) → T8 (release `v0.3.0`).
 T9 must land before T5 (where each key writes its own prefix, D42 R8); whether it runs before T4 or
-alongside it is T9's nod's call (*T9 cut 2026-12-14, the T3 nod's R6*). T7 (tick retention) follows
-T2 — NASDAQ is B33's trigger.
+alongside it is T9's nod's call (*T9 cut 2026-12-14, the T3 nod's R6*). T10 lands before T4 — its own
+PR and its own release (*T10 cut 2026-12-19, D44, R5*). T7 (tick retention) follows T2 — NASDAQ is
+B33's trigger.
 
-*Alex's sequencing (2026-12-16, after T3):* T9 (its nod now) → a discussion on the collector's `Main` and its
-runnables (Alex's item — not a ticket) → T4 → T5 → T6 → T7 (with B39) → T8.
+*Alex's sequencing (2026-12-16, after T3):* T9 ✅ → T10 (the `Main`/runnables discussion, now a ticket) → T4 →
+T5 → T6 → T7 (with B39) → T8. *(Amended 2026-12-19: the discussion on the collector's `Main` and its
+runnables — "Alex's item, not a ticket" — was held and made a ticket, T10, D44.)*
 
 **Every ticket:** a design nod (D13) before the code; every behavioural test mutation-verified
 (G5); the doctrine review before the PR. Docs that cite moved code kept true (the Field Manual,
@@ -300,9 +305,9 @@ delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16). 
 
 ## T4 — Live market add and remove on a running key ⬜
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T10
 
-*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.*
+*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.* *Blocked by T10 from 2026-12-19: the discussion was held and made a ticket (D44); T10's own PR and `v0.2.6` land first (R5), so T4's release has one suspect. T10's R6 is handed to this nod: the sweep thread owns the stream's handles, so T4's subscribe and unsubscribe likely hand to the supervisor's thread — T10 leaves room for that and decides nothing.*
 
 **What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
 an added market's pair (prices and candles) subscribed on the live connection, a removed market's
@@ -563,3 +568,44 @@ below `v0.2.5`. The doctrine review pass-with-findings, all four addressed; merg
 **Still to see (the next session's check-up):** the first archive written by `v0.2.5` runs 2026-12-20 00:10Z (Saturday's — nothing
 traded); the first real new-layout files 2026-12-21 00:10Z, for Sunday's open. **Housekeeping (Alex's):** delete the branches
 `e10-t9-lake-layout` and `e10-t9-b44-cleanup`.
+
+## T10 — The collector's entry point 🔶 (started 2026-12-19; the `Main`/runnables discussion its design nod, held 2026-12-19, Alex — D13, D44)
+
+**Type** build · **Branch** `e10-t10-entry-point` (to be cut from main after the 2026-12-19 docs commit) · **Started** 2026-12-19 · **Blocked by** —
+
+*The `Main`/runnables discussion — Alex's item (raised 2026-12-14: "clean up the runnables in collection service, i.e.
+making main cleaner"), sequenced 2026-12-16 after T9 and before T4 as "not a ticket" — held 2026-12-19 and resolved
+into this ticket. The discussion was its design nod (D13). Record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`
+(CLOSED); decision **D44**. Blocks T4 (R5).*
+
+**What it is:** `Main` had grown into a second composition root that also parsed configuration and ran threads (the
+session record's "Why now"); T5 makes it the per-key child and T4 adds a reconciler to it. Split it before either lands,
+behaviour unchanged apart from R3.
+
+**Design nod — ruled 2026-12-19** (D13; Alex: "agree with all six, go ahead, yes retire the json sink, and also yes i was
+concerned with the complexity in main"):
+
+- **R1 — `Main` splits into four:** `CollectorConfig` (the env read and checked once, every refusal before anything opens;
+  its `toString()` names settings, never values) · `ApiKeyCapture` (open = today's wiring in today's order, the lock before
+  any IG contact; run = boot + heartbeat; stop = today's shutdown hook's order, word for word) · `Workers` (the named
+  threads: start, join within the 5 s bound, report the first essential worker that died) · `ConsoleLog` (today's
+  `Main.log`, a `Consumer` built once). No lifecycle framework, no new dependency; `CaptureAssembly`'s explicit shutdown
+  order stays; `ReloadTicks` stops reaching into `Main`'s statics.
+- **R2 — The jsonl sink is retired:** `JsonlStore`, its test, `TRADEBENCH_SINK` and `TRADEBENCH_CAPTURE_DIR`;
+  `scripts/run-capture.sh`, `.env.example`, `deploy/env/market-data.env.example` and the docs that cite it updated. The
+  collector always writes to Postgres.
+- **R3 — A dead jobs thread keeps capture running** (a restart loses ticks the heal cannot refill), said as an `ERROR`
+  line on every heartbeat, not one `FATAL` line. The one behaviour change.
+- **R4 — The name is `ApiKeyCapture`**, over `KeyCollector` (Alex: "a key can be anything" — it names the broker
+  credential), in `marketdata.app`. T5's launcher runs one `ApiKeyCapture` per IG API key.
+- **R5 — Its own ticket and PR before T4;** released alone as `v0.2.6` on a weekend with markets shut, so T4's release
+  has one suspect.
+- **R6 — Left to T4's nod:** the sweep thread owns the stream's handles, so T4's subscribe/unsubscribe likely hand to the
+  supervisor's thread; T10 leaves room for that, decides nothing.
+
+**R2's doc surface** (a grep of the tree, 2026-12-19 — a starting list, not a scope bound): `docs/design/tech-notes.md`
+(the naming example), `docs/design/architecture/components/market-data-service.md`, the Field Manual's
+`foundations/06-the-advisory-lock-and-single-instance.md` and `market-data-service/` chapters 04 and 05. The board, the
+epic plans, D44 and the session record cite it as history and stay as written.
+
+**DoD:** the board row.
