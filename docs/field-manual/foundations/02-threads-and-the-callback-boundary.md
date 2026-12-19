@@ -39,7 +39,7 @@ published they are safe forever.
 
 ## Our code path
 
-The running capture process is **six threads of ours** — four working, one dormant until a stop,
+The running capture process is **seven threads of ours** — five working, one dormant until a stop,
 one born only to exit — plus the Lightstreamer SDK's own internal pool:
 
 | Thread | Born where | Does |
@@ -48,12 +48,14 @@ one born only to exit — plus the Lightstreamer SDK's own internal pool:
 | `capture-pump` | `Workers` (`ApiKeyCapture.enlist`) | the single consumer: drains queues into the store — chapter 4 |
 | `capture-supervisor` | `Workers` | the resilience belt's sweep, every second — the service book's chapter 8 |
 | `capture-events` | `Workers` | the Tier-2 event writer: drains the Supervisor's bounded event queue into Postgres, so the sweep never waits on a write (D29 (3)) |
-| `capture-shutdown` | JVM shutdown hook | dormant until a stop, then the orderly close (`CaptureAssembly.shutdown`) |
+| `capture-jobs` | `JobsRunner` (its own scheduled executor) | the daily heal and archive, a tick every few minutes (E1-T6); an `Error` ends it and the heartbeat says so every beat (`JobsRunner.died()`, D44) |
+| `capture-shutdown` | JVM shutdown hook | dormant until a stop, then the orderly close (`ApiKeyCapture.stop` → `CaptureAssembly.shutdown`) |
 | `capture-exit` | `ApiKeyCapture.exitLoud`, on a fatal | born only to call `System.exit(1)` off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
 | LS SDK threads | `LightstreamerClient` (inside `LightstreamerTransport.connect`) | not ours — a small pool the SDK manages; owns the socket and delivers every `onItemUpdate`/`onStatusChange` — the callback boundary |
 
-So at steady state **four of ours** are doing work — `main` (the heartbeat), `capture-pump`
-(the consumer), `capture-supervisor` (the sweep) and `capture-events` (the writer);
+So at steady state **five of ours** are doing work — `main` (the heartbeat), `capture-pump`
+(the consumer), `capture-supervisor` (the sweep), `capture-events` (the writer) and
+`capture-jobs` (the daily heal and archive);
 `capture-shutdown` sleeps until a stop, and the SDK's pool delivers the callbacks from the far
 side of the boundary.
 

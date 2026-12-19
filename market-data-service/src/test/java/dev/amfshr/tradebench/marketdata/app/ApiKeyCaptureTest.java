@@ -110,4 +110,19 @@ class ApiKeyCaptureTest {
 
         assertTrue(log.stream().noneMatch(line -> line.contains("jobs runner")), log.toString());
     }
+
+    @Test
+    void aDeadPumpsFatalLineCarriesItsCause() {
+        FakeClock clock = new FakeClock();
+        CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
+                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
+                message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+        capture.pump.die(new IllegalStateException("the sink refused a bar"));
+        Workers workers = new Workers();
+        ApiKeyCapture.enlist(workers, capture, () -> false);
+
+        assertEquals("FATAL: capture pump died — capture is void from here; cause: java.lang.IllegalStateException:"
+                + " the sink refused a bar", workers.check(line -> { }));
+    }
 }

@@ -110,7 +110,7 @@ record CollectorConfig(String instance, KeyAssignment keyAssignment, IgCredentia
             throw new IgFatalConfigException("the archive's bucket is half configured — set " + missing
                     + " too, or none of TRADEBENCH_ARCHIVE_*");
         }
-        return new ArchiveConfig(URI.create(env.get("TRADEBENCH_ARCHIVE_ENDPOINT")), env.get("TRADEBENCH_ARCHIVE_REGION"),
+        return new ArchiveConfig(url(env, "TRADEBENCH_ARCHIVE_ENDPOINT"), env.get("TRADEBENCH_ARCHIVE_REGION"),
                 env.get("TRADEBENCH_ARCHIVE_BUCKET"), env.get("TRADEBENCH_ARCHIVE_ACCESS_KEY_ID"),
                 env.get("TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY"));
     }
@@ -160,7 +160,16 @@ record CollectorConfig(String instance, KeyAssignment keyAssignment, IgCredentia
     /** The dead-man ping's URL, if this instance has one (D33): absent leaves the ping off, said at boot. */
     static @Nullable URI pingUrl(Map<String, String> env) {
         String url = env.get("TRADEBENCH_PING_URL");
-        return url == null || url.isBlank() ? null : URI.create(url);
+        return url == null || url.isBlank() ? null : url(env, "TRADEBENCH_PING_URL");
+    }
+
+    /** A malformed URL is refused by its setting's name alone: the JDK's own message quotes the value (G1). */
+    private static URI url(Map<String, String> env, String key) {
+        try {
+            return URI.create(required(env, key));
+        } catch (IllegalArgumentException malformed) {
+            throw new IgFatalConfigException(key + " is not a valid URL — its value is not shown (G1)");
+        }
     }
 
     static String required(Map<String, String> env, String key) {

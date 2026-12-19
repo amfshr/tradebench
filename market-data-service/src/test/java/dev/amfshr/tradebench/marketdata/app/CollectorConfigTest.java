@@ -148,4 +148,23 @@ class CollectorConfigTest {
         assertEquals("CollectorConfig[instance, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
                 + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl]", text);
     }
+
+    @Test
+    void aMalformedUrlIsRefusedByItsSettingsNameAndNeverShowsItsValue() {
+        // the JDK's URI message quotes the whole value — a ping URL carries its check's token (G1)
+        String value = "https://hc-ping.example/a synthetic-check";
+        IgFatalConfigException ping = assertThrows(IgFatalConfigException.class,
+                () -> CollectorConfig.pingUrl(Map.of("TRADEBENCH_PING_URL", value)));
+        Map<String, String> archive = new HashMap<>();
+        for (String key : CollectorConfig.ARCHIVE_KEYS) {
+            archive.put(key, "a-synthetic-value");
+        }
+        archive.put("TRADEBENCH_ARCHIVE_ENDPOINT", value);
+        IgFatalConfigException endpoint = assertThrows(IgFatalConfigException.class, () -> CollectorConfig.archiveConfig(archive));
+
+        assertTrue(ping.getMessage().startsWith("TRADEBENCH_PING_URL is not a valid URL"), ping.getMessage());
+        assertTrue(endpoint.getMessage().startsWith("TRADEBENCH_ARCHIVE_ENDPOINT is not a valid URL"), endpoint.getMessage());
+        assertFalse(ping.getMessage().contains("synthetic-check") || endpoint.getMessage().contains("synthetic-check"));
+        assertEquals(null, ping.getCause(), "nor in a cause's message");
+    }
 }

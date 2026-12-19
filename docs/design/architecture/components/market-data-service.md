@@ -11,8 +11,8 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   checks the environment once (every refusal before anything opens; its text names settings, never
   values); `ApiKeyCapture` is everything one IG API key runs — `open` migrates, takes the
   single-instance lock *before any IG contact* and composes the graph (`CaptureAssembly`, the daily
-  jobs), `run` boots, starts the workers, starts the REST pacer at a conservative 10/min (discovery
-  sets the real budget after login) and runs the 60s heartbeat (publishes `capture_status`), `stop`
+  jobs, the REST pacer at a conservative 10/min), `run` boots, starts the workers, lets discovery set
+  the pacer's real budget after login and runs the 60s heartbeat (publishes `capture_status`), `stop`
   is the shutdown hook's ordered body; `Workers` owns the threads (the pump or the supervisor dead
   exits 1; the event writer or the jobs dead is an ERROR line every beat); `ConsoleLog` is every
   line, to the console and java.util.logging.

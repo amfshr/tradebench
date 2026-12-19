@@ -5,6 +5,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -46,11 +47,15 @@ final class Workers {
     }
 
     void interrupt(String name) {
-        threads.get(name).interrupt();
+        thread(name).interrupt();
     }
 
     boolean join(String name) {
-        return join(threads.get(name));
+        return join(thread(name));
+    }
+
+    private Thread thread(String name) {
+        return Objects.requireNonNull(threads.get(name), name);
     }
 
     /** Up to {@link #JOIN}. A thread never started — a SIGTERM during boot — has nothing to wait for; asking the JDK to
