@@ -137,15 +137,5 @@ class ArchiverTest {
             objects.put(key, Files.readAllBytes(file));
             digests.put(key, sha256);
         }
-
-        @Override
-        public void copy(String from, String to) {
-            throw new UnsupportedOperationException("the archiver never copies");
-        }
-
-        @Override
-        public String sha256(String key) {
-            throw new UnsupportedOperationException("the archiver never reads back");
-        }
     }
 }

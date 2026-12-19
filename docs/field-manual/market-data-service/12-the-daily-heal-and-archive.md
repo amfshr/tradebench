@@ -170,8 +170,7 @@ and date from the path (`read_parquet('…/*/*/*/*/ticks.parquet', hive_partitio
 immutable id, never the name. The feed is the capture that wrote the files (`ig-demo`, `ig-live`) — not the rows'
 `source`, because a bars file holds streamed and healed rows and each row keeps its own. Uploaded with their SHA-256 so S3 and R2 verify the bytes they received. Then one row per file goes
 into `archives` — only after the file landed, so a row always names an object that exists. A re-run
-replaces both (a re-run of a day archived before the lake layout writes the new key and repoints its row; the old object
-stays until the old keys are deleted — E10-T9). A day with nothing recorded archives nothing, and its row says so.
+replaces both. A day with nothing recorded archives nothing, and its row says so.
 
 **Switching it on:** the archive runs only when all five `TRADEBENCH_ARCHIVE_*` variables are set
 (endpoint, region, bucket, access key, secret). With none, the daily job heals only and says so at
