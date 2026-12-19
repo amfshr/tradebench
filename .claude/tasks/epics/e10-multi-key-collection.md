@@ -577,7 +577,7 @@ traded); the first real new-layout files 2026-12-21 00:10Z, for Sunday's open. *
 making main cleaner"), sequenced 2026-12-16 after T9 and before T4 as "not a ticket" — held 2026-12-19 and resolved
 into this ticket. The discussion was its design nod (D13). Record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`
 (CLOSED); decision **D44**. Blocks T4 (R5). Built on the branch 2026-12-19 (`4eaa452` the code, `2243fad` the docs);
-doctrine review running; PR to follow; not deployed.*
+doctrine review pass-with-findings, all addressed (`fe5eb88`); PR #41 open, awaiting Alex's review; not deployed.*
 
 **What it is:** `Main` had grown into a second composition root that also parsed configuration and ran threads (the
 session record's "Why now"); T5 makes it the per-key child and T4 adds a reconciler to it. Split it before either lands,
@@ -608,5 +608,8 @@ concerned with the complexity in main"):
 (the naming example), `docs/design/architecture/components/market-data-service.md`, the Field Manual's
 `foundations/06-the-advisory-lock-and-single-instance.md` and `market-data-service/` chapters 04 and 05. The board, the
 epic plans, D44 and the session record cite it as history and stay as written.
+
+**Before `v0.2.6` deploys:** delete `TRADEBENCH_SINK` from `/etc/tradebench/market-data.env` on the box, keeping a copy
+(`v0.2.6` refuses it, `v0.2.5` requires it — the runbook §4 covers the rollback), and from the local `.env`.
 
 **DoD:** the board row.
