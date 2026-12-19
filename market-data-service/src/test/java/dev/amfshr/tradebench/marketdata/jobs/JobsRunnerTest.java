@@ -49,4 +49,45 @@ class JobsRunnerTest {
         assertEquals(Severity.WARN, LogLine.severityOf(log.getFirst()), log.getFirst());
         assertTrue(LogLine.text(log.getFirst()).startsWith("jobs: tick failed — java.lang.IllegalStateException: the clock broke"));
     }
+
+    @Test
+    void anErrorEndsTheScheduleLoudAndTheRunnerHasDiedUntilAStop() throws InterruptedException {
+        // D44, R3: an Error is the one thing a tick does not survive; the heartbeat asks died() every beat
+        Clock broken = new Clock() {
+            @Override
+            public Instant wallInstant() {
+                throw new AssertionError("the clock broke past repair");
+            }
+
+            @Override
+            public long monotonicNanos() {
+                return 0;
+            }
+        };
+        List<String> log = new java.util.concurrent.CopyOnWriteArrayList<>();
+        JobsRunner runner = new JobsRunner(new DailyJobs(broken, List.of("IX.D.DAX.DAILY.IP"), List.of(), new JobRunStore() {
+            @Override
+            public List<JobRun> runs(String job, MarketDay day) {
+                return List.of();
+            }
+
+            @Override
+            public void record(JobRun run) {
+            }
+        }, new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
+                log::add), Duration.ofMillis(1), log::add);
+        assertEquals(false, runner.died(), "not started: nothing has died");
+
+        runner.start();
+        long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+        while (!runner.died() && System.nanoTime() < deadline) {
+            Thread.sleep(5);
+        }
+
+        assertTrue(runner.died(), "the Error ended the schedule");
+        assertEquals(List.of(LogLine.error("jobs runner died — the daily heal and archive are void until a restart:"
+                + " java.lang.AssertionError: the clock broke past repair")), log);
+        assertTrue(runner.stop(Duration.ofSeconds(1)));
+        assertEquals(false, runner.died(), "a stopped runner did not die");
+    }
 }

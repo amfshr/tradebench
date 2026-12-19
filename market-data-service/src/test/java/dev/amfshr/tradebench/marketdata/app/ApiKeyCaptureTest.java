@@ -1,0 +1,113 @@
+package dev.amfshr.tradebench.marketdata.app;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
+import java.util.List;
+
+import org.junit.jupiter.api.Test;
+
+import dev.amfshr.tradebench.ig.stream.FakeStreamTransport;
+import dev.amfshr.tradebench.marketdata.events.LogLine;
+import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.supervise.Tuning;
+import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
+import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
+import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
+import dev.amfshr.tradebench.marketdata.testutil.RecordingEventLog;
+import dev.amfshr.tradebench.marketdata.testutil.RecordingGapStore;
+import dev.amfshr.tradebench.marketdata.testutil.RecordingStatusStore;
+import dev.amfshr.tradebench.marketdata.testutil.ScriptedCaptureStore;
+
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.sdk.metrics.SdkMeterProvider;
+import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
+
+import dev.amfshr.tradebench.marketdata.jobs.JobRun;
+import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
+import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
+
+/** The key's capture: its wiring pins (the job-run record counted, the heal's sessions) and what each worker's death means. */
+class ApiKeyCaptureTest {
+
+    @Test
+    void theJobRunRecordIsCountedAndStillWritten() {
+        // the review's F3: the capture's job-run store goes through the metrics, or the jobs panels stay empty
+        var reader = InMemoryMetricReader.create();
+        var provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
+        List<JobRun> written = new ArrayList<>();
+        JobRunStore store = new JobRunStore() {
+            @Override
+            public List<JobRun> runs(String job,
+                    MarketDay day) {
+                return List.of();
+            }
+
+            @Override
+            public void record(JobRun run) {
+                written.add(run);
+            }
+        };
+        var run = new JobRun("archive",
+                new MarketDay("IX.D.DAX.DAILY.IP", LocalDate.of(2026, 10, 29)),
+                Instant.EPOCH, Instant.EPOCH.plusSeconds(3), true, "{}");
+
+        ApiKeyCapture.countedRuns(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
+                List.of("IX.D.DAX.DAILY.IP"), List.of("archive"), store).record(run);
+
+        assertEquals(List.of(run), written);
+        var runs = reader.collectAllMetrics().stream().filter(m -> m.getName().equals("tradebench.jobs.runs")).findFirst()
+                .orElseThrow().getLongSumData().getPoints().stream()
+                .filter(p -> "succeeded".equals(p.getAttributes().get(AttributeKey.stringKey("outcome")))).findFirst().orElseThrow();
+        assertEquals(1, runs.getValue());
+        assertEquals("platform", runs.getAttributes().get(AttributeKey.stringKey("user")));
+        assertEquals("archive", runs.getAttributes().get(AttributeKey.stringKey("job_name")));
+    }
+    @Test
+    void theHealsRetryTakesTheSessionsFailurePathAndItsFirstAskTheCurrentSession() throws Exception {
+        // the re-review's N7: swapping these would reuse a dead token on every retry
+        dev.amfshr.tradebench.marketdata.testutil.FakeSessions sessions = new dev.amfshr.tradebench.marketdata.testutil.FakeSessions();
+        ApiKeyCapture.healSessions(sessions).get(false);
+        assertEquals(0, sessions.reLogins, "a first ask takes the current session");
+        ApiKeyCapture.healSessions(sessions).get(true);
+        assertEquals(1, sessions.reLogins, "a retry takes the failure path");
+    }
+
+    @Test
+    void thePumpAndTheSweepEndTheProcessTheWriterAndTheJobsAreSaidEveryBeat() {
+        // D44, R3: capture outranks the day's heal and archive — a restart loses ticks the heal cannot refill.
+        // Never started, every worker counts as dead: the essential ones are the fatal line, the others ERROR lines.
+        FakeClock clock = new FakeClock();
+        CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
+                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
+                message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+        Workers workers = new Workers();
+        ApiKeyCapture.enlist(workers, capture, () -> true);
+        List<String> log = new ArrayList<>();
+
+        assertEquals("FATAL: capture pump died — capture is void from here", workers.check(log::add));
+        assertEquals(List.of(LogLine.error("event writer died — service events queue and then drop until a restart"),
+                LogLine.error("jobs runner died — the daily heal and archive are void until a restart")), log,
+                "the sweep is essential too: never an ERROR line");
+    }
+
+    @Test
+    void livingJobsAreNotSaid() {
+        FakeClock clock = new FakeClock();
+        CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
+                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
+                message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+        Workers workers = new Workers();
+        ApiKeyCapture.enlist(workers, capture, () -> false);
+        List<String> log = new ArrayList<>();
+
+        workers.check(log::add);
+
+        assertTrue(log.stream().noneMatch(line -> line.contains("jobs runner")), log.toString());
+    }
+}
