@@ -28,8 +28,10 @@ what a key streams comes from `streams.yaml` behind `StreamSource`; the shared s
 `MarketStream`, `StreamCatalog`, `KeyAssignment`) are done and live in `v0.2.4` (deployed 2026-12-15). The tick store is
 ruled D43 (Parquet in object storage is the record; DuckDB reads it). **E10-T9** (PR #39, #40: the lake in its own
 bucket, `user=<id>/feed=<feed>/market=<epic>/date=<day>/`; the dumps in a backup bucket under `postgres/<database>/`)
-is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). Next (board): the `Main`/runnables
-discussion, then E10-T4 — live market add and remove — with its design nod.
+is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). **E10-T10** (PR #41, D44: `Main` split into
+`CollectorConfig`, `ApiKeyCapture`, `Workers`, `ConsoleLog`; the jsonl sink retired) is merged as `v0.2.6`, deployed midweek
+after Monday 2026-12-21's archive check. **E10-T4** — live market add and remove — is started, its design nod posed; the rest
+of E10 (T4–T7) ships as one release, `v0.3.0` (T8).
 
 ## Read-first order
 

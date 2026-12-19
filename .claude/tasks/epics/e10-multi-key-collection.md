@@ -17,7 +17,7 @@
 > Added 2026-12-19: the session `docs/design/sessions/2026-12-19-the-collectors-entry-point.md` (CLOSED, R1–R6)
 > and **D44** (the collector's entry point — T10).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10; to be released alone as `v0.2.6`). T4–T8 not started; T4 blocked by T10 (2026-12-19); T7 unblocked; T5 blocked by T4 only.
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19). **T4 🔶 started 2026-12-19** (its design nod posed, not ruled; the branch not cut; T10's block lifted). T5–T8 not started; T7 unblocked; T5 blocked by T4 only. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -29,6 +29,11 @@ T9 must land before T5 (where each key writes its own prefix, D42 R8); whether i
 alongside it is T9's nod's call (*T9 cut 2026-12-14, the T3 nod's R6*). T10 lands before T4 — its own
 PR and its own release (*T10 cut 2026-12-19, D44, R5*). T7 (tick retention) follows T2 — NASDAQ is
 B33's trigger.
+
+**The release plan for the rest of the epic (Alex, 2026-12-19):** "i think we might try and not cut and bundle in the
+rest of the epic in a single cut" — no more per-ticket releases after `v0.2.6` (T10): T4, T5, T6 and T7 merge to main as
+each is done and ship together as **`v0.3.0`** (T8). So T4 no longer waits on `v0.2.6`'s deploy — only on T10's merge
+(PR #41, 2026-12-19); a ticket's "live" check moves to T8.
 
 *Alex's sequencing (2026-12-16, after T3):* T9 ✅ → T10 (the `Main`/runnables discussion, now a ticket) → T4 →
 T5 → T6 → T7 (with B39) → T8. *(Amended 2026-12-19: the discussion on the collector's `Main` and its
@@ -303,11 +308,11 @@ threads steady.
 **Housekeeping (Alex's, open 2026-12-16):** delete `/etc/tradebench/market-data.env.pre-e10t3` and `.e10t3` on the box after a day;
 delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16). *2026-12-19: the box's `.pre-e10t3` and `.e10t3` copies removed with T9's clean-up; the branch still listed locally and in the local `origin` refs.*
 
-## T4 — Live market add and remove on a running key ⬜
+## T4 — Live market add and remove on a running key 🔶 (started 2026-12-19; the design nod posed, not ruled; the branch not cut)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T10
+**Type** build · **Branch** `—` · **Started** 2026-12-19 · **Blocked by** —
 
-*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.* *Blocked by T10 from 2026-12-19: the discussion was held and made a ticket (D44); T10's own PR and `v0.2.6` land first (R5), so T4's release has one suspect. T10's R6 is handed to this nod: the sweep thread owns the stream's handles, so T4's subscribe and unsubscribe likely hand to the supervisor's thread — T10 leaves room for that and decides nothing.*
+*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.* *Blocked by T10 from 2026-12-19: the discussion was held and made a ticket (D44); T10's own PR and `v0.2.6` land first (R5), so T4's release has one suspect. T10's R6 is handed to this nod: the sweep thread owns the stream's handles, so T4's subscribe and unsubscribe likely hand to the supervisor's thread — T10 leaves room for that and decides nothing.* *Started 2026-12-19: T10 merged that day (PR #41, merge `72e174d`, `v0.2.6`), and with the bundled release (Alex, 2026-12-19 — T4–T7 ship together as `v0.3.0`, §Epic shape) T4 no longer waits on `v0.2.6`'s deploy — the block lifted; its design nod (D13) posed the same day and being presented to Alex, not ruled; the branch to be cut from main once the nod rules.*
 
 **What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
 an added market's pair (prices and candles) subscribed on the live connection, a removed market's
@@ -473,8 +478,9 @@ key (which one is Alex's call); a market added mid-session on a running key with
 ticks continuous; the restore drill per key (the runbook §6); the runbook updated for adding a key and
 adding a market.
 
-**For the nod:** whether T1 and T7 must be merged before the tag (Alex's call — the build order puts
-only T6 in front); the deploy's window (a weekend, as `v0.2.0` and `v0.2.1`); B14 if the added market is
+**For the nod:** ~~whether T1 and T7 must be merged before the tag (Alex's call — the build order puts
+only T6 in front)~~ *answered 2026-12-19 (Alex): the release bundles T4, T5, T6 and T7, each merged to main as done —
+T7 is in `v0.3.0`; T1 shipped already in `v0.2.2`*; the deploy's window (a weekend, as `v0.2.0` and `v0.2.1`); B14 if the added market is
 a key's third.
 
 **DoD:** the board row.
@@ -569,7 +575,7 @@ below `v0.2.5`. The doctrine review pass-with-findings, all four addressed; merg
 traded); the first real new-layout files 2026-12-21 00:10Z, for Sunday's open. **Housekeeping (Alex's):** delete the branches
 `e10-t9-lake-layout` and `e10-t9-b44-cleanup`.
 
-## T10 — The collector's entry point 🔶 (started 2026-12-19; the `Main`/runnables discussion its design nod, held 2026-12-19, Alex — D13, D44)
+## T10 — The collector's entry point 🔶 (started 2026-12-19; the `Main`/runnables discussion its design nod, held 2026-12-19, Alex — D13, D44; merged 2026-12-19 — PR #41, merge `72e174d`, `v0.2.6`; not deployed)
 
 **Type** build · **Branch** `e10-t10-entry-point` (cut from main `0c93346`, 2026-12-19) · **Started** 2026-12-19 · **Blocked by** —
 
@@ -578,6 +584,19 @@ making main cleaner"), sequenced 2026-12-16 after T9 and before T4 as "not a tic
 into this ticket. The discussion was its design nod (D13). Record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`
 (CLOSED); decision **D44**. Blocks T4 (R5). Built on the branch 2026-12-19 (`4eaa452` the code, `2243fad` the docs);
 doctrine review pass-with-findings, all addressed (`fe5eb88`); PR #41 open, awaiting Alex's review; not deployed.*
+
+*Merged 2026-12-19: PR #41, merged by Alex — GitHub stamps 15:45:00Z — merge `72e174d`; `build`, `web` and GitGuardian
+green on the head `392b4c9`; tagged **`v0.2.6`** — the release build failed on its first run (Maven Central answered
+`429 Too Many Requests` fetching the DuckDB jar — not the code) and passed on the re-run. **D44 amended** the same day
+(main `951b519`; Alex, at PR #41's review: "yes watch the event writer too") — the event writer watched like the jobs
+thread: capture runs on, an `ERROR` line every heartbeat. **Not deployed:** 🔶 until `v0.2.6` is deployed and the live
+check is clean (the DoD's last item).*
+
+*The deploy's timing (Alex, 2026-12-19 — replaces R5's "on a weekend" for T10):* "okay wait till monday … we will see how
+mondays performs, and then if we need to do a deploy midweek we can do it after 10:00pm". `v0.2.6` waits for Monday
+2026-12-21's check of the first new-layout archive (00:10Z — the first written by `v0.2.5` with real data), then deploys
+midweek after 22:00 UTC, the quiet window (as `v0.2.4`, 2026-12-15 22:15Z) — not on a weekend. Deploying first would
+have `v0.2.6` write Monday's archive and leave two suspects if it failed.
 
 **What it is:** `Main` had grown into a second composition root that also parsed configuration and ran threads (the
 session record's "Why now"); T5 makes it the per-key child and T4 adds a reconciler to it. Split it before either lands,
@@ -600,7 +619,8 @@ concerned with the complexity in main"):
 - **R4 — The name is `ApiKeyCapture`**, over `KeyCollector` (Alex: "a key can be anything" — it names the broker
   credential), in `marketdata.app`. T5's launcher runs one `ApiKeyCapture` per IG API key.
 - **R5 — Its own ticket and PR before T4;** released alone as `v0.2.6` on a weekend with markets shut, so T4's release
-  has one suspect.
+  has one suspect. *(2026-12-19, Alex: the deploy midweek after 22:00 UTC, after Monday 2026-12-21's archive check, not on
+  a weekend; and T4 ships in the bundled `v0.3.0` with T5–T7, so it no longer waits on `v0.2.6`'s deploy.)*
 - **R6 — Left to T4's nod:** the sweep thread owns the stream's handles, so T4's subscribe/unsubscribe likely hand to the
   supervisor's thread; T10 leaves room for that, decides nothing.
 
