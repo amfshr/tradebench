@@ -4,7 +4,7 @@ import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.core.domain.Tick;
 
 /**
- * Where captured market data lands; T3 writes JSONL, T4 swaps in the database writer. Market
+ * Where captured market data lands: the database ({@link PostgresStore}). Market
  * data only (decision #1) — service events and bar gaps go to the observability seams, never
  * here.
  */

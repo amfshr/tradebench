@@ -333,7 +333,7 @@ ends in one of three ways — the **time budget** (`giveUpAfter`, checked every 
 does not depend on how often a detector re-fires), the rebuild **ceiling** as a cap, or
 `stream.rebuild()` reporting that the broker **rejected the configuration** (never climb a
 ladder against a lockout). Each writes `FEED_DEAD` with a `reason`, latches, and calls
-`onExhausted` — an injected `Runnable` that in `Main` is `exit(1)`: a deliberate stop with a
+`onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `exit(1)`: a deliberate stop with a
 written record, restarted from a clean slate by the process supervisor under any restart
 policy. It is not a crash loop: boot retries a merely-unreachable IG under the login gate,
 within the same budget, and fails loud on a rejected configuration or an exhausted budget. A
@@ -353,7 +353,7 @@ over the `IgSessions` and `StreamTransport` seams — and `MarketFreshness` to t
 `Buffers`, which stamps each market's last arrival on the monotonic clock as it queues it.
 The control loop has one back-edge — the stream reports status and subscription outcomes to
 the Supervisor as a `StreamObserver` — and `CaptureAssembly.compose` ties it off with a single
-`bind()`; `Main`, the composition root, only reads the environment and hands it the ports. In tests
+`bind()`; `ApiKeyCapture` hands it the ports, read from the environment by `CollectorConfig`. In tests
 they are fakes — and *that is the point*. Because every effect is
 a seam and every core takes a `long` clock, `SupervisorTest` drives `sweep()` directly with a
 `FakeClock` and asserts on recorded events and fake rebuild/resubscribe counts: more than forty whole

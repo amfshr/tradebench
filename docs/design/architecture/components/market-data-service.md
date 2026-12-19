@@ -2,22 +2,25 @@
 
 **What it is.** Tradebench's first deployed artifact (D2): a standalone service that streams
 IG ticks + sealed 1m bars into Postgres, losslessly and self-reportingly (the daily heal +
-Parquet archive is **T6-era, planned**). The composition root is plain `Main` today; Spring
-enters at T6. *Built through E1-T5 and T9 — the resilience belt (PR #12, 2026-10-04) and the sink's
+Parquet archive is **T6-era, planned**). The entry point is plain `Main` — no Spring, ever (D33). *Built through E1-T5 and T9 — the resilience belt (PR #12, 2026-10-04) and the sink's
 hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
 
 ## Package map
 
-- **`app`** (`Main`): the composition root — reads env, takes the single-instance lock
-  *before any IG contact*, wires the graph (`bind → start → watch → threads`), runs the 60s
-  heartbeat (publishes `capture_status`; exits 1 if the pump or the supervisor thread dies),
-  starts the REST pacer at a conservative 10/min and lets discovery set the real budget after
-  login.
+- **`app`** (D44): `Main` reads as config → open → shutdown hook → run. `CollectorConfig` reads and
+  checks the environment once (every refusal before anything opens; its text names settings, never
+  values); `ApiKeyCapture` is everything one IG API key runs — `open` migrates, takes the
+  single-instance lock *before any IG contact* and composes the graph (`CaptureAssembly`, the daily
+  jobs, the REST pacer at a conservative 10/min), `run` boots, starts the workers, lets discovery set
+  the pacer's real budget after login and runs the 60s heartbeat (publishes `capture_status`), `stop`
+  is the shutdown hook's ordered body; `Workers` owns the threads (the pump or the supervisor dead
+  exits 1; the event writer or the jobs dead is an ERROR line every beat); `ConsoleLog` is every
+  line, to the console and java.util.logging.
 - **`ingest`**: `StreamAdapter` (anti-corruption to `core` domain), `Buffers` (the two
   criticality-split queues — bars unbounded/sacred, ticks 100k shed-oldest/counted), `Pump`
   (single consumer, bars-first, peek→write→remove ack-after-apply).
-- **`store`**: `CaptureStore` seam with `PostgresStore` (real path, market data only) +
-  `JsonlStore` (evidence); `PostgresObservabilityStore` (`EventLog` / `GapStore` / `StatusStore`
+- **`store`**: `CaptureStore` seam with `PostgresStore` (market data only; the jsonl evidence
+  store retired, D44); `PostgresObservabilityStore` (`EventLog` / `GapStore` / `StatusStore`
   — service events, bar gaps, `capture_status`; a pooled connection per write);
   `SingleInstanceLock` (dedicated non-pooled session); Flyway migrations; the schema drift gate.
 - **`supervise`** (T5): the pure resilience cores (`StalenessWatchdog`, `StuckSubstateEscalator`,
@@ -41,7 +44,7 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
 `TRADEBENCH_INSTANCE`, `TRADEBENCH_STREAMS_FILE` and `TRADEBENCH_KEY` — what the process streams is its key's streams in the
 streams file (E10-T3: owner, environment `demo`|`live`, markets — the stream contract and its rules are shared, in
 `core`'s `core.streams`; `StreamSource` is the seam `control-service` replaces in
-E9-T8; `TRADEBENCH_USER`, `_EPICS` and `_IG_ENV` retired and refused if set) — `TRADEBENCH_SINK` (jsonl|db),
+E9-T8; `TRADEBENCH_USER`, `_EPICS` and `_IG_ENV` retired and refused if set, as are `TRADEBENCH_SINK` and `_CAPTURE_DIR`, D44) —
 `TRADEBENCH_DB_*`, IG creds via `IG_DEMO_*` / `IG_LIVE_*`, and the archive's bucket — all five of
 `TRADEBENCH_ARCHIVE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` or none (E1-T6).
 No machine-specific code defaults.

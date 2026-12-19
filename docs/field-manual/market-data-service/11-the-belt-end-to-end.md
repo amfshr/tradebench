@@ -114,7 +114,7 @@ with its wall-clock and awake-clock lengths and whether the server replayed what
 
 **Give up** (`FEED_DEAD`): one row with its reason — `budget`, `ceiling`, `fatal_config` (IG
 rejected the credentials or account: never climb a ladder against a lockout), or `fatal` (an
-exception on the sweep thread) — then the sweep stops and `Main` exits 1 from its own thread. The
+exception on the sweep thread) — then the sweep stops and `ApiKeyCapture` exits 1 from its own thread. The
 process supervisor restarts us; the restart counter and the row are the evidence. The belt does
 not try forever by design: "a deliberate stop with a written record, not a crash loop".
 
@@ -249,7 +249,7 @@ exit, because nobody can take a lock from a database that is down (E1-T13, D28).
 
 ## 7. A day in the life
 
-**Boot.** `Main` reads the environment, migrates the schema, takes the lock, composes the pipeline,
+**Boot.** `Main` reads the environment (`CollectorConfig`), migrates the schema, takes the lock, composes the pipeline,
 and only then logs into IG and connects. The SDK reports `CONNECTING → CONNECTED:STREAM-SENSING →
 CONNECTED:WS-STREAMING` within a few seconds; the escalator's stopwatch starts at the first and
 clears at the last. Both legs of every market subscribe and confirm; each market's first PRICE

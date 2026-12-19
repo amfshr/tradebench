@@ -1,0 +1,259 @@
+package dev.amfshr.tradebench.marketdata.app;
+
+import java.io.IOException;
+import java.net.URI;
+import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+
+import org.jspecify.annotations.Nullable;
+
+import io.opentelemetry.api.GlobalOpenTelemetry;
+
+import dev.amfshr.tradebench.core.time.SystemClock;
+import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
+import dev.amfshr.tradebench.ig.rest.IgRestClient;
+import dev.amfshr.tradebench.ig.rest.RequestPacer;
+import dev.amfshr.tradebench.ig.session.IgSessionManager;
+import dev.amfshr.tradebench.ig.session.IgSessions;
+import dev.amfshr.tradebench.ig.session.LoginRateGate;
+import dev.amfshr.tradebench.ig.stream.LightstreamerTransport;
+import dev.amfshr.tradebench.ig.time.Sleeper;
+import dev.amfshr.tradebench.marketdata.archive.ArchiveLayout;
+import dev.amfshr.tradebench.marketdata.archive.Archiver;
+import dev.amfshr.tradebench.marketdata.archive.S3ObjectStore;
+import dev.amfshr.tradebench.marketdata.events.LogLine;
+import dev.amfshr.tradebench.marketdata.heal.Healer;
+import dev.amfshr.tradebench.marketdata.heal.IgHistory;
+import dev.amfshr.tradebench.marketdata.heal.RetryingCandleSource;
+import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.jobs.DailyJobs;
+import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
+import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
+import dev.amfshr.tradebench.marketdata.jobs.JobTuning;
+import dev.amfshr.tradebench.marketdata.jobs.JobsRunner;
+import dev.amfshr.tradebench.marketdata.metrics.JobMetrics;
+import dev.amfshr.tradebench.marketdata.store.BestEffortEventLog;
+import dev.amfshr.tradebench.marketdata.store.Database;
+import dev.amfshr.tradebench.marketdata.store.PostgresArchiveStore;
+import dev.amfshr.tradebench.marketdata.store.PostgresHealStore;
+import dev.amfshr.tradebench.marketdata.store.PostgresJobRunStore;
+import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
+import dev.amfshr.tradebench.marketdata.store.PostgresStore;
+import dev.amfshr.tradebench.marketdata.store.SingleInstanceLock;
+import dev.amfshr.tradebench.marketdata.supervise.PacerDiscovery;
+import dev.amfshr.tradebench.marketdata.supervise.Tuning;
+
+/**
+ * Everything the collector runs for one IG API key (D44): its one streaming connection, its markets stored, healed and
+ * archived, and its heartbeat. {@link #open} migrates the database and takes the single-instance lock before any IG
+ * contact, then composes the pipeline ({@link CaptureAssembly}) and the daily jobs; {@link #run} boots the stream,
+ * starts the workers and beats until a fatal exit; {@link #stop} is the shutdown hook's body. A fatal condition exits the
+ * process for its supervisor to restart.
+ */
+final class ApiKeyCapture {
+
+    /** Points of the week's 10,000 the daily heal never spends: kept for manual heals (E9-T8) and anything else that
+     * shares the key's historical allowance. */
+    static final long HEAL_ALLOWANCE_RESERVE = 2_000;
+
+    static final String PUMP = "capture-pump";
+    static final String SUPERVISOR = "capture-supervisor";
+    static final String EVENTS = "capture-events";
+
+    private final String instance;
+    private final Consumer<String> log;
+    private final Database database;
+    private final SingleInstanceLock lock;
+    private final PostgresObservabilityStore observability;
+    private final JobsRunner jobs;
+    private final CaptureAssembly capture;
+    private final IgSessionManager sessions;
+    private final IgRestClient rest;
+    private final RequestPacer pacer;
+    private final SystemClock clock;
+    private final @Nullable URI pingUrl;
+    private final Workers workers = new Workers();
+
+    private ApiKeyCapture(CollectorConfig config, Consumer<String> log) {
+        this.instance = config.instance();
+        this.log = log;
+        this.pingUrl = config.pingUrl();
+        String user = config.keyAssignment().user();
+        List<String> epics = config.keyAssignment().markets();
+        int streams = config.keyAssignment().streams().size();
+        log.accept("streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
+                + " in " + config.igEnvironment().name().toLowerCase(java.util.Locale.ROOT) + " for " + streams
+                + " stream" + (streams == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
+        // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
+        CaptureAssembly.Telemetry telemetry = new CaptureAssembly.Telemetry(
+                GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, config.source());
+        clock = new SystemClock();
+
+        CollectorConfig.DbConfig db = config.db();
+        database = Database.connect(db.url(), db.user(), db.password(), db.migrator());
+        lock = SingleInstanceLock.acquire(database);
+        observability = new PostgresObservabilityStore(
+                database.dataSource(), user, config.source(), instance);
+        log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value (G1)
+
+        JdkHttpTransport http = new JdkHttpTransport();
+        pacer = new RequestPacer(RequestPacer.CONSERVATIVE_START,
+                clock::monotonicNanos, Sleeper.SYSTEM); // discovery sets the real budget after login
+        sessions = new IgSessionManager(http, config.igEnvironment(), config.credentials(), pacer,
+                new LoginRateGate(clock::monotonicNanos, Sleeper.SYSTEM));
+        rest = new IgRestClient(http, config.igEnvironment(), config.credentials(), pacer);
+        // The daily heal (E1-T6): stopped first at shutdown, so a heal in flight is interrupted before the stores it
+        // writes to close.
+        List<DayPhase> phases = new ArrayList<>();
+        phases.add(new Healer(new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
+                instance), new RetryingCandleSource(new IgHistory(healSessions(sessions), rest::minuteCandlesBetween), 3,
+                        Duration.ofSeconds(2)),
+                clock, 720, HEAL_ALLOWANCE_RESERVE));
+        CollectorConfig.ArchiveConfig archive = config.archive();
+        if (archive != null) {
+            PostgresArchiveStore archiveStore = new PostgresArchiveStore(database.dataSource(), user, config.source());
+            phases.add(new Archiver(archiveStore, new S3ObjectStore(archive.endpoint(), archive.region(),
+                    archive.bucket(), archive.accessKeyId(), archive.secretAccessKey()),
+                    new ArchiveLayout(archiveStore.userId(), ArchiveLayout.feedOf(config.source()))));
+            log.accept("daily job: heal, then archive to the configured bucket"); // never its name: an .env value (G1)
+        } else {
+            log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box");
+        }
+        jobs = new JobsRunner(new DailyJobs(clock, epics, phases,
+                countedRuns(telemetry, epics, phases.stream().map(DayPhase::name).toList(),
+                        new PostgresJobRunStore(database.dataSource(), user, config.source(), instance)),
+                JobTuning.playbook(), log), JobTuning.playbook().wake(), log);
+
+        capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
+                clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
+                Tuning.playbook(), sessions, new LightstreamerTransport(),
+                new PostgresStore(database.dataSource(), user, config.source()), observability, observability,
+                observability, log,
+                () -> exitLoud("FATAL: recovery exhausted — the feed is dead"),
+                cause -> exitLoud("FATAL: capture pump died — capture is void from here;"
+                        + " cause: " + cause),
+                Buffers.DEFAULT_TICK_CAPACITY,
+                telemetry));
+        enlist(workers, capture, jobs::died);
+    }
+
+    /** Opens the key's capture: the database migrated and the lock held before any IG contact, the pipeline composed,
+     * its workers created but not started. */
+    static ApiKeyCapture open(CollectorConfig config, Consumer<String> log) {
+        return new ApiKeyCapture(config, log);
+    }
+
+    /** The workers and what each one's death means (D44): the pump and the sweep are capture and its resilience, so
+     * their death ends the process; the event writer's and the daily jobs' leave capture running, said every beat. */
+    static void enlist(Workers workers, CaptureAssembly capture, BooleanSupplier jobsDied) {
+        workers.thread(PUMP, capture.pump, true, () -> "capture pump died — capture is void from here"
+                + (capture.pump.failure() != null ? "; cause: " + capture.pump.failure() : ""));
+        workers.thread(SUPERVISOR, capture.supervisor, true, () -> "capture supervisor died — resilience is void from here");
+        workers.thread(EVENTS, capture.events, false,
+                () -> "event writer died — service events queue and then drop until a restart");
+        workers.watch(() -> !jobsDied.getAsBoolean(),
+                () -> "jobs runner died — the daily heal and archive are void until a restart");
+    }
+
+    /** Boot, start the workers, then beat every {@link CaptureAssembly#HEARTBEAT} until a fatal exit. */
+    void run() throws IOException, InterruptedException {
+        capture.boot();
+        workers.start();
+        jobs.start();
+        // Log-only: discovery runs once, here at boot, so a refused breadcrumb is a console line,
+        // never a heartbeat term (doctrine review 2026-10-10, finding 3).
+        new PacerDiscovery(rest::applicationAllowance, pacer::setPerMinute,
+                new BestEffortEventLog(capture.metrics.counting(observability), log), log, clock)
+                .discover(sessions.current());
+
+        DeadManPing ping = pingUrl == null ? null : new DeadManPing(pingUrl, log);
+        log.accept(pingUrl == null ? "dead-man ping off — no TRADEBENCH_PING_URL set"
+                : "dead-man ping on — once a heartbeat");
+        Heartbeat heartbeat = new Heartbeat(this::verifyLock, capture.probe::publish, ping == null ? null : ping::ping,
+                capture::summary, log);
+        while (true) {
+            Sleeper.SYSTEM.sleep(CaptureAssembly.HEARTBEAT);
+            String fatal = workers.check(log); // the backstop — a dying pump has normally exited already
+            if (fatal != null) {
+                log.accept(fatal);
+                System.exit(1);
+            }
+            heartbeat.beat();
+        }
+    }
+
+    /** The shutdown hook's body, in order: the jobs, then the pipeline ({@link CaptureAssembly#shutdown}), then — only if
+     * the pump stopped — the lock and the database. */
+    void stop() {
+        log.accept("shutting down");
+        try {
+            if (!jobs.stop(Workers.JOIN)) {
+                log.accept(LogLine.warn("jobs did not stop within 5s — a heal may be mid-write; its row is not recorded"));
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
+        boolean pumpStopped = capture.shutdown(
+                () -> {
+                    workers.interrupt(SUPERVISOR);
+                    return workers.join(SUPERVISOR);
+                },
+                () -> workers.join(PUMP),
+                () -> workers.join(EVENTS));
+        if (pumpStopped) {
+            closeQuietly(lock);
+            closeQuietly(database);
+        }
+        log.accept(capture.summary());
+    }
+
+    /** The lock's session dies with the database restart the sink holds through (D28); a live session still holds it, a
+     * dead one is replaced, a refusal means another instance took it while ours was gone — fail closed, the newcomer runs
+     * (E1-T13, re-review finding 1). */
+    private void verifyLock() {
+        try {
+            switch (lock.verify()) {
+                case HELD -> { }
+                case REACQUIRED -> log.accept(LogLine.warn("advisory lock re-acquired on a fresh session — the"
+                        + " database restarted under us and took the old session with it"));
+                case UNVERIFIABLE -> log.accept(LogLine.warn("advisory lock unverifiable — the database is"
+                        + " unreachable, so nobody can take it either; asking again next heartbeat"));
+            }
+        } catch (IllegalStateException refused) {
+            log.accept("FATAL: " + refused.getMessage()
+                    + " — it was taken while our session was gone");
+            System.exit(1);
+        }
+    }
+
+    /** Fail loud and leave: the process supervisor restarts us. Off the calling thread, because the shutdown hook joins
+     * the worker threads and a thread parked inside Runtime.exit never finishes — the join would time out every time. */
+    private void exitLoud(String message) {
+        log.accept(message + "; exiting for the process supervisor to restart");
+        new Thread(() -> System.exit(1), "capture-exit").start();
+    }
+
+    private void closeQuietly(AutoCloseable closeable) {
+        try {
+            closeable.close();
+        } catch (Exception e) {
+            log.accept(LogLine.warn("close failed: " + e));
+        }
+    }
+
+    /** The job-run record, counted on its way in (E1-T16): the jobs panels read what this wrapper sees. */
+    static JobRunStore countedRuns(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs,
+            JobRunStore store) {
+        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs).counting(store);
+    }
+
+    /** The heal's sessions: the current one, or — on a retry — the failure path, which validates the token and logs in
+     * fresh only if it is dead (a retry must never reuse a dead session). */
+    static IgHistory.Sessions healSessions(IgSessions sessions) {
+        return afterFailure -> afterFailure ? sessions.afterFailure() : sessions.current();
+    }
+}

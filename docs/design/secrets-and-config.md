@@ -73,8 +73,8 @@
 - `TRADEBENCH_STREAMS_FILE`, `TRADEBENCH_KEY` — the streams' file and the key this process runs (E10-T3). The stream
   file holds no secret (an unknown field refuses it); a key's IG credentials are its own env file,
   `/etc/tradebench/keys/<key>.env`, injected by compose until T5's launcher injects them.
-- `TRADEBENCH_*` for all service config (`_CAPTURE_DIR`; later `_DB_URL`,
-  `_DB_PASSWORD`, `_SMTP_*`, `_MASTER_KEY`).
+- `TRADEBENCH_*` for all service config (`_DB_URL`, `_DB_PASSWORD`; later `_SMTP_*`,
+  `_MASTER_KEY`).
 - Source attribution follows the environment automatically (`ig-stream-demo` /
   `ig-stream-live`) — captured data always knows which wire it came from (PRD §7).
 

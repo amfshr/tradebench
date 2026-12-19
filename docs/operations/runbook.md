@@ -135,7 +135,9 @@ untouched, so `rollback.sh` still means the release before the running one.
 A release only ever adds Flyway migrations, so an older collector runs against a newer schema only if no
 migration broke it — check the release notes before rolling back across a migration. **Never below `v0.2.5`:** an
 earlier collector archives outside the lake's `user=…/` folders, where the mirror and the restore never look — fix
-forward instead.
+forward instead. **Across `v0.2.6`** (E10-T10, D44): from `v0.2.6` the collector refuses `TRADEBENCH_SINK`, and
+`v0.2.5` requires it — rolling back from `v0.2.6` to `v0.2.5`, put `TRADEBENCH_SINK='db'` back in
+`/etc/tradebench/market-data.env` first.
 
 ## 5. Rotating a secret
 
@@ -242,6 +244,6 @@ collector came back (§2).
 | alarming, the box up, the container restarting | the collector exits (`FEED_DEAD`, a config refusal) | `logs market-data` — the `FATAL:` line says why; a config refusal names the variable |
 | a `job_runs` row `failed` | a heal or an archive failed | its `detail` says why (`error`) and, for a heal that failed part-way, what it had already healed and spent; it retries on its own (1 h, then doubling) — act only if it keeps failing |
 | a `WARN ` or `ERROR ` line — on the console, or in the operations dashboard's *Warnings and errors* panel | the collector said something needs a look (D37) | read the line — it names what failed; an `ERROR ` is work lost or not recoverable on its own, a `WARN ` something degraded that the collector is riding out |
-| no `job_runs` row for yesterday | the daily job never ran | the collector was down past 00:10 UTC, or the jobs thread died (a `FATAL: jobs runner died` line) — restart the collector; the job catches up |
+| no `job_runs` row for yesterday | the daily job never ran | the collector was down past 00:10 UTC, or the jobs thread died (an `ERROR jobs runner died` line, repeated every heartbeat) — restart the collector; the job catches up |
 | a `MARKET_QUARANTINED` in the operations dashboard's *Problems* panel (and a `WARN belt` line) | IG refused one market's subscription while another market streamed: the belt unsubscribed that market alone | its ticks stop until the collector restarts — a quarantine is never lifted inside a process; restart once the rejection's reason (the row's `code`/`message`) is understood. The heal backfills its bars, never its ticks |
 | `sinkFailures` above 0 | Postgres blinked and the sink held through it | nothing, if `written` caught up; the episode is a `sink_failure` row |

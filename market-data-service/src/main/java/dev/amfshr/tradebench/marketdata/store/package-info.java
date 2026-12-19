@@ -1,4 +1,4 @@
-/** The write path: capture store seam + Postgres/JSONL implementations, migrations, lock (D14 null-marked). */
+/** The write path: capture store seam + its Postgres implementation, migrations, lock (D14 null-marked). */
 @NullMarked
 package dev.amfshr.tradebench.marketdata.store;
 

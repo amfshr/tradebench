@@ -79,9 +79,9 @@ class DeadManPingTest {
 
     @Test
     void noUrlLeavesThePingOff() {
-        assertEquals(null, Main.pingUrl(java.util.Map.of()));
+        assertEquals(null, CollectorConfig.pingUrl(java.util.Map.of()));
         assertEquals("https://hc-ping.example/a-synthetic-check",
-                Main.pingUrl(java.util.Map.of("TRADEBENCH_PING_URL", "https://hc-ping.example/a-synthetic-check")).toString());
+                CollectorConfig.pingUrl(java.util.Map.of("TRADEBENCH_PING_URL", "https://hc-ping.example/a-synthetic-check")).toString());
     }
 
     private URI serve(int status) {

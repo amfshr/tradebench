@@ -47,7 +47,7 @@
   market-data-service: `app` / `ingest` / `store`, with `supervise` / `coverage` / `eod`
   seats reserved); **a class never repeats its package name as a redundant prefix**
   (`ingest.Buffers`, not `ingest.IngestBuffers`; role *suffixes* like `store.PostgresStore`
-  are fine); stores are named role-with-technology (`PostgresStore`, `JsonlStore` — the
+  are fine); stores are named role-with-technology (`PostgresStore`, `S3ObjectStore` — the
   `JdkHttpTransport` pattern).
 - **Nesting rule:** nest types that form one contract with no independent life (the
   `StreamTransport` seam family — JDK precedent: `Flow`, `Map.Entry`); top-level for anything

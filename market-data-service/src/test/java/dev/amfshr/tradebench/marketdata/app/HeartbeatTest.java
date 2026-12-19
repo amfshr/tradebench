@@ -21,9 +21,9 @@ class HeartbeatTest {
     }
 
     @Test
-    void anInstanceWithNoLockOrNoPingSkipsThoseSteps() {
-        new Heartbeat(null, () -> did.add("publish"), null, () -> "ticks=1", line -> did.add("log " + line)).beat();
+    void anInstanceWithNoPingSkipsThatStep() {
+        new Heartbeat(() -> did.add("lock"), () -> did.add("publish"), null, () -> "ticks=1", line -> did.add("log " + line)).beat();
 
-        assertEquals(List.of("publish", "log ticks=1"), did);
+        assertEquals(List.of("lock", "publish", "log ticks=1"), did);
     }
 }
