@@ -8,7 +8,7 @@ the other half of the at-least-once bargain from chapter 4.
 
 - **Seam** — an interface placed exactly where you want to be able to swap implementations
   without the caller noticing. Role-named (what it *is for*), while implementations are
-  named for what they *are* (`PostgresStore`, `JsonlStore`) — the repo's naming rule
+  named for what they *are* (`PostgresStore`) — the repo's naming rule
   (tech-notes §4).
 - **Idempotent write** — a write that can be applied twice with the same end state as
   once. The absorber for at-least-once redelivery.
@@ -23,9 +23,10 @@ the other half of the at-least-once bargain from chapter 4.
 
 ## The concept
 
-The seam earns its place twice. Today it lets T3 and T4 coexist: `TRADEBENCH_SINK=jsonl`
-writes evidence files, `db` writes the real path, and `Pump` cannot tell —
-*that it cannot tell is the point*. Tomorrow it is where fan-out slots in: architecture
+The seam earned its place first by letting E1-T3's evidence files and T4's Postgres path
+coexist with a `Pump` that could not tell them apart — *that it cannot tell is the point*
+(the files are retired, D44: the collector always writes to Postgres). Tomorrow it is where
+fan-out slots in: architecture
 §3.5's plan is a composite store (persist to Postgres first, then best-effort publish to
 the bus) dropped into this exact socket, with the pump, queues and ack chain untouched.
 
@@ -39,12 +40,7 @@ today, the REST healer at T6, a backfill import in a year.
 
 All in `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/store/`.
 
-**`JsonlStore`** — the T3 evidence path, kept honest: one JSON object per line, and the
-*first* line is a `meta` record naming user, source, instance, epics and start time — the
-attribution travels inside the file (P8: source-attributed always). BigDecimals serialise
-at their exact wire scale (D36), which is what makes the files usable as golden evidence.
-
-**`PostgresStore`** — the real path. Its constructor is a fail-closed gate: it resolves
+**`PostgresStore`** — the write path. Its constructor is a fail-closed gate: it resolves
 `user_id` and `source_id` by name and throws `unknown source … refusing to invent one`
 if the seeds don't know them (P9). Users and sources are *configuration truth* — seeded
 in the migration, never auto-created. Instruments are the deliberate exception

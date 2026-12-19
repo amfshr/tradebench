@@ -44,12 +44,12 @@ one born only to exit — plus the Lightstreamer SDK's own internal pool:
 
 | Thread | Born where | Does |
 |---|---|---|
-| `main` | JVM | builds the object graph (`app/Main.main` → `CaptureAssembly.compose`), then becomes the heartbeat loop: sleep 60s, check the pump and the supervisor are alive, re-verify the single-instance lock (chapter 6), publish `capture_status`, log honest counters |
-| `capture-pump` | `Main` (`new Thread(capture.pump, "capture-pump")`) | the single consumer: drains queues into the store — chapter 4 |
-| `capture-supervisor` | `Main` | the resilience belt's sweep, every second — the service book's chapter 8 |
-| `capture-events` | `Main` | the Tier-2 event writer: drains the Supervisor's bounded event queue into Postgres, so the sweep never waits on a write (D29 (3)) |
+| `main` | JVM | reads the config and builds the object graph (`app/Main.main` → `ApiKeyCapture.open` → `CaptureAssembly.compose`), then becomes the heartbeat loop (`ApiKeyCapture.run`): sleep 60s, check the workers (`Workers.check`: the pump or the supervisor dead is fatal; the event writer or the jobs dead is an ERROR line every beat, D44), re-verify the single-instance lock (chapter 6), publish `capture_status`, log honest counters |
+| `capture-pump` | `Workers` (`ApiKeyCapture.enlist`) | the single consumer: drains queues into the store — chapter 4 |
+| `capture-supervisor` | `Workers` | the resilience belt's sweep, every second — the service book's chapter 8 |
+| `capture-events` | `Workers` | the Tier-2 event writer: drains the Supervisor's bounded event queue into Postgres, so the sweep never waits on a write (D29 (3)) |
 | `capture-shutdown` | JVM shutdown hook | dormant until a stop, then the orderly close (`CaptureAssembly.shutdown`) |
-| `capture-exit` | `Main.exitLoud`, on a fatal | born only to call `System.exit(1)` off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
+| `capture-exit` | `ApiKeyCapture.exitLoud`, on a fatal | born only to call `System.exit(1)` off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
 | LS SDK threads | `LightstreamerClient` (inside `LightstreamerTransport.connect`) | not ours — a small pool the SDK manages; owns the socket and delivers every `onItemUpdate`/`onStatusChange` — the callback boundary |
 
 So at steady state **four of ours** are doing work — `main` (the heartbeat), `capture-pump`
@@ -78,20 +78,20 @@ sequenceDiagram
     P->>B: removeBarNow() — ack, strictly after apply
 ```
 
-Two lifecycle behaviours in `app/Main.java` and `app/CaptureAssembly.java` complete the picture:
+Two lifecycle behaviours in `app/ApiKeyCapture.java` and `app/CaptureAssembly.java` complete the picture:
 
-- **Pump death is fatal, loudly** (`Main`'s `onDeath` callback, since E1-T9): if the consumer
+- **Pump death is fatal, loudly** (`ApiKeyCapture`'s `onDeath` callback, since E1-T9): if the consumer
   died of a terminal store failure (the pump captures the cause, chapter 4), capture is void from
   that moment, so the pump reports it at once and the process logs the cause and
-  `System.exit(1)`s from its own thread; the heartbeat's `pumpThread.isAlive()` check is the
+  `System.exit(1)`s from its own thread; the heartbeat's `Workers.check` is the
   backstop. A capture that is silently not persisting is worse than a dead one — P9, fail
   closed and loud. A *blip* is different: the pump holds and retries (chapter 10).
-- **Shutdown order is load-bearing** (`CaptureAssembly.shutdown`, run by `Main`'s hook): stop
+- **Shutdown order is load-bearing** (`CaptureAssembly.shutdown`, run by `ApiKeyCapture.stop` from the shutdown hook): stop
   and join the supervisor *first* — it owns the stream handles — then `control.close()` (stop the
   faucet), then `pump.stop()` and `join(5s)` (the pump's `drainTail`: every queued batch, plus one
   recovery attempt if the sink is broken), only then `sink.close()`; then the event writer is
   stopped, joined and its queue drained right there — the sweep's last words, a `FEED_DEAD` among
-  them, must land; and `Main` closes the lock and the database last. Reverse any pair and you lose
+  them, must land; and `ApiKeyCapture.stop` closes the lock and the database last. Reverse any pair and you lose
   the tail: close the sink first and the drain writes into a closed store; stop the pump first and
   the still-open stream keeps filling queues nobody drains. And if the pump *doesn't* stop within
   5s, the sink is deliberately left open — a close racing a write is worse than a file missing its
@@ -120,5 +120,4 @@ ownership structural.
   fell out of it: breakpoints go on the consumer side of the queues (the pump, the store), or
   you watch the heartbeat counters instead; the callback side gets logging, never pauses.
 - **The 5s join guard** is the honest compromise of shutdown: prefer a lost tail with a
-  logged warning over a corrupt file/store from a close/write race. The JSONL golden-line
-  format (chapter 5) is line-framed partly so a truncated tail damages one line, not the file.
+  logged warning over a corrupt store from a close/write race.

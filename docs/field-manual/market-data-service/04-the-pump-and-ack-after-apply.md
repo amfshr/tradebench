@@ -36,8 +36,8 @@ never-lost half lives here.
 
 Why a *single* consumer? Three reasons. Ordering: one thread draining means bars apply in
 arrival order with no interleaving to reason about. Simplicity at the sink:
-`PostgresStore` and `JsonlStore` get to be plain single-threaded classes — "only the pump
-calls a sink" is a contract, so they need no locks, no thread-safe batching, nothing.
+`PostgresStore` gets to be a plain single-threaded class — "only the pump
+calls a sink" is a contract, so it needs no locks, no thread-safe batching, nothing.
 And criticality: with one consumer, "bars before ticks" is one loop's statement order,
 not a scheduling negotiation between threads.
 
@@ -95,20 +95,20 @@ the `volatile failure` field and exits the loop. It does *not* retry into the br
 the test asserts `barAttempts == 1`, because a re-drain would throw a fresh exception and
 bury the original cause — masking the first error is the sin. It then writes a best-effort
 `DB_ERROR{cause, queued}` (the console learns why capture died), reports through `onDeath`,
-and `Main` exits the process at once with `FATAL: capture pump died` — not a
+and `ApiKeyCapture` exits the process at once with `FATAL: capture pump died` — not a
 heartbeat later; the heartbeat's liveness check is the backstop — fail closed, fail loud (P9).
 
 **Shutdown is a tail drain.** `stop()` just flips `running`; `run()` then drains every queued
 batch and flushes — making one no-wait recovery attempt if the sink is broken at that moment
 (E1-T10 #20) — so the day's last minute, and a backlog, survive a Ctrl-C
-(`PumpTest.stoppedRunStillDrainsTheTail`, the harness's stop scenarios). Main's shutdown hook orders the funeral:
+(`PumpTest.stoppedRunStillDrainsTheTail`, the harness's stop scenarios). `ApiKeyCapture.stop`, the shutdown hook's body, orders the funeral:
 close the stream (stop the faucet), `pump.stop()`, join with a 5-second budget, and only
 then close the sink — never close a sink a pump might still be writing to. A hold notices
 `stop()` within a 250ms slice, and a stop never fires `onDeath`: an exit from inside the
 shutdown hook would deadlock on its own join.
 
 Two small honesty details. The idle branch of `cycle()` calls `sink.flush()` before
-sleeping — quiet moments are when buffered ticks (Postgres batch, JSONL writer buffer)
+sleeping — quiet moments are when buffered ticks (the Postgres batch)
 get pushed to durability, so an idle market is not an unflushed market. And
 `writtenCount()` increments only after `sink.write` returns: the heartbeat's `written=`
 is sink-accepted truth, deliberately a different number from the queues' received

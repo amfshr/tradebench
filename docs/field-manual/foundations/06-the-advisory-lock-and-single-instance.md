@@ -68,11 +68,11 @@ and a Postgres restart ends every session, while an idle connection learns nothi
 next asked (keep-alive and `socketTimeout` only bite during a read). The capture sink holds
 through exactly such a restart (D28), so without a second look the process would stream on for the
 rest of its life holding no lock, and a second launch would be let in. Hence `verify()`, called
-from `Main`'s heartbeat loop every 60s (E1-T13, the re-review's finding 1): a live session still
+from `ApiKeyCapture`'s heartbeat loop every 60s (E1-T13, the re-review's finding 1): a live session still
 holds its lock, so liveness (`isValid`) is the whole check — `HELD`; a dead session is closed and a
 fresh one takes the lock again — `REACQUIRED`; a fresh session that is *refused* means another
 instance took the lock while ours was gone, and `verify()` throws the same `IllegalStateException`
-as `acquire` for `Main` to exit loud — whoever holds the lock runs; and a fresh session that cannot
+as `acquire` for `ApiKeyCapture` to exit loud — whoever holds the lock runs; and a fresh session that cannot
 be opened at all means the database is still down, so nobody can take the lock either —
 `UNVERIFIABLE`, reported and asked again next heartbeat, never an exit (which would drop what the
 sink is holding). The session source is a one-method seam (`SessionSource`,
@@ -84,7 +84,7 @@ config mistake (two terminals, a stray systemd unit), and mistakes should fail w
 named reason (P9) — queueing politely behind the real instance would just hide the
 mistake until it fired at the worst time.
 
-**The ordering rule lives in `app/Main.java`:** in the `db` sink case, the sequence is
+**The ordering rule lives in `app/ApiKeyCapture.java`:** in `open`, the sequence is
 `Database.connect` → `SingleInstanceLock.acquire` → build the store — and only *after*
 all that does the runner log into IG and open a Lightstreamer connection. The loser of
 the lock race must die **before touching the broker**, because the thing being protected
@@ -94,10 +94,6 @@ shared by everything Alex runs. A second capture instance means a second Lightst
 connection and a doubled request pattern on that one shared key — both instances wobble,
 and so does anything else using the account. The lock is single-*writer* discipline
 enforced at the cheapest possible point: before the first byte.
-
-(The `jsonl` sink path takes no lock — each run writes its own timestamped file, so
-there's nothing to contend for. The lock guards the shared things: the database and the
-broker connection.)
 
 The tests, `SingleInstanceLockTest`, are shaped by the scar below:
 

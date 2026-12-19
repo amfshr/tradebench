@@ -52,7 +52,8 @@ re-serves them).
 | Postgres blips while we write an **event/gap/status** row | `PersistenceException` from the observability store | **count and continue** — the belt and the pump never die for a breadcrumb | the breadcrumbs written during the blip | `obsFailures=` / `eventWriteFailures=` / `statusFailures=` in the heartbeat | coverage truth is recomputed from `bars_1m` |
 | Postgres blips while we write a **tick or bar** | a `PersistenceException` the taxonomy calls **retryable** (SQLSTATE 08 / 57 / 53 / 40, or the pool's timeout) | **hold**: bars stay queued, the store keeps its tick batch; back off 5s → 60s; `recover()` re-acquires a pooled connection and re-binds the held ticks; resume. No time budget — the queues bound the hold (ticks shed-oldest at 100 000 ≈ 18 h; bars unbounded) and the moment shedding starts is announced | nothing while the hold is lossless; ticks once the queue sheds | `sinkFailures=` in the heartbeat, the log's narration, `SINK_FAILURE{cause, outageMs, attempts, ticksShed, queuedAtRecovery}` once the episode is proven over — the recovery landing the held batch, or the first write after it; the dead-man alarm (stale `capture_status`) fires meanwhile, correctly | — (nothing to heal while lossless) |
 | Postgres rejects a tick/bar write for a reason that is **not weather** (integrity, schema, authorisation, data, an unknown or missing state) | `PersistenceException.retryable() == false` | **stop at once**: the pump dies, a best-effort `DB_ERROR{cause, queued}` is written, `onDeath` logs the cause, `exit(1)` now — not a heartbeat later | whatever was held | `DB_ERROR` + a FATAL line with the cause, exit 1 | human |
-| The pump or the supervisor thread dies for any other reason | `Main`'s heartbeat: `!thread.isAlive()` | exit 1 | until restart | FATAL line | heal |
+| The pump or the supervisor thread dies for any other reason | the heartbeat's `Workers.check` | exit 1 | until restart | FATAL line | heal |
+| The event writer or the daily jobs die (D44) | the heartbeat's `Workers.check` (`JobsRunner.died()`) | capture runs on — a restart would lose ticks the heal cannot refill | service events (queued, then dropped and counted); the day's heal and archive, until a restart | an ERROR line every heartbeat | human: restart when markets allow |
 
 ## The principles — eight rules and the reason for each
 
@@ -277,7 +278,7 @@ database returns streams beside us until our next check finds the lock taken and
 Recovery ends in exactly three ways, and `FEED_DEAD.detail.reason` names which: **`budget`**
 (ten minutes without streaming since the outage's first rebuild), **`ceiling`** (ten rebuilds,
 the cap), **`fatal_config`** (IG rejected the configuration mid-ladder — stop now, never hammer
-a lockout). Give-up latches: one event, sweeping stops, `onExhausted` runs once — in `Main`,
+a lockout). Give-up latches: one event, sweeping stops, `onExhausted` runs once — in `ApiKeyCapture`,
 a FATAL line and `System.exit(1)`.
 
 What the operator sees, in order: `WATCHDOG_STALE` / `STUCK_SUBSTATE_ESCALATED` /
@@ -355,7 +356,7 @@ in-ticket record.
 
 The table above is executable. The belt's scenario harness (E1-T11) lives in
 `market-data-service/src/test/java/dev/amfshr/tradebench/marketdata/scenario/`: `ScenarioRunner`
-drives the production composition — `CaptureAssembly`, the same wiring `Main` boots — through a
+drives the production composition — `CaptureAssembly`, the same wiring `ApiKeyCapture` boots — through a
 scripted timeline with no threads and no real waiting. Time is a fake clock's and passes only when
 the pump sleeps; each time it moves, the events now due go onto a fake wire, then every sweep that
 fell due runs, then every heartbeat — chapter 2's callback-thread / sweep-thread hand-off, in one

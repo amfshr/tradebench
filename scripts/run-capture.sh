@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# One-shot capture run (T3 DoD test). Reads secrets from .env at repo root — never committed.
+# A local capture run into the configured database (compose: docker compose up -d postgres). Reads secrets from .env at repo root — never committed.
 # TRADEBENCH_DEBUG=1 suspends the JVM on port 5005 for an IntelliJ Remote JVM Debug attach.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -8,12 +8,7 @@ if [[ ! -f .env ]]; then
   exit 1
 fi
 set -a; source .env; set +a
-case "${TRADEBENCH_SINK:-}" in
-  jsonl) sink_vars="TRADEBENCH_CAPTURE_DIR" ;;
-  db)    sink_vars="TRADEBENCH_DB_URL TRADEBENCH_DB_USER TRADEBENCH_DB_PASSWORD" ;;
-  *)     echo "TRADEBENCH_SINK must be 'jsonl' or 'db' in .env" >&2; exit 1 ;;
-esac
-for var in TRADEBENCH_SINK TRADEBENCH_INSTANCE TRADEBENCH_STREAMS_FILE TRADEBENCH_KEY $sink_vars; do
+for var in TRADEBENCH_INSTANCE TRADEBENCH_STREAMS_FILE TRADEBENCH_KEY TRADEBENCH_DB_URL TRADEBENCH_DB_USER TRADEBENCH_DB_PASSWORD; do
   [[ -n "${!var:-}" ]] || { echo "Missing $var in .env" >&2; exit 1; }
 done
 # The key's environment, its markets and its owner are the streams file's (E10-T3); the collector checks the rest at start.
