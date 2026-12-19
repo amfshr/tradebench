@@ -957,6 +957,37 @@ with domain/application/adapter sub-packages; Java modules, `module-info`, as an
 module (`core`, `ig-client`, `market-data-service`); then a mechanical move, no behaviour change, optionally with an ArchUnit-style
 test so the boundaries hold.
 
+**The findings behind it** (Claude's, checked 2026-12-19 on E10-T10's branch):
+- **Two ways of organising, mixed.** Most packages are by feature (`heal`, `archive`, `jobs`, `supervise`), but `store` is by
+  layer — the Postgres adapters for the heal, the archive, the jobs and observability, plus the lock and the database. Reading "the
+  heal" means `heal/` and `store/PostgresHealStore`. This is the strongest argument for the move.
+- **The packages hide almost nothing.** 76 of `marketdata`'s 84 top-level classes are public (all 15 in `supervise`). The move can
+  put real boundaries in: a few public entry points per feature, held by an ArchUnit test.
+- **`supervise` is more than the belt.** It holds the belt's pure cores (`StalenessWatchdog`, `BackoffPolicy`, `ReconnectClassifier`,
+  `WitnessQuarantine`), its shell (`Supervisor`), the IG stream adapter (`IgStreamControl`) and `Tuning` side by side — plus two
+  things that are not the belt: `PacerDiscovery` (REST rate limits) and `HealthProbe` (status publishing).
+
+**Cautions for the session:**
+- **Java has no sub-package visibility.** `belt.core` and `belt.shell` are unrelated packages to the compiler, so a deep tree forces
+  classes public. Prefer one package per feature with a shallow split inside, not deep nesting.
+- **A shared domain package holds only shared values.** Only values several features use go there (`StreamState`, `ServiceEvent`); a
+  value one feature uses (e.g. `heal.OpenGap`) stays in that feature.
+
+**An illustrative target** (a sketch for the session, not a ruling — Claude's recommendation, Alex to rule):
+
+```
+marketdata/
+  app/        entry point, config, workers
+  capture/    stream → queues → pump  (ingest + the capture store)
+  belt/       the resilience belt, its pure cores and its shell
+  heal/       the heal and its Postgres store
+  archive/    the archive, the lake layout, the object store
+  jobs/       the daily schedule
+  telemetry/  metrics, health probe, status
+  domain/     only the values several features share
+  db/         the database, migrations, the lock
+```
+
 **When** (Claude's recommendation, Alex to rule): after E10 closes (T8, `v0.3.0` — the collector's functionality complete for
 multi-user) and **before E9-T8**, when `control-service` starts consuming `core`'s shared contract. Not mid-E10: T4 and T5 rewrite
 `supervise` and `app`, and the move would collide with them. Interim rule: T4's and T5's new classes take a shape the session can keep.
