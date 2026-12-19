@@ -58,6 +58,8 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    `docker compose -f /opt/tradebench/deploy/compose.prod.yaml logs -f market-data`. You want `capturing to the
    configured database (migrated; advisory lock held)`, `daily job: heal, then archive to the configured bucket`,
    `dead-man ping on`, and the stream's `CONNECTED:WS-STREAMING` — and no line starting `WARN ` or `ERROR ` (D37).
+   `deploy.sh`'s "running" only means the container started: a collector that refuses its config exits and restarts in
+   a loop, so the log decides — the `streams:` line, the lock and the connection, or a `FATAL:` naming what is wrong.
    No line names the database URL, the bucket or the IG account: those are `.env` values (G1). The deploy writes the running tag to `/opt/tradebench/deploy/.env`, so
    every later `docker compose` command on the box — this runbook's and the nightly dump's — finds the same image.
 
@@ -170,54 +172,6 @@ Removing a market stops its capture and its daily jobs, so the day of the restar
 healed or archived. So remove it on a day it does not trade (a Saturday), after the 00:10 UTC jobs have worked its
 last trading day: first confirm that day's `heal` and `archive` rows in `job_runs` succeeded (a failed one may still
 be retrying). Its data stays. A market named twice in a stream, or a stream with none, is refused at startup.
-
-### Moving a box onto the streams file (E10-T3 — once, with the release that carries it)
-
-The release before it and this one cannot share an env file: the old one needs `TRADEBENCH_USER`, `_EPICS`,
-`_IG_ENV` and `IG_DEMO_*` in `market-data.env`, and the new one refuses the first three. So **keep the old file**, and
-put it back before any rollback across the move.
-```
-cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.pre-e10t3   # the way back (see below)
-install -d -m 0700 /etc/tradebench/keys
-nano /etc/tradebench/keys/platform-demo.env   # the four IG_DEMO_* lines, moved from market-data.env
-cp /opt/tradebench/deploy/env/streams.example.yaml /etc/tradebench/streams.yaml && nano /etc/tradebench/streams.yaml
-chmod 600 /etc/tradebench/keys/platform-demo.env && chmod 644 /etc/tradebench/streams.yaml
-nano /etc/tradebench/market-data.env
-```
-In `streams.yaml`, the markets `TRADEBENCH_EPICS` named. In `market-data.env`, **delete** `TRADEBENCH_EPICS`,
-`TRADEBENCH_USER`, `TRADEBENCH_IG_ENV` and the four `IG_DEMO_*` lines (the collector refuses to start while any of the
-first three is set — one source of truth), and add `TRADEBENCH_STREAMS_FILE='/etc/tradebench/streams.yaml'` and
-`TRADEBENCH_KEY='platform-demo'`. Then deploy, and watch `logs market-data`: a `streams:` line before the lock says how
-many markets the key streams, for how many streams.
-
-Keep a copy of the moved file as well (`cp -p /etc/tradebench/market-data.env /etc/tradebench/market-data.env.e10t3`),
-so a second attempt is a copy, not the edits again — and never re-run the block above from the top once `streams.yaml`
-holds your markets: its `cp` would overwrite them with the example's.
-
-**The deploy's own signal is the `streams:` line, not `deploy.sh`'s "running".** `deploy.sh` says running once the
-container starts, even if the collector then refuses its config and the container restarts in a loop. So after the
-deploy, read `logs market-data`: a `streams:` line, the lock, `CONNECTED:WS-STREAMING` — or a `FATAL:` naming what is
-wrong. The way back depends on how it went:
-
-- **`deploy.sh` failed and put the old tag back itself** (it says so — compose refused, e.g. the key's env file or
-  `streams.yaml` missing). The old tag is now running on the moved `market-data.env` and cannot start on it. Put the old
-  file back and recreate the container — `up -d`, not `restart`: a restart keeps the environment the container was
-  created with. **Not** `rollback.sh`: a failed deploy never became the current release, so its rollback target is
-  the release *before* the old one.
-  ```
-  cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
-  docker compose -f /opt/tradebench/deploy/compose.prod.yaml up -d market-data
-  ```
-- **`deploy.sh` said running, but there is no `streams:` line** (the collector refused — a `FATAL:` says why), **or you
-  roll back later:** the new release is current, so `rollback.sh` targets the old one:
-  ```
-  cp -p /etc/tradebench/market-data.env.pre-e10t3 /etc/tradebench/market-data.env
-  /opt/tradebench/deploy/rollback.sh
-  ```
-
-Either way the key file and `streams.yaml` can stay where they are: the old compose file reads only `market-data.env`.
-To try again, copy `market-data.env.e10t3` back over `market-data.env` and deploy. Once the new release has run a day,
-delete both copies — the `.pre-e10t3` one holds the IG credentials too.
 
 ## 6. Restoring from a dump
 
