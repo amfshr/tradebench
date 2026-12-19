@@ -131,7 +131,9 @@ reboot                        # only at a root@tradebench-prod prompt — check 
 A deploy that fails part-way puts the box back on the release it replaced and says so; the rollback target is
 untouched, so `rollback.sh` still means the release before the running one.
 A release only ever adds Flyway migrations, so an older collector runs against a newer schema only if no
-migration broke it — check the release notes before rolling back across a migration.
+migration broke it — check the release notes before rolling back across a migration. **Never below `v0.2.5`:** an
+earlier collector archives outside the lake's `user=…/` folders, where the mirror and the restore never look — fix
+forward instead.
 
 ## 5. Rotating a secret
 
