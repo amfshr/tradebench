@@ -155,7 +155,7 @@ public final class ScenarioRunner {
             }
             while (!stopped && now().compareTo(nextHeartbeat) >= 0) {
                 capture.probe.publish();
-                for (String epic : scenario.epics) {
+                for (String epic : capture.markets.now()) { // what the heartbeat publishes: the markets captured now
                     var row = capture.probe.snapshot(epic);
                     observed.heartbeats.add(new Observed.Heartbeat(nextHeartbeat, epic,
                             row.streamState(), row.dbPending()));
@@ -219,6 +219,8 @@ public final class ScenarioRunner {
                 transport.refuseConnects = false;
                 sessions.unreachable = false;
             }
+            case Event.AddMarket(String epic) -> capture.supervisor.change(List.of(), List.of(epic));
+            case Event.RemoveMarket(String epic) -> capture.supervisor.change(List.of(epic), List.of());
             case Event.Stop() -> shutdown("stopped");
         }
     }
