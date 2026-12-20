@@ -16,8 +16,12 @@
 > 2026-12-13); the broker playbook §6–§7 (40 subscriptions a connection; one connection a key).
 > Added 2026-12-19: the session `docs/design/sessions/2026-12-19-the-collectors-entry-point.md` (CLOSED, R1–R6)
 > and **D44** (the collector's entry point — T10).
+> Added 2026-12-20: **D45** (the control-plane pattern — `control-service` owns desired state, a nudge through a
+> transactional outbox, each service fetches its slice and reconciles level-triggered and keeps its last state while
+> `control-service` is away; no service reads another's control database, not even through views; market data read
+> directly, D17, D43 — T4's reconcile is its first instance; main `f23ec9e`).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19). **T4 🔶 started 2026-12-19** (its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; the branch `e10-t4-live-markets` to be cut from main once the nod's docs commit lands; T10's block lifted). T5–T8 not started; T7 unblocked; T5 blocked by T4 only. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19). **T4 🔶 started 2026-12-19** (its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; T10's block lifted) — **built 2026-12-20** on `e10-t4-live-markets` (cut from main `29b9921`; 12 commits), the doctrine review pass-with-findings, all addressed but finding 9 (a constraint carried to T5's nod); two additions ruled at the build (Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern); **PR to follow**; not deployed — ships in `v0.3.0` (T8). T5–T8 not started; T7 unblocked; T5 blocked by T4 only. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -308,11 +312,11 @@ threads steady.
 **Housekeeping (Alex's, open 2026-12-16):** delete `/etc/tradebench/market-data.env.pre-e10t3` and `.e10t3` on the box after a day;
 delete the branch `e10-t3-job-model` (still on `origin` and local, 2026-12-16). *2026-12-19: the box's `.pre-e10t3` and `.e10t3` copies removed with T9's clean-up; the branch still listed locally and in the local `origin` refs.*
 
-## T4 — Live market add and remove on a running key 🔶 (started 2026-12-19; design nod ruled 2026-12-20, Alex — D13; the branch not yet cut)
+## T4 — Live market add and remove on a running key 🔶 (started 2026-12-19; design nod ruled 2026-12-20, Alex — D13; built 2026-12-20, doctrine review pass-with-findings all addressed; PR to follow; ships in `v0.3.0`)
 
-**Type** build · **Branch** `e10-t4-live-markets` (to be cut from main once the nod's docs commit lands) · **Started** 2026-12-19 · **Blocked by** —
+**Type** build · **Branch** `e10-t4-live-markets` (cut from main `29b9921`, 2026-12-20) · **Started** 2026-12-19 · **Blocked by** —
 
-*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.* *Blocked by T10 from 2026-12-19: the discussion was held and made a ticket (D44); T10's own PR and `v0.2.6` land first (R5), so T4's release has one suspect. T10's R6 is handed to this nod: the sweep thread owns the stream's handles, so T4's subscribe and unsubscribe likely hand to the supervisor's thread — T10 leaves room for that and decides nothing.* *Started 2026-12-19: T10 merged that day (PR #41, merge `72e174d`, `v0.2.6`), and with the bundled release (Alex, 2026-12-19 — T4–T7 ship together as `v0.3.0`, §Epic shape) T4 no longer waits on `v0.2.6`'s deploy — the block lifted; its design nod (D13) posed the same day and being presented to Alex, not ruled; the branch to be cut from main once the nod rules.* *Nod ruled 2026-12-20 (Alex — R1–R10 below, with his constraint that the streams move to a database, R10); the branch `e10-t4-live-markets` to be cut from main once the nod's docs commit lands.*
+*Unblocked 2026-12-15 by T3's merge (PR #38). Alex's sequencing (2026-12-16): after T9 and the `Main`/runnables discussion. T9 done 2026-12-19 (PR #39) — T4 is next after the `Main`/runnables discussion, its design nod (D13) first.* *Blocked by T10 from 2026-12-19: the discussion was held and made a ticket (D44); T10's own PR and `v0.2.6` land first (R5), so T4's release has one suspect. T10's R6 is handed to this nod: the sweep thread owns the stream's handles, so T4's subscribe and unsubscribe likely hand to the supervisor's thread — T10 leaves room for that and decides nothing.* *Started 2026-12-19: T10 merged that day (PR #41, merge `72e174d`, `v0.2.6`), and with the bundled release (Alex, 2026-12-19 — T4–T7 ship together as `v0.3.0`, §Epic shape) T4 no longer waits on `v0.2.6`'s deploy — the block lifted; its design nod (D13) posed the same day and being presented to Alex, not ruled; the branch to be cut from main once the nod rules.* *Nod ruled 2026-12-20 (Alex — R1–R10 below, with his constraint that the streams move to a database, R10); the branch `e10-t4-live-markets` to be cut from main once the nod's docs commit lands.* *Branch cut from main `29b9921` (the nod's docs commit) 2026-12-20; built the same day — "Built (2026-12-20)" below.*
 
 **What it is (D42 / R7):** a key's child watches its own job definition and **reconciles in place** —
 an added market's pair (prices and candles) subscribed on the live connection, a removed market's
@@ -334,7 +338,8 @@ loud; ordering when one edit adds and removes at once; B14 if the edit makes a t
 
 **Tests:** a market added and one removed on a running session with no gap on the others — their ticks
 continuous, no resubscribe, no rebuild (mutation: reconcile by resubscribing everything → red); the
-heal's observation for an added market starting at its add, exact at the instant; a removed market's
+heal's ~~observation~~ **owed** span for an added market starting at its add, exact at the instant *(trued 2026-12-20 at the
+build — observation unchanged; owed apart, the doctrine review agreed)*; a removed market's
 buffered ticks all stored; an invalid edit leaving the running set untouched.
 
 ### Re-admitting a quarantined market on a back-off *(amended 2026-12-13, Alex)*
@@ -410,10 +415,48 @@ as possible, so we design in mind for that" — the constraint is R10):
   `JobMetrics`, `CaptureAssembly` — each take an add and a remove.
 - New event types `MARKET_ADDED`, `MARKET_REMOVED`, `STREAMS_REFUSED` (`MARKET_RELEASED` exists; T4 is its first writer,
   R7).
-- The heal's observation per market starts at `MARKET_ADDED` and ends at `MARKET_REMOVED`.
-- The daily jobs keep a removed market until its last day is archived.
+- ~~The heal's observation per market starts at `MARKET_ADDED` and ends at `MARKET_REMOVED`.~~ What the key **owed** per
+  market starts at its `MARKET_ADDED` row (or a boot listing it) and ends at its `MARKET_REMOVED` row (or a boot leaving it
+  out); the heal's observation is unchanged *(trued 2026-12-20 at the build — observation unchanged; owed apart, the doctrine
+  review agreed — "Owed refines observation" below)*.
+- ~~The daily jobs keep a removed market until its last day is archived.~~ *(Superseded 2026-12-20 by Alex's ruling (a) below
+  — the last day read from the record, not held in the process.)*
+
+**Owed refines observation** (the build's reading, confirmed by the doctrine review, 2026-12-20): the heal's **observation** is
+unchanged — unobserved minutes are what the heal asks IG for. A separate **owed** notion bounds what the key owed: a boot's
+`service_start` row now lists its markets; a market is owed from a boot listing it or its `market_added` row to its
+`market_removed` row or a boot leaving it out; the heal never asks IG for a minute not owed (`HealerTest`).
+
+**Ruled at the build (Alex, 2026-12-20 — "yes to both, build it then open the PR"):**
+
+- **(a) A removed market's last day is read from the record, not a shutdown-hook file:** the daily jobs work, each day, the
+  markets owed at some point of it (`MarketsOwed.on`, `PostgresHealStore`) — so a removed market's last day is healed and
+  archived across any restart or crash. Built in `7a8a2c2`.
+- **(b) D45 recorded** on main (`f23ec9e`, merged into the branch at `0b8947d`): the control-plane pattern — `control-service`
+  owns desired state; a nudge through a transactional outbox; each service fetches its slice and reconciles level-triggered,
+  keeping its last state while `control-service` is away; no service reads another's control database, not even through
+  views; market data read directly (D17, D43). T4's reconcile (R10) is its first instance.
+
+**Build notes:**
+
+- The scenario harness proves a mid-session add and remove through the production wiring and the real buffers
+  (`BeltScenariosTest` — `aMarketAddedAndOneRemovedMidSessionLeaveTheOtherStreamingUntouched`, `899117a`).
+- A market removed while it is the last healthy one: the quarantined are retried at once, not left to their back-off (P9,
+  `0552f55`).
+- The Problems panel (`deploy/grafana/collector-operations.json`) counts `MARKET_RELEASED`, `STREAMS_REFUSED` and
+  `UNSUBSCRIBE_REFUSED`.
+- The box moves `streams.yaml` into `/etc/tradebench/streams/` (R2) and `TRADEBENCH_STREAMS_FILE` changes to
+  `/etc/tradebench/streams/streams.yaml` at `v0.3.0`'s deploy — a step on §T8.
 
 **DoD:** the board row.
+
+**Built (2026-12-20).** On `e10-t4-live-markets` (cut from main `29b9921`), 12 commits: `732a748` increment 1 (markets added
+and removed in place, on the sweep thread, removes first; owed apart from observed) · `8052d1d` increment 2 (the reconcile,
+level-triggered, trigger and source separate seams) · `ad9c449` increment 3 (quarantine re-admitted on a back-off; B34) ·
+`9347e76` B14 (the session verdict relative) · `7dcfe8b` the streams file in a mounted folder (R2) and the docs · the doctrine
+review's fixes `4f1863a`, `0552f55`, `899117a`, `28f74e5`, `6fc1d11` · `7a8a2c2` ruling (a) · `0b8947d` main merged in (D45).
+**Doctrine review:** pass-with-findings, all addressed except **finding 9** — a constraint for T5's nod (§T5). **Mutation:** 63
+mutants across T4, all red (the commit messages' counts). **PR to follow.** Not deployed — ships in `v0.3.0` (T8).
 
 ## T5 — The launcher ⬜
 
@@ -442,7 +485,11 @@ would kill each other (B1's 2026-10-03 finding).
 
 **For the nod:** what the lock is keyed on (the key name, or `(user, source)`); the backoff's shape and
 ceiling; what happens to the children when the launcher itself dies; how the launcher passes a child its
-key's env file; the production compose (the launcher replaces the collector as the container's entry).
+key's env file; the production compose (the launcher replaces the collector as the container's entry);
+*(added 2026-12-20 — E10-T4's doctrine review, finding 9, a constraint)* **each child carries its own `TRADEBENCH_INSTANCE`**, or
+`capture_status` and the boot rows are scoped by key — today a heartbeat deletes every `capture_status` row of its instance it
+did not list (`PostgresObservabilityStore`), and the heal reads `service_start` rows by instance (`PostgresHealStore`), so
+children sharing an instance would delete each other's status rows and end each other's owed spans.
 
 **Tests:** a failure-mode test — one key's child killed (and one crashing) while another key's capture
 runs: the other's ticks continuous, the crashed child restarted after its backoff (mutation: restart
@@ -528,6 +575,10 @@ adding a market.
 only T6 in front)~~ *answered 2026-12-19 (Alex): the release bundles T4, T5, T6 and T7, each merged to main as done —
 T7 is in `v0.3.0`; T1 shipped already in `v0.2.2`*; the deploy's window (a weekend, as `v0.2.0` and `v0.2.1`); B14 if the added market is
 a key's third.
+
+**Deploy steps carried here** *(added 2026-12-20 — E10-T4's R2, built in `7dcfe8b`)*: move the box's `streams.yaml` into the
+folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mounted read-only, so live edits arrive) and change
+`TRADEBENCH_STREAMS_FILE` to `/etc/tradebench/streams/streams.yaml` in `/etc/tradebench/market-data.env`, as `v0.3.0` deploys.
 
 **DoD:** the board row.
 
