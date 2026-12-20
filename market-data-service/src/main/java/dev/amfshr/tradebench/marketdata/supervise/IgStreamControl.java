@@ -154,7 +154,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             return;
         }
         if (quarantined.contains(epic)) {
-            log.accept(LogLine.warn("resubscribe " + epic + " refused — quarantined (exit is restart-only)"));
+            log.accept(LogLine.warn("resubscribe " + epic + " refused — quarantined (its release is the Supervisor's back-off)"));
             return; // the second lock on the door: whoever asks, a quarantined pair never comes back
         }
         try {
@@ -168,7 +168,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     @Override
     public boolean quarantine(String epic) {
         // Excluded from every later rebuild whether or not the unsubscribe is accepted — the
-        // Supervisor has already stopped watching it, and exit is restart-only (§3.5).
+        // Supervisor has already stopped watching it, and its exit is the Supervisor's back-off (§3.5, E10-T4).
         quarantined.add(epic);
         IgStreamSession live = stream;
         if (live == null) {
@@ -180,6 +180,23 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         } catch (RuntimeException e) {
             log.accept(LogLine.warn("quarantine " + epic + " — unsubscribe refused: " + e));
             return false;
+        }
+    }
+
+    @Override
+    public void release(String epic) {
+        if (!quarantined.remove(epic)) {
+            return;
+        }
+        IgStreamSession live = stream;
+        if (live == null) {
+            return; // the next connect subscribes it
+        }
+        try {
+            dropLegs(live, epic);
+            legs.put(epic, subscribePair(live, epic, generation.get()));
+        } catch (RuntimeException e) {
+            log.accept(LogLine.warn("release " + epic + " — subscribe failed, the next rebuild subscribes it: " + e));
         }
     }
 

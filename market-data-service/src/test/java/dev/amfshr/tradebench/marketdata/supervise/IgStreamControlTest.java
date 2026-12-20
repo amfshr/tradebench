@@ -371,6 +371,18 @@ class IgStreamControlTest {
     }
 
     @Test
+    void aReleasedMarketsPairIsSubscribedAfreshAndEveryLaterConnectionSubscribesIt() throws Exception {
+        boot();
+        control.quarantine(FTSE);
+
+        control.release(FTSE);
+
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), activeItems(fake.last()));
+        control.rebuild();
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), subscribedItems(fake.last()));
+    }
+
+    @Test
     void quarantineUnsubscribesThePairAndKeepsItOutOfLaterRebuilds() throws Exception {
         boot();
 

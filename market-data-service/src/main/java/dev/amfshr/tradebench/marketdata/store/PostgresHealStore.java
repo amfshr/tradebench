@@ -30,8 +30,8 @@ import dev.amfshr.tradebench.marketdata.supervise.ReconnectClassifier;
  * REST source, so a healed minute is always told from a streamed one (P8). The collector was
  * observing only while it was streaming: within each boot ({@code service_start} to the last sign
  * of life before the next — the latest tick or event row), the spans a recorded
- * {@code connection_status} says streaming (D27's one rule), up to the market's quarantine if the belt
- * quarantined it in that boot (B17). A boot starts not streaming; history recorded before either kind
+ * {@code connection_status} says streaming (D27's one rule), less the spans the belt held the market quarantined
+ * in that boot — to its release, or the boot's end (B17, E10-T4). A boot starts not streaming; history recorded before either kind
  * of row existed is taken as observed, as it was before them. What the key owed is apart from what it
  * observed (E10-T4): a market is owed from a boot that lists it, or its {@code market_added} row, to its
  * {@code market_removed} row or a boot that leaves it out — through a downtime too, which the heal is for.
@@ -125,14 +125,7 @@ public final class PostgresHealStore implements HealStore {
         for (ProcessRun run : runs(epic)) {
             List<Window> streamed = new ArrayList<>();
             streaming(epic, run.from(), run.to(), run.streamingAtStart(), streamed);
-            @Nullable Instant quarantined = quarantinedAt(epic, run);
-            for (Window w : streamed) {
-                if (quarantined == null || !w.to().isAfter(quarantined)) {
-                    windows.add(w);
-                } else if (w.from().isBefore(quarantined)) {
-                    windows.add(new Window(w.from(), quarantined));
-                }
-            }
+            windows.addAll(without(streamed, quarantined(epic, run)));
         }
         return windows.stream().filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }
@@ -248,20 +241,69 @@ public final class PostgresHealStore implements HealStore {
         return spans.stream().filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }
 
-    /** When the belt quarantined this market within the run, if it did: never re-admitted inside a process, so it
-     * observes nothing from then to the run's end (B17, D25 refined 2026-10-17) — whatever the connection said. */
-    private @Nullable Instant quarantinedAt(String epic, ProcessRun run) {
-        return instant("""
-                SELECT min(event_time_utc) FROM service_events
-                WHERE event_type = 'market_quarantined' AND instance = ? AND user_id = ? AND source_id = ? AND instrument_id = ?
-                  AND event_time_utc >= ? AND event_time_utc <= ?""", epic, (s, id) -> {
+    /** The spans of a run the belt held this market quarantined (B17, D25 refined 2026-10-17): from its quarantine to its
+     * release (E10-T4, R7) or the run's end — it observes nothing in them, whatever the connection said. A quarantine
+     * while one is open, or a release with none open, changes nothing. */
+    private List<Window> quarantined(String epic, ProcessRun run) {
+        List<Instant> at = new ArrayList<>();
+        List<Boolean> quarantine = new ArrayList<>();
+        query("""
+                SELECT event_time_utc, event_type = 'market_quarantined' FROM service_events
+                WHERE event_type IN ('market_quarantined', 'market_released') AND instance = ? AND user_id = ?
+                  AND source_id = ? AND instrument_id = ? AND event_time_utc >= ? AND event_time_utc <= ?
+                ORDER BY event_time_utc, id""", epic, (s, id) -> {
                     s.setString(1, instance);
                     s.setShort(2, userId);
                     s.setShort(3, streamSourceId);
                     s.setShort(4, id);
                     s.setObject(5, Jdbc.utc(run.from()));
                     s.setObject(6, Jdbc.utc(run.to()));
+                }, r -> {
+                    while (r.next()) {
+                        at.add(r.getObject(1, OffsetDateTime.class).toInstant());
+                        quarantine.add(r.getBoolean(2));
+                    }
+                    return null;
                 });
+        List<Window> spans = new ArrayList<>();
+        @Nullable Instant since = null;
+        for (int i = 0; i < at.size(); i++) {
+            if (since == null && quarantine.get(i)) {
+                since = at.get(i);
+            } else if (since != null && !quarantine.get(i)) {
+                spans.add(new Window(since, at.get(i)));
+                since = null;
+            }
+        }
+        if (since != null) {
+            spans.add(new Window(since, run.to()));
+        }
+        return spans;
+    }
+
+    /** {@code windows} with every span of {@code cut} taken out of them. */
+    private static List<Window> without(List<Window> windows, List<Window> cut) {
+        List<Window> left = new ArrayList<>(windows);
+        for (Window c : cut) {
+            List<Window> next = new ArrayList<>();
+            for (Window w : left) {
+                if (!c.from().isAfter(w.from()) && !c.to().isBefore(w.to())) {
+                    continue; // wholly inside the cut
+                }
+                if (c.to().isBefore(w.from()) || c.from().isAfter(w.to())) {
+                    next.add(w); // untouched
+                    continue;
+                }
+                if (w.from().isBefore(c.from())) {
+                    next.add(new Window(w.from(), c.from()));
+                }
+                if (c.to().isBefore(w.to())) {
+                    next.add(new Window(c.to(), w.to()));
+                }
+            }
+            left = next;
+        }
+        return left;
     }
 
     private @Nullable Instant lastSignBefore(String epic, Instant boot) {

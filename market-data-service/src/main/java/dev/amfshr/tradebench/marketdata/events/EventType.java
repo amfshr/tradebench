@@ -89,6 +89,12 @@ public enum EventType {
         return defaultSeverity;
     }
 
+    /** A row the heal reads as coverage truth (B34): what the key owed, and what the belt held quarantined — a lost one
+     * would have the heal misread minutes, so the queued writer holds it and retries until the database takes it. */
+    public boolean coverageTruth() {
+        return this == MARKET_ADDED || this == MARKET_REMOVED || this == MARKET_QUARANTINED || this == MARKET_RELEASED;
+    }
+
     /** The lowercase token stored in {@code service_events.event_type}. */
     public String db() {
         return name().toLowerCase(Locale.ROOT);

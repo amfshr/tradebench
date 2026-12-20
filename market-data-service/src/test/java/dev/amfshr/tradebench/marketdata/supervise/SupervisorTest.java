@@ -987,6 +987,73 @@ class SupervisorTest {
     }
 
     @Test
+    void aQuarantinedMarketIsReleasedAtItsRetrysExactInstantAndAgainWithTheWaitDoubledAndCapped() {
+        // R7: no daily restart to retry it — an hour, doubling, at most once a day; a fresh ladder each time
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        List<Duration> waits = new ArrayList<>();
+        for (int quarantine = 1; quarantine <= 7; quarantine++) {
+            failToTheStrikeCeiling(DAX);
+            assertEquals(StreamState.QUARANTINED, supervisor.stateOf(DAX));
+            long quarantinedAt = clock.monotonicNanos();
+            for (int minute = 0; minute < 48 * 60 && supervisor.stateOf(DAX) == StreamState.QUARANTINED; minute++) {
+                clock.advance(Duration.ofMinutes(1)); // bounded: a release that never comes fails here, never hangs
+                supervisor.sweep();
+            }
+            waits.add(Duration.ofNanos(clock.monotonicNanos() - quarantinedAt));
+        }
+
+        assertEquals(List.of(Duration.ofHours(1), Duration.ofHours(2), Duration.ofHours(4), Duration.ofHours(8),
+                Duration.ofHours(16), Duration.ofHours(24), Duration.ofHours(24)), waits);
+        assertEquals(7, count(EventType.MARKET_RELEASED));
+        assertEquals(7, stream.changed.stream().filter(c -> c.equals("release " + DAX)).count());
+        assertEquals(7, count(EventType.MARKET_QUARANTINED), "each fresh ladder still ends in a verdict");
+    }
+
+    @Test
+    void aQuarantineIsNotReleasedOneMomentBeforeItsRetryIsDue() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        failToTheStrikeCeiling(DAX);
+
+        clock.advance(Duration.ofHours(1).minusNanos(1));
+        supervisor.sweep();
+        assertEquals(StreamState.QUARANTINED, supervisor.stateOf(DAX), "a nanosecond early");
+        assertEquals(0, count(EventType.MARKET_RELEASED));
+
+        clock.advance(Duration.ofNanos(1));
+        supervisor.sweep();
+        assertEquals(DAX, single(EventType.MARKET_RELEASED).epic(), "the hour, exactly");
+        assertEquals(List.of("release " + DAX), stream.changed);
+    }
+
+    @Test
+    void aQuarantinedMarketRemovedFromTheKeyIsNeverReleasedLater() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        failToTheStrikeCeiling(DAX);
+
+        supervisor.change(List.of(DAX), List.of());
+        clock.advance(Duration.ofHours(2));
+        supervisor.sweep();
+
+        assertEquals(0, count(EventType.MARKET_RELEASED), "its retry left with it");
+        assertEquals(List.of("remove " + DAX), stream.changed);
+    }
+
+    @Test
     void aChangeThatChangesNothingDoesNothing() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
@@ -1096,6 +1163,11 @@ class SupervisorTest {
         @Override
         public void add(String epic) {
             changed.add("add " + epic);
+        }
+
+        @Override
+        public void release(String epic) {
+            changed.add("release " + epic);
         }
 
         @Override

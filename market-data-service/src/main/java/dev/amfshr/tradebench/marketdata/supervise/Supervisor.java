@@ -82,6 +82,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final Map<String, Long> flagClearedAtUpdate = new HashMap<>();
     // Rejections whose verdict waits for a witness (§3.5), kept for the verdict's record.
     private final Map<String, Observation.SubscriptionError> heldVerdicts = new HashMap<>();
+    // A quarantined market's retry (E10-T4, R7): when it is due, and how many times it has been quarantined.
+    private final Map<String, Long> readmitAtMono = new HashMap<>();
+    private final Map<String, Integer> quarantines = new HashMap<>();
+    private final Duration readmitAfter;
+    private final Duration readmitCap;
     private int consecutiveFailures;
     private long lastRebuildMono = Long.MIN_VALUE;
     private long firstFailureMono = Long.MIN_VALUE;
@@ -117,6 +122,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         this.sleeper = sleeper;
         this.sweepInterval = sweepInterval;
         this.giveUpAfterNanos = tuning.giveUpAfter().toNanos();
+        this.readmitAfter = tuning.readmitAfter();
+        this.readmitCap = tuning.readmitCap();
         this.reconnects = new ReconnectClassifier(tuning);
         this.stuck = new StuckSubstateEscalator(tuning);
         this.watchdog = new StalenessWatchdog(tuning, sweepInterval);
@@ -185,6 +192,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             witness.forget(epic);
             heldVerdicts.remove(epic);
             quarantinedMarkets.remove(epic);
+            readmitAtMono.remove(epic);
+            quarantines.remove(epic);
             boolean dropped = stream.remove(epic);
             markets.remove(epic, at.atOffset(ZoneOffset.UTC).toLocalDate());
             record(ServiceEvent.of(EventType.MARKET_REMOVED, at).forEpic(epic));
@@ -265,6 +274,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (gaveUp) {
             return; // ended inside the drain: nothing after it may act (#13)
         }
+        readmitDue();
         for (WitnessQuarantine.Judgment verdict : witness.rejudge(clock.monotonicNanos())) {
             Observation.SubscriptionError held = heldVerdicts.remove(epicOf(verdict));
             if (held == null || gaveUp) {
@@ -409,8 +419,36 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 .withDetail(rejection(error)));
         forget(epic);
         quarantinedMarkets.add(epic);
+        int times = quarantines.merge(epic, 1, Integer::sum);
+        readmitAtMono.put(epic, clock.monotonicNanos() + readmitDelay(times).toNanos());
         if (!stream.quarantine(epic)) {
             applyJudgment(witness.onUnsubscribeRefused(epic), error);
+        }
+    }
+
+    /** The retry's wait: the first after {@code readmitAfter}, doubling each time, capped (R7). */
+    private Duration readmitDelay(int times) {
+        Duration delay = readmitAfter.multipliedBy(1L << Math.min(times - 1, 30));
+        return delay.compareTo(readmitCap) > 0 ? readmitCap : delay;
+    }
+
+    /** Every quarantine whose retry is due: lifted, the record's word that the market observes again, its pair
+     * subscribed afresh and judged from now on a fresh ladder (R7). A rejection again quarantines it again, the wait
+     * doubled. */
+    private void readmitDue() {
+        long now = clock.monotonicNanos();
+        for (String epic : List.copyOf(readmitAtMono.keySet())) {
+            if (now - readmitAtMono.get(epic) < 0) {
+                continue;
+            }
+            readmitAtMono.remove(epic);
+            quarantinedMarkets.remove(epic);
+            witness.forget(epic);
+            heldVerdicts.remove(epic);
+            record(ServiceEvent.of(EventType.MARKET_RELEASED, clock.wallInstant()).forEpic(epic)
+                    .withDetail(MAPPER.createObjectNode().put("quarantines", quarantines.get(epic))));
+            stream.release(epic);
+            watch(epic);
         }
     }
 
@@ -525,7 +563,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         StreamControl.Outcome outcome = stream.rebuild();
         stuck.reset(); // the old connection's substate died with it; a new one reports its own (#18)
         expectedGeneration = stream.generation(); // whatever the old one still says is nobody's (#11)
-        witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists (exit is restart-only)
+        witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists until its back-off releases it
         heldVerdicts.clear();
         switch (outcome) {
             case FATAL -> {

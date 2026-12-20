@@ -1,8 +1,10 @@
 package dev.amfshr.tradebench.marketdata.store;
 
 import java.time.Duration;
+import java.util.Deque;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
+import java.util.concurrent.ConcurrentLinkedDeque;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -12,9 +14,11 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
  * Tier-2 writes off the sweep thread (D29 (3)): events go onto a bounded queue and one writer
  * hands them to the real log, so a sweep never waits on Postgres. A full queue refuses the
  * event — the caller counts the drop as it counts any failed write — and a write the real log
- * refuses is counted here and dropped, never retried: a breadcrumb, and coverage truth is
- * recomputed from {@code bars_1m}. The writer thread runs {@link #run()}; the scenario harness
- * calls {@link #drainOnce()} in its place.
+ * refuses is counted here and dropped, never retried: a breadcrumb. The exception is a row the heal
+ * reads as coverage truth ({@link dev.amfshr.tradebench.marketdata.events.EventType#coverageTruth()}, B34):
+ * held and retried every turn until the log takes it — only a shutdown into a dead database loses
+ * one. The writer thread runs {@link #run()}; the scenario harness calls {@link #drainOnce()} in its
+ * place.
  */
 public final class QueuedEventLog implements EventLog, Runnable {
 
@@ -23,6 +27,7 @@ public final class QueuedEventLog implements EventLog, Runnable {
     private final EventLog delegate;
     private final int capacity;
     private final BlockingQueue<ServiceEvent> queue;
+    private final Deque<ServiceEvent> held = new ConcurrentLinkedDeque<>();
     private final AtomicLong writeFailures = new AtomicLong();
     private volatile boolean running = true;
 
@@ -42,10 +47,11 @@ public final class QueuedEventLog implements EventLog, Runnable {
     /** The writer's turn: every queued event handed on, in order; one the log refuses is counted
      * and dropped. Returns how many were handed on. */
     public int drainOnce() {
+        retryHeld();
         int handedOn = 0;
         ServiceEvent event;
         while ((event = queue.poll()) != null) {
-            deliver(event);
+            hand(event);
             handedOn++;
         }
         return handedOn;
@@ -54,6 +60,7 @@ public final class QueuedEventLog implements EventLog, Runnable {
     /** The shutdown's drain: hands on until one is refused, then counts the rest as dropped — a
      * dead database must not hold the exit for five seconds an event. */
     public int drainRemainder() {
+        retryHeld();
         int handedOn = 0;
         ServiceEvent event;
         while ((event = queue.poll()) != null) {
@@ -73,9 +80,9 @@ public final class QueuedEventLog implements EventLog, Runnable {
             while (running) {
                 ServiceEvent event = queue.poll(POLL.toMillis(), TimeUnit.MILLISECONDS);
                 if (event != null) {
-                    deliver(event);
-                    drainOnce();
+                    hand(event);
                 }
+                drainOnce(); // the held rows' retry, each turn, whether anything new came or not
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
@@ -88,12 +95,31 @@ public final class QueuedEventLog implements EventLog, Runnable {
     }
 
     public int queued() {
-        return queue.size();
+        return queue.size() + held.size();
     }
 
     /** Events the real log refused — dropped, loud in the heartbeat. */
     public long writeFailures() {
         return writeFailures.get();
+    }
+
+    private void hand(ServiceEvent event) {
+        if (!deliver(event) && event.type().coverageTruth()) {
+            held.addLast(event);
+        }
+    }
+
+    /** The held rows, oldest first, until the log refuses one again — counted once, when first refused. */
+    private void retryHeld() {
+        ServiceEvent first;
+        while ((first = held.peekFirst()) != null) {
+            try {
+                delegate.write(first);
+            } catch (RuntimeException e) {
+                return;
+            }
+            held.pollFirst();
+        }
     }
 
     private boolean deliver(ServiceEvent event) {

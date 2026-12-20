@@ -233,6 +233,19 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void aReleasedQuarantineObservesNothingOnlyUntilItsReleaseAndASecondQuarantineStartsAnotherSpan() {
+        // E10-T4, R7: B17's span ends at the release row — a quarantine is no longer the run's end
+        lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(DAX, "2026-10-15T09:00:00Z");
+        membership(EventType.MARKET_RELEASED, DAX, "2026-10-15T10:00:00Z");
+        quarantined(DAX, "2026-10-15T11:00:00Z");
+
+        assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00")), new Window(at("10:00:00"), at("11:00:00"))),
+                heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+    }
+
+    @Test
     void historyBeforeAnyBootWasRecordedIsObservedToItsLastSignOfLife() throws Exception {
         // pre-E1-T6 history: no boot rows existed yet — taking it as unobserved would ask IG for every
         // minute of it and spend the week's allowance on days the stream did capture
