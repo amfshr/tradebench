@@ -2,18 +2,24 @@ package dev.amfshr.tradebench.marketdata.app;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
 import io.opentelemetry.api.GlobalOpenTelemetry;
 
 import dev.amfshr.tradebench.core.time.SystemClock;
+import dev.amfshr.tradebench.core.streams.KeyAssignment;
+import dev.amfshr.tradebench.core.time.Clock;
+import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
+import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 import dev.amfshr.tradebench.ig.rest.IgRestClient;
 import dev.amfshr.tradebench.ig.rest.RequestPacer;
@@ -137,15 +143,12 @@ final class ApiKeyCapture {
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
-        JobMetrics jobMetrics = jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList());
-        capture.markets.onAdded(jobMetrics::register); // a market added on the running key starts its job series at 0
-        jobs = new JobsRunner(new DailyJobs(clock, capture.markets::forDaysFrom, phases,
-                jobMetrics.counting(new PostgresJobRunStore(database.dataSource(), user, config.source(), instance)),
-                JobTuning.playbook(), log), JobTuning.playbook().wake(), log);
+        jobs = new JobsRunner(dailyJobs(capture, jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList()),
+                clock, phases, new PostgresJobRunStore(database.dataSource(), user, config.source(), instance), log),
+                JobTuning.playbook().wake(), log);
         // the key's markets kept to its streams file, in place (E10-T4): a look every 30 s, applied on the sweep thread
-        streams = new StreamPoller(new StreamReconciler(config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
-                capture.supervisor::change, new BestEffortEventLog(capture.metrics.counting(capture.events), log), log,
-                clock::wallInstant), Sleeper.SYSTEM, log);
+        streams = new StreamPoller(reconciler(capture, config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
+                log, clock::wallInstant), Sleeper.SYSTEM, log);
         enlist(workers, capture, jobs::died, streams);
     }
 
@@ -153,6 +156,23 @@ final class ApiKeyCapture {
      * its workers created but not started. */
     static ApiKeyCapture open(CollectorConfig config, Consumer<String> log) {
         return new ApiKeyCapture(config, log);
+    }
+
+    /** The daily jobs over the markets the key owes from the look-back's first day, their runs counted, and their metrics
+     * told of a market added on the running key — its job series start at 0 (E10-T4, B29). */
+    static DailyJobs dailyJobs(CaptureAssembly capture, JobMetrics jobMetrics, Clock clock, List<DayPhase> phases,
+            JobRunStore store, Consumer<String> log) {
+        capture.markets.onAdded(jobMetrics::register);
+        return new DailyJobs(clock, capture.markets::forDaysFrom, phases, jobMetrics.counting(store), JobTuning.playbook(),
+                log);
+    }
+
+    /** The key's markets kept to its streams (E10-T4): each look's difference handed to the sweep, its refusals counted
+     * and queued for the writer like every service event. */
+    static StreamReconciler reconciler(CaptureAssembly capture, KeyAssignment atBoot, StreamSource source,
+            Consumer<String> log, Supplier<Instant> now) {
+        return new StreamReconciler(atBoot, source, capture.supervisor::change,
+                new BestEffortEventLog(capture.metrics.counting(capture.events), log), log, now);
     }
 
     /** The workers and what each one's death means (D44): the pump and the sweep are capture and its resilience, so

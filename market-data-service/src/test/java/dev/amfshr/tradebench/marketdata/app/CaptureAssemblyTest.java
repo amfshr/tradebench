@@ -22,6 +22,7 @@ import dev.amfshr.tradebench.ig.stream.TickUpdate;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
 import dev.amfshr.tradebench.marketdata.supervise.Tuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
@@ -155,5 +156,32 @@ class CaptureAssemblyTest {
         capture.probe.publish();
 
         assertEquals(List.of(DAX, "IX.D.FTSE.DAILY.IP"), status.rows.stream().map(row -> row.epic()).toList());
+    }
+
+    @Test
+    void aMarketAddedOrRemovedReachesTheMetrics() {
+        // the review's finding 4: the listeners are the wiring — an added market's series at 0, a removed one's age gone
+        InMemoryMetricReader reader = InMemoryMetricReader.create();
+        SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
+        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"));
+        String ftse = "IX.D.FTSE.DAILY.IP";
+
+        capture.markets.add(ftse);
+        capture.queues.onTick(new TickUpdate(ftse, Instant.parse("2026-09-28T09:00:00Z"), BigDecimal.ONE, BigDecimal.TWO, "DEAL"));
+
+        assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.EVENTS))
+                .flatMap(m -> m.getLongSumData().getPoints().stream())
+                .anyMatch(p -> ftse.equals(p.getAttributes().get(AttributeKey.stringKey("market")))), "its series exist at 0");
+        assertTrue(ftseAge(reader), "its age is read once it ticks");
+
+        capture.markets.remove(ftse, java.time.LocalDate.of(2026, 9, 28));
+
+        assertTrue(!ftseAge(reader), "removed: no age, so no stale alarm");
+    }
+
+    private static boolean ftseAge(InMemoryMetricReader reader) {
+        return reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.TICK_AGE))
+                .flatMap(m -> m.getDoubleGaugeData().getPoints().stream())
+                .anyMatch(p -> "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market"))));
     }
 }
