@@ -5,9 +5,13 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
@@ -18,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 
 import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.marketdata.heal.FlagChange;
+import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
 import dev.amfshr.tradebench.marketdata.heal.HealStore;
 import dev.amfshr.tradebench.marketdata.heal.OpenGap;
 import dev.amfshr.tradebench.marketdata.heal.Run;
@@ -37,7 +42,7 @@ import dev.amfshr.tradebench.marketdata.supervise.ReconnectClassifier;
  * {@code market_removed} row or a boot that leaves it out — through a downtime too, which the heal is for.
  * A pooled connection per call; the heal runs on the jobs thread only.
  */
-public final class PostgresHealStore implements HealStore {
+public final class PostgresHealStore implements HealStore, MarketsOwed {
 
     private static final Instant FAR_FUTURE = Instant.parse("9999-12-31T00:00:00Z");
 
@@ -194,6 +199,47 @@ public final class PostgresHealStore implements HealStore {
         if (streaming) {
             into.add(new Window(since, to));
         }
+    }
+
+    /** The markets the key owed at some point of {@code day} (E10-T4): the daily jobs work exactly these, so a market
+     * removed during the day gets its last day's heal and archive — whatever restart came between — and one added after
+     * it none. The candidates are those captured now and every market the record names from the last boot before the
+     * day to its end — a boot's list, an add, a removal — each kept only if what it was owed meets the day. */
+    @Override
+    public List<String> on(LocalDate day, Collection<String> capturedNow) {
+        Instant from = day.atStartOfDay().toInstant(ZoneOffset.UTC);
+        Instant to = from.plusSeconds(86_400);
+        Set<String> candidates = new LinkedHashSet<>(capturedNow);
+        try (Connection c = dataSource.getConnection();
+                PreparedStatement s = c.prepareStatement("""
+                        WITH since AS (
+                            SELECT coalesce(max(event_time_utc), '-infinity'::timestamptz) AS at FROM service_events
+                            WHERE instance = ? AND event_type = 'service_start' AND event_time_utc <= ?)
+                        SELECT jsonb_array_elements_text(e.detail -> 'markets') FROM service_events e, since
+                        WHERE e.instance = ? AND e.event_type = 'service_start' AND e.detail -> 'markets' IS NOT NULL
+                          AND e.event_time_utc >= since.at AND e.event_time_utc < ?
+                        UNION
+                        SELECT i.epic FROM service_events e JOIN instruments i ON i.id = e.instrument_id, since
+                        WHERE e.instance = ? AND e.user_id = ? AND e.source_id = ?
+                          AND e.event_type IN ('market_added', 'market_removed')
+                          AND e.event_time_utc >= since.at AND e.event_time_utc < ?""")) {
+            s.setString(1, instance);
+            s.setObject(2, Jdbc.utc(from));
+            s.setString(3, instance);
+            s.setObject(4, Jdbc.utc(to));
+            s.setString(5, instance);
+            s.setShort(6, userId);
+            s.setShort(7, streamSourceId);
+            s.setObject(8, Jdbc.utc(to));
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) {
+                    candidates.add(r.getString(1));
+                }
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("the markets owed on " + day + " could not be read", e);
+        }
+        return candidates.stream().filter(epic -> !owed(epic, from, to).isEmpty()).toList();
     }
 
     @Override

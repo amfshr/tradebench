@@ -174,7 +174,7 @@ class CaptureAssemblyTest {
                 .anyMatch(p -> ftse.equals(p.getAttributes().get(AttributeKey.stringKey("market")))), "its series exist at 0");
         assertTrue(ftseAge(reader), "its age is read once it ticks");
 
-        capture.markets.remove(ftse, java.time.LocalDate.of(2026, 9, 28));
+        capture.markets.remove(ftse);
 
         assertTrue(!ftseAge(reader), "removed: no age, so no stale alarm");
     }

@@ -19,6 +19,7 @@ import dev.amfshr.tradebench.core.time.SystemClock;
 import dev.amfshr.tradebench.core.streams.KeyAssignment;
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
+import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
 import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 import dev.amfshr.tradebench.ig.rest.IgRestClient;
@@ -119,8 +120,9 @@ final class ApiKeyCapture {
         // The daily heal (E1-T6): stopped first at shutdown, so a heal in flight is interrupted before the stores it
         // writes to close.
         List<DayPhase> phases = new ArrayList<>();
-        phases.add(new Healer(new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
-                instance), new RetryingCandleSource(new IgHistory(healSessions(sessions), rest::minuteCandlesBetween), 3,
+        PostgresHealStore healStore = new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
+                instance);
+        phases.add(new Healer(healStore, new RetryingCandleSource(new IgHistory(healSessions(sessions), rest::minuteCandlesBetween), 3,
                         Duration.ofSeconds(2)),
                 clock, 720, HEAL_ALLOWANCE_RESERVE));
         CollectorConfig.ArchiveConfig archive = config.archive();
@@ -144,7 +146,8 @@ final class ApiKeyCapture {
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
         jobs = new JobsRunner(dailyJobs(capture, jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList()),
-                clock, phases, new PostgresJobRunStore(database.dataSource(), user, config.source(), instance), log),
+                clock, phases, new PostgresJobRunStore(database.dataSource(), user, config.source(), instance),
+                healStore, log),
                 JobTuning.playbook().wake(), log);
         // the key's markets kept to its streams file, in place (E10-T4): a look every 30 s, applied on the sweep thread
         streams = new StreamPoller(reconciler(capture, config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
@@ -158,13 +161,13 @@ final class ApiKeyCapture {
         return new ApiKeyCapture(config, log);
     }
 
-    /** The daily jobs over the markets the key owes from the look-back's first day, their runs counted, and their metrics
-     * told of a market added on the running key — its job series start at 0 (E10-T4, B29). */
+    /** The daily jobs over the markets the key owed on each day — the record's word, so a restart cannot lose a removed
+     * market's last day (E10-T4) — their runs counted, and their metrics told of a market added on the running key: its
+     * job series start at 0 (B29). */
     static DailyJobs dailyJobs(CaptureAssembly capture, JobMetrics jobMetrics, Clock clock, List<DayPhase> phases,
-            JobRunStore store, Consumer<String> log) {
+            JobRunStore store, MarketsOwed owed, Consumer<String> log) {
         capture.markets.onAdded(jobMetrics::register);
-        return new DailyJobs(clock, capture.markets::forDaysFrom, phases, jobMetrics.counting(store), JobTuning.playbook(),
-                log);
+        return new DailyJobs(clock, day -> owed.on(day, capture.markets.now()), phases, jobMetrics.counting(store), JobTuning.playbook(), log);
     }
 
     /** The key's markets kept to its streams (E10-T4): each look's difference handed to the sweep, its refusals counted

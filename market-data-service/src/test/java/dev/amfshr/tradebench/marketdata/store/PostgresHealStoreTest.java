@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -243,6 +244,49 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
         assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00")), new Window(at("10:00:00"), at("11:00:00"))),
                 heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+    }
+
+    @Test
+    void aMarketRemovedOnADayIsOwedThatDayWhateverRestartCameAfterAndNotTheNext() {
+        // E10-T4: the record says what the daily jobs owe a removed market — never a memory a restart loses
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
+        boot("2026-10-15T22:00:00Z", DAX); // restarted before the 00:10 jobs: nothing in memory remembers NASDAQ
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX)), "the removal day is owed");
+        assertEquals(List.of(DAX), heal.on(d.plusDays(1), List.of(DAX)), "and nothing after it");
+    }
+
+    @Test
+    void aMarketDroppedByARestartIsOwedItsLastDayAndOneAddedLaterIsNotOwedTheDaysBefore() {
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
+        boot("2026-10-15T12:00:00Z", DAX); // NASDAQ left the file, picked up by a restart: no market_removed row
+        membership(EventType.MARKET_ADDED, FTSE, "2026-10-16T09:00:00Z");
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX, FTSE)),
+                "the boot before the day still names NASDAQ; FTSE, captured now, was owed nothing on the day");
+        assertEquals(List.of(DAX, FTSE), heal.on(d.plusDays(1), List.of(DAX, FTSE)));
+    }
+
+    @Test
+    void aMarketAddedAndRemovedBetweenTwoBootsIsFoundByItsOwnRowsAndOwedItsDay() {
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX);
+        membership(EventType.MARKET_ADDED, NASDAQ, "2026-10-15T09:00:00Z");
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:00:00Z");
+        boot("2026-10-15T22:00:00Z", DAX);
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX)), "no boot names it: only its add and removal rows do");
+    }
+
+    @Test
+    void aBootRecordedBeforeBootsNamedTheirMarketsOwesTheMarketsCapturedNow() {
+        // the days before v0.3.0's first boot: their rows name no markets, so they owe every market, as before T4
+        lifecycle(EventType.SERVICE_START, "2026-10-14T20:00:00Z");
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(LocalDate.of(2026, 10, 15), List.of(DAX, NASDAQ)));
     }
 
     @Test

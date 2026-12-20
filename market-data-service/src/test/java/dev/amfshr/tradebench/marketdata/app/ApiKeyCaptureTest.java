@@ -188,13 +188,13 @@ class ApiKeyCaptureTest {
             @Override
             public void record(JobRun run) {
             }
-        }, line -> { });
+        }, (day, capturedNow) -> day.equals(removedOn) && capturedNow.contains("IX.D.FTSE.DAILY.IP")
+                ? List.of("IX.D.DAX.DAILY.IP", "IX.D.NASDAQ.CASH.IP") : List.of("IX.D.DAX.DAILY.IP"), line -> { });
 
-        capture.markets.remove("IX.D.NASDAQ.CASH.IP", removedOn);
         capture.markets.add("IX.D.FTSE.DAILY.IP");
         jobs.tick();
 
-        assertTrue(worked.contains(new MarketDay("IX.D.NASDAQ.CASH.IP", removedOn)), "the removed market's last day: " + worked);
+        assertTrue(worked.contains(new MarketDay("IX.D.NASDAQ.CASH.IP", removedOn)), "the markets owed, day by day, asked with those captured now: " + worked);
         assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.JOB_RUNS))
                 .flatMap(m -> m.getLongSumData().getPoints().stream())
                 .anyMatch(p -> p.getValue() == 0 && "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market")))),

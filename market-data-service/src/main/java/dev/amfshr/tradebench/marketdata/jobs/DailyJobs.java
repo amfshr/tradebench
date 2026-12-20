@@ -36,7 +36,8 @@ public final class DailyJobs {
     private final JobTuning tuning;
     private final Consumer<String> log;
 
-    /** @param markets the markets owed the days from a first day: those captured now, and any removed since it (E10-T4) */
+    /** @param markets the markets the key owed at some point of a day — a market removed during it still gets that day's
+     *     heal and archive; one added after it, none (E10-T4) */
     public DailyJobs(Clock clock, Function<LocalDate, List<String>> markets, List<DayPhase> phases, JobRunStore store,
             JobTuning tuning, Consumer<String> log) {
         this.clock = clock;
@@ -53,9 +54,8 @@ public final class DailyJobs {
         LocalDate lastComplete = now.minus(tuning.settle()).atOffset(ZoneOffset.UTC).toLocalDate().minusDays(1);
         LocalDate first = lastComplete.minusDays(tuning.lookbackDays() - 1L);
         try {
-            List<String> owed = markets.apply(first);
             for (LocalDate day = first; !day.isAfter(lastComplete); day = day.plusDays(1)) {
-                for (String epic : owed) {
+                for (String epic : markets.apply(day)) {
                     runDay(new MarketDay(epic, day));
                 }
             }

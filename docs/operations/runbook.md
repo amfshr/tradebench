@@ -173,8 +173,7 @@ applies it. Then check:
   `user=<id>/feed=<feed>/market=<epic>/date=<day>` in the archive bucket (the lake layout, E10-T9). The heal never asks IG
   for minutes before a market's first record, nor for minutes before it was added.
 Removing a market stops its capture; its daily jobs still heal and archive its removal day the next night (owed only up to
-the instant it left), as long as the collector is not restarted before then — a restart forgets the removal, so that last
-day would wait for a manual archive. Its data stays. A quarantined market is retried on its own — after an hour, doubling,
+the instant it left) — read from its `market_removed` row, so a restart in between loses nothing. Its data stays. A quarantined market is retried on its own — after an hour, doubling,
 at most once a day (`market_released` rows) — so a quarantine no longer needs a restart to clear.
 
 ## 6. Restoring from a dump

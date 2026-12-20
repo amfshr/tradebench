@@ -77,7 +77,10 @@ so if a removal merely ended observation the heal would buy a removed market's r
 day of the look-back. A market is owed from a boot whose `service_start` row lists it, or from its
 `market_added` row, to its `market_removed` row or a boot that leaves it out — through a downtime
 too, which the heal is for. The heal never asks for a minute the key did not owe; a removed
-market's partial last minute is not wholly owed, so it is never asked either.
+market's partial last minute is not wholly owed, so it is never asked either. The daily jobs work,
+for each day, exactly the markets owed at some point of it (`PostgresHealStore.on`, `MarketsOwed`):
+the record says so, not a memory, so a removed market's last day is healed and archived whatever
+restart came between.
 
 **Two guards keep the allowance safe.** Minutes before the collector's first-ever record are out of
 scope: the platform never claimed to have captured them, and backfilling history is a different

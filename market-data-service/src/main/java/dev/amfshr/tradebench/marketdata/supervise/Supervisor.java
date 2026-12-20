@@ -2,7 +2,6 @@ package dev.amfshr.tradebench.marketdata.supervise;
 
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -197,7 +196,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             readmitAtMono.remove(epic);
             quarantines.remove(epic);
             boolean dropped = stream.remove(epic);
-            markets.remove(epic, at.atOffset(ZoneOffset.UTC).toLocalDate());
+            markets.remove(epic);
             record(ServiceEvent.of(EventType.MARKET_REMOVED, at).forEpic(epic));
             if (!dropped) {
                 rebuildOrLatch(EventType.UNSUBSCRIBE_REFUSED, at, epic, null); // only a fresh session sheds its pair
