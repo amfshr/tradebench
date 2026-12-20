@@ -185,6 +185,31 @@ class PostgresObservabilityStoreTest extends PostgresTestBase {
         }
     }
 
+
+    @Test
+    void aMarketLeftOutOfTheHeartbeatsRowsHasItsRowDeletedAndAnotherInstancesRowsStay() throws SQLException {
+        // E10-T4: a removed market's row would read as stale forever
+        CaptureStatus dax = new CaptureStatus("test-run", DAX, Instant.parse("2026-09-28T09:23:00Z"),
+                StreamState.CONNECTED_STREAMING, "DEAL", null, null, 11, 1, 0, 0, 0, 0);
+        store.upsert(List.of(dax, new CaptureStatus("test-run", "IX.D.FTSE.DAILY.IP", Instant.parse("2026-09-28T09:23:00Z"),
+                StreamState.CONNECTED_STREAMING, "CLOSED", null, null, 22, 2, 0, 0, 0, 0)));
+        new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-live", "another-run").upsert(List.of(
+                new CaptureStatus("another-run", "IX.D.FTSE.DAILY.IP", Instant.parse("2026-09-28T09:23:00Z"),
+                        StreamState.CONNECTED_STREAMING, "CLOSED", null, null, 5, 0, 0, 0, 0, 0)));
+
+        store.upsert(List.of(dax));
+
+        try (Connection c = database.dataSource().getConnection();
+                Statement s = c.createStatement();
+                ResultSet r = s.executeQuery("SELECT cs.instance, i.epic FROM capture_status cs"
+                        + " JOIN instruments i ON cs.instrument_id = i.id ORDER BY cs.instance, i.epic")) {
+            r.next();
+            assertEquals("another-run IX.D.FTSE.DAILY.IP", r.getString(1) + " " + r.getString(2), "another instance's row stays");
+            r.next();
+            assertEquals("test-run " + DAX, r.getString(1) + " " + r.getString(2));
+            assertFalse(r.next(), "the left-out market's row is gone");
+        }
+    }
     private static Instant instant(ResultSet r, String column) throws SQLException {
         return r.getObject(column, OffsetDateTime.class).toInstant();
     }

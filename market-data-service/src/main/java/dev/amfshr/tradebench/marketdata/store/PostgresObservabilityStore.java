@@ -113,8 +113,22 @@ public final class PostgresObservabilityStore implements EventLog, GapStore, Sta
                 statement.addBatch();
             }
             statement.executeBatch();
+            retireStatuses(connection, rows);
         } catch (SQLException e) {
             throw new PersistenceException("status upsert failed", e);
+        }
+    }
+
+    private void retireStatuses(Connection connection, List<CaptureStatus> kept) throws SQLException {
+        Short[] ids = new Short[kept.size()];
+        for (int i = 0; i < ids.length; i++) {
+            ids[i] = instruments.idFor(connection, kept.get(i).epic());
+        }
+        try (PreparedStatement delete = connection.prepareStatement(
+                "DELETE FROM capture_status WHERE instance = ? AND NOT (instrument_id = ANY (?))")) {
+            delete.setString(1, instance);
+            delete.setArray(2, connection.createArrayOf("smallint", ids));
+            delete.executeUpdate();
         }
     }
 

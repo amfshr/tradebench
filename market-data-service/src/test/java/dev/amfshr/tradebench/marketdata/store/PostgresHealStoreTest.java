@@ -36,6 +36,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
     private static final String NASDAQ = "IX.D.NASDAQ.CASH.IP";
+    private static final String FTSE = "IX.D.FTSE.DAILY.IP";
+    private static final Instant FAR = Instant.parse("9999-12-31T00:00:00Z"); // the last run's open end
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private PostgresStore stream;
     private PostgresObservabilityStore events;
@@ -198,6 +200,39 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void aMarketAddedMidRunIsOwedFromItsAddAndARemovedOneToItsRemoval() {
+        // E10-T4: owed is not observed — a minute the key did not owe is never a gap and never asked of IG, so a market
+        // added at 14:32 is not owed a morning, nor a removed one the rest of its day
+        boot("2026-10-15T08:00:00Z", DAX, NASDAQ);
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        membership(EventType.MARKET_ADDED, FTSE, "2026-10-15T14:32:00Z");
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
+        Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
+
+        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("14:32:00"), FAR)),
+                heal.owed(FTSE, at("00:00:00"), dayEnd), "left out of the boot, owed again from its add's own instant");
+        assertEquals(List.of(new Window(Instant.EPOCH, at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
+                "owed through the boot that lists it, to the removal's own instant");
+        assertEquals(List.of(new Window(Instant.EPOCH, FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
+        assertEquals(List.of(new Window(at("08:00:05"), FAR)), heal.observed(NASDAQ, at("00:00:00"), dayEnd),
+                "what was observed is the connection's word still — owed is apart from it");
+    }
+
+    @Test
+    void aRemovedMarketIsOwedAgainFromABootThatListsItAndABootThatNamesNoMarketsOwesThemAll() {
+        lifecycle(EventType.SERVICE_START, "2026-10-15T07:00:00Z"); // before boots named their markets
+        boot("2026-10-15T08:00:00Z", DAX);
+        membership(EventType.MARKET_REMOVED, DAX, "2026-10-15T09:00:00Z");
+        boot("2026-10-15T13:00:00Z", DAX, NASDAQ); // put back in the file, picked up by a restart
+        Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
+
+        assertEquals(List.of(new Window(Instant.EPOCH, at("09:00:00")), new Window(at("13:00:00"), FAR)),
+                heal.owed(DAX, at("00:00:00"), dayEnd), "a downtime the market was the key's is owed — the heal is for it");
+        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("13:00:00"), FAR)),
+                heal.owed(NASDAQ, at("00:00:00"), dayEnd));
+    }
+
+    @Test
     void historyBeforeAnyBootWasRecordedIsObservedToItsLastSignOfLife() throws Exception {
         // pre-E1-T6 history: no boot rows existed yet — taking it as unobserved would ask IG for every
         // minute of it and spend the week's allowance on days the stream did capture
@@ -264,6 +299,18 @@ class PostgresHealStoreTest extends PostgresTestBase {
     private void quarantined(String epic, String iso) {
         events.write(ServiceEvent.of(EventType.MARKET_QUARANTINED, Instant.parse(iso)).forEpic(epic)
                 .withDetail(MAPPER.createObjectNode().put("code", "21").put("leg", "PRICE")));
+    }
+
+    private void boot(String iso, String... markets) {
+        com.fasterxml.jackson.databind.node.ObjectNode detail = MAPPER.createObjectNode().put("instance", "test-run");
+        for (String market : markets) {
+            detail.withArray("markets").add(market);
+        }
+        events.write(ServiceEvent.of(EventType.SERVICE_START, Instant.parse(iso)).withDetail(detail));
+    }
+
+    private void membership(EventType type, String epic, String iso) {
+        events.write(ServiceEvent.of(type, Instant.parse(iso)).forEpic(epic));
     }
 
     private void lifecycle(EventType type, String iso) {

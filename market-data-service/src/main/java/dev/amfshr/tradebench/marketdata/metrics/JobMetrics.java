@@ -40,10 +40,12 @@ public final class JobMetrics {
     private final LongCounter pointsSpent;
     private final LongCounter gapMinutes;
     private final AtomicLong allowance = new AtomicLong(UNKNOWN);
+    private final List<String> jobs;
 
     /** @param epics the markets the daily jobs work; @param jobs the jobs' names — their series start at 0 */
     public JobMetrics(Meter meter, String user, String source, List<String> epics, List<String> jobs) {
         this.dimensions = Attributes.of(USER, user, SOURCE, source);
+        this.jobs = List.copyOf(jobs);
         this.runs = meter.counterBuilder(CollectorMetrics.JOB_RUNS).setUnit("{run}")
                 .setDescription("Daily job runs recorded, by job and outcome").build();
         this.duration = meter.histogramBuilder(CollectorMetrics.JOB_DURATION).setUnit("s")
@@ -62,19 +64,22 @@ public final class JobMetrics {
                         m.record(known, dimensions);
                     }
                 });
-        // every counter series the dashboards read, at 0 from the start (B29: increase() cannot see a first value)
-        for (String epic : epics) {
-            Attributes market = dimensions.toBuilder().put(MARKET, epic).build();
-            for (String job : jobs) {
-                for (String outcome : List.of("succeeded", "failed")) {
-                    runs.add(0, market.toBuilder().put(JOB, job).put(OUTCOME, outcome).build());
-                }
+        epics.forEach(this::register);
+    }
+
+    /** Every counter series the dashboards read for a market, at 0 from its start (B29: increase() cannot see a first
+     * value) — at boot, and for a market added to the running key (E10-T4). Adding at 0 twice changes nothing. */
+    public void register(String epic) {
+        Attributes market = dimensions.toBuilder().put(MARKET, epic).build();
+        for (String job : jobs) {
+            for (String outcome : List.of("succeeded", "failed")) {
+                runs.add(0, market.toBuilder().put(JOB, job).put(OUTCOME, outcome).build());
             }
-            healMinutes.add(0, market.toBuilder().put(OUTCOME, "healed").build());
-            healMinutes.add(0, market.toBuilder().put(OUTCOME, "absent_at_source").build());
-            pointsSpent.add(0, market);
-            gapMinutes.add(0, market.toBuilder().put(ORIGIN, "heal").build());
         }
+        healMinutes.add(0, market.toBuilder().put(OUTCOME, "healed").build());
+        healMinutes.add(0, market.toBuilder().put(OUTCOME, "absent_at_source").build());
+        pointsSpent.add(0, market);
+        gapMinutes.add(0, market.toBuilder().put(ORIGIN, "heal").build());
     }
 
     /** Counts each run once {@code delegate} has stored it. */

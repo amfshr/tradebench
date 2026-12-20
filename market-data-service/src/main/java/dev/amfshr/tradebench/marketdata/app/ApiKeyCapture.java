@@ -32,7 +32,6 @@ import dev.amfshr.tradebench.marketdata.heal.RetryingCandleSource;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
 import dev.amfshr.tradebench.marketdata.jobs.DailyJobs;
 import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
-import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.JobTuning;
 import dev.amfshr.tradebench.marketdata.jobs.JobsRunner;
 import dev.amfshr.tradebench.marketdata.metrics.JobMetrics;
@@ -123,11 +122,6 @@ final class ApiKeyCapture {
         } else {
             log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box");
         }
-        jobs = new JobsRunner(new DailyJobs(clock, epics, phases,
-                countedRuns(telemetry, epics, phases.stream().map(DayPhase::name).toList(),
-                        new PostgresJobRunStore(database.dataSource(), user, config.source(), instance)),
-                JobTuning.playbook(), log), JobTuning.playbook().wake(), log);
-
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
@@ -138,6 +132,11 @@ final class ApiKeyCapture {
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
+        JobMetrics jobMetrics = jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList());
+        capture.markets.onAdded(jobMetrics::register); // a market added on the running key starts its job series at 0
+        jobs = new JobsRunner(new DailyJobs(clock, capture.markets::forDaysFrom, phases,
+                jobMetrics.counting(new PostgresJobRunStore(database.dataSource(), user, config.source(), instance)),
+                JobTuning.playbook(), log), JobTuning.playbook().wake(), log);
         enlist(workers, capture, jobs::died);
     }
 
@@ -245,10 +244,10 @@ final class ApiKeyCapture {
         }
     }
 
-    /** The job-run record, counted on its way in (E1-T16): the jobs panels read what this wrapper sees. */
-    static JobRunStore countedRuns(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs,
-            JobRunStore store) {
-        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs).counting(store);
+    /** The daily jobs' metrics: the job-run record is counted on its way in (E1-T16) — the jobs panels read what its
+     * wrapper sees. */
+    static JobMetrics jobMetrics(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs) {
+        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs);
     }
 
     /** The heal's sessions: the current one, or — on a retry — the failure path, which validates the token and logs in

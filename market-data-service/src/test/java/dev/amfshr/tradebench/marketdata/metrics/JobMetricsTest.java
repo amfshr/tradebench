@@ -13,6 +13,7 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.metrics.data.LongPointData;
@@ -168,5 +169,19 @@ class JobMetricsTest {
 
         assertTrue(reader.collectAllMetrics().stream().noneMatch(m -> m.getName().equals(CollectorMetrics.JOB_RUNS)
                 && m.getLongSumData().getPoints().stream().anyMatch(p -> p.getValue() != 0)), "the runner retries it; counted once it lands");
+    }
+
+    @Test
+    void aMarketAddedOnTheRunningKeyStartsItsJobSeriesAtZero() {
+        // E10-T4, B29's rule: the added market's first heal must not be lost to increase()
+        JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test-added"),
+                "platform", "ig-stream-demo", List.of(DAX), List.of("heal"));
+
+        metrics.register("IX.D.NASDAQ.CASH.IP");
+
+        assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.JOB_RUNS))
+                .flatMap(m -> m.getLongSumData().getPoints().stream())
+                .anyMatch(p -> p.getValue() == 0 && "IX.D.NASDAQ.CASH.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market")))
+                        && "succeeded".equals(p.getAttributes().get(AttributeKey.stringKey("outcome")))));
     }
 }

@@ -26,6 +26,7 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.events.StreamState;
 import dev.amfshr.tradebench.marketdata.store.BestEffortEventLog;
+import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
 
 class SupervisorTest {
 
@@ -44,6 +45,7 @@ class SupervisorTest {
     private AtomicBoolean exhausted;
     private int giveUps;
     private Supervisor supervisor;
+    private final CapturedMarkets markets = new CapturedMarkets(List.of(DAX, NASDAQ));
 
     @BeforeEach
     void setUp() {
@@ -882,6 +884,122 @@ class SupervisorTest {
         assertTrue(dead.detail().get("cause").asText().contains("subscribe exploded"), "and told why");
     }
 
+    // --- a market added and removed on the running key (E10-T4) ------------------------------------
+
+    private static final String FTSE = "IX.D.FTSE.DAILY.IP";
+
+    /** Five-second sweeps with {@code fresh} ticking and sealing bars at each — the others alive while one is judged. */
+    private void sweepWithTicks(Duration total, String... fresh) {
+        for (long elapsed = 0; elapsed < total.toSeconds(); elapsed += 5) {
+            clock.advance(Duration.ofSeconds(5));
+            for (String epic : fresh) {
+                freshness.tick.put(epic, clock.monotonicNanos());
+                freshness.bar.put(epic, clock.monotonicNanos());
+            }
+            supervisor.sweep();
+        }
+    }
+
+    @Test
+    void anAddedMarketIsSubscribedInPlaceAndJudgedFromItsAddNeverFromTheBoot() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        sweepWithTicks(Duration.ofSeconds(200), DAX, NASDAQ); // long past any threshold, had FTSE been judged from boot
+
+        supervisor.change(List.of(), List.of(FTSE));
+        assertTrue(stream.changed.isEmpty(), "applied on the sweep thread, never the caller's");
+        supervisor.sweep();
+
+        assertEquals(List.of("add " + FTSE), stream.changed);
+        assertEquals(FTSE, single(EventType.MARKET_ADDED).epic());
+        assertEquals(List.of(DAX, NASDAQ, FTSE), markets.now());
+        sweepWithTicks(Duration.ofSeconds(85), DAX, NASDAQ);
+        assertEquals(List.of(), ofType(EventType.WATCHDOG_STALE).stream().map(ServiceEvent::epic).toList(),
+                "judged from its add: 85 s is not yet stale");
+        assertEquals(0, stream.rebuilds, "in place: no rebuild");
+        assertTrue(stream.resubscribed.isEmpty(), "and the running markets never resubscribed");
+        sweepWithTicks(Duration.ofSeconds(10), DAX, NASDAQ);
+        assertEquals(List.of(FTSE), stream.resubscribed, "past its threshold it is judged like any other");
+    }
+
+    @Test
+    void anEditThatRemovesAndAddsRemovesFirstAndARemovedMarketIsNeverJudgedAgain() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+
+        supervisor.change(List.of(NASDAQ), List.of(FTSE));
+        supervisor.sweep();
+
+        assertEquals(List.of("remove " + NASDAQ, "add " + FTSE), stream.changed, "the removes free their slots first");
+        assertEquals(List.of(EventType.MARKET_REMOVED, EventType.MARKET_ADDED), events.written.stream()
+                .map(ServiceEvent::type).filter(t -> t == EventType.MARKET_REMOVED || t == EventType.MARKET_ADDED).toList());
+        assertEquals(NASDAQ, single(EventType.MARKET_REMOVED).epic());
+        assertEquals(List.of(DAX, FTSE), markets.now());
+        sweepWithTicks(Duration.ofSeconds(300), DAX, FTSE); // NASDAQ silent ever after
+        assertEquals(List.of(), ofType(EventType.WATCHDOG_STALE).stream().map(ServiceEvent::epic).toList(),
+                "a removed market is not a stale one");
+        assertTrue(stream.resubscribed.isEmpty());
+    }
+
+    @Test
+    void aRefusedRemoveRebuildsTheSessionWithTheMarketsKept() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        stream.removeRefused = true;
+
+        supervisor.change(List.of(NASDAQ), List.of());
+        supervisor.sweep();
+
+        assertEquals(1, stream.rebuilds, "its pair would keep streaming: only a fresh session sheds it");
+        assertEquals(NASDAQ, single(EventType.UNSUBSCRIBE_REFUSED).epic());
+        assertEquals(NASDAQ, single(EventType.MARKET_REMOVED).epic(), "removed all the same");
+    }
+
+    @Test
+    void aQuarantinedMarketRemovedAndAddedBackStartsAfreshItsStrikesAndItsQuarantineGone() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        failToTheStrikeCeiling(DAX);
+        assertEquals(StreamState.QUARANTINED, supervisor.stateOf(DAX));
+
+        supervisor.change(List.of(DAX), List.of());
+        supervisor.sweep();
+        supervisor.change(List.of(), List.of(DAX));
+        supervisor.sweep();
+        clock.advance(Duration.ofMillis(1));
+        supervisor.onSubscriptionError(stream.generation, DAX, WitnessQuarantine.Kind.PRICE, 40, "rejected");
+        supervisor.sweep();
+
+        assertEquals(StreamState.CONNECTED_STREAMING, supervisor.stateOf(DAX), "the quarantine left with the market");
+        assertEquals(1, count(EventType.MARKET_QUARANTINED), "one rejection on a fresh ladder is a first strike, not a verdict");
+        failToTheStrikeCeiling(DAX);
+        assertEquals(2, count(EventType.MARKET_QUARANTINED), "and its own ladder still ends in a verdict — never ignored");
+        assertEquals(StreamState.QUARANTINED, supervisor.stateOf(DAX));
+    }
+
+    @Test
+    void aChangeThatChangesNothingDoesNothing() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+
+        supervisor.change(List.of(FTSE), List.of(DAX)); // removing what is not there, adding what is
+        supervisor.sweep();
+
+        assertTrue(stream.changed.isEmpty());
+        assertEquals(0, count(EventType.MARKET_ADDED) + count(EventType.MARKET_REMOVED));
+    }
+
     // --- helpers + fakes --------------------------------------------------------------------
 
     /** jitter = 1.0 → deterministic backoff; Sleeper/interval unused (tests drive sweep() directly). */
@@ -890,7 +1008,7 @@ class SupervisorTest {
                 () -> {
                     exhausted.set(true);
                     giveUps++;
-                }, Sleeper.SYSTEM, Duration.ofSeconds(1));
+                }, Sleeper.SYSTEM, Duration.ofSeconds(1), markets);
     }
 
     /** Reject a market's pair attempt after attempt up to the strike ceiling — each rejection
@@ -942,6 +1060,8 @@ class SupervisorTest {
         boolean resubscribeThrows; // when true, resubscribe() throws — a sweep that dies
         final List<String> resubscribed = new ArrayList<>();
         final List<String> quarantined = new ArrayList<>();
+        final List<String> changed = new ArrayList<>(); // "add X" / "remove X", in the order asked
+        boolean removeRefused; // when true, remove() reports a refused unsubscribe
         boolean quarantineRefused; // when true, quarantine() reports a refused unsubscribe
         boolean fatal; // when true, rebuild() reports the broker rejected the configuration
         Runnable duringRebuild = () -> { }; // what the blocking rebuild does to the clock
@@ -971,6 +1091,17 @@ class SupervisorTest {
         public boolean quarantine(String epic) {
             quarantined.add(epic);
             return !quarantineRefused;
+        }
+
+        @Override
+        public void add(String epic) {
+            changed.add("add " + epic);
+        }
+
+        @Override
+        public boolean remove(String epic) {
+            changed.add("remove " + epic);
+            return !removeRefused;
         }
     }
 

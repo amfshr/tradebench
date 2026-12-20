@@ -6,6 +6,7 @@ import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.function.Function;
 
 import org.jspecify.annotations.Nullable;
 
@@ -29,16 +30,17 @@ public final class DailyJobs {
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private final Clock clock;
-    private final List<String> epics;
+    private final Function<LocalDate, List<String>> markets;
     private final List<DayPhase> phases;
     private final JobRunStore store;
     private final JobTuning tuning;
     private final Consumer<String> log;
 
-    public DailyJobs(Clock clock, List<String> epics, List<DayPhase> phases, JobRunStore store, JobTuning tuning,
-            Consumer<String> log) {
+    /** @param markets the markets owed the days from a first day: those captured now, and any removed since it (E10-T4) */
+    public DailyJobs(Clock clock, Function<LocalDate, List<String>> markets, List<DayPhase> phases, JobRunStore store,
+            JobTuning tuning, Consumer<String> log) {
         this.clock = clock;
-        this.epics = List.copyOf(epics);
+        this.markets = markets;
         this.phases = List.copyOf(phases);
         this.store = store;
         this.tuning = tuning;
@@ -51,8 +53,9 @@ public final class DailyJobs {
         LocalDate lastComplete = now.minus(tuning.settle()).atOffset(ZoneOffset.UTC).toLocalDate().minusDays(1);
         LocalDate first = lastComplete.minusDays(tuning.lookbackDays() - 1L);
         try {
+            List<String> owed = markets.apply(first);
             for (LocalDate day = first; !day.isAfter(lastComplete); day = day.plusDays(1)) {
-                for (String epic : epics) {
+                for (String epic : owed) {
                     runDay(new MarketDay(epic, day));
                 }
             }

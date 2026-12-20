@@ -24,12 +24,19 @@ public enum EventType {
     CONFIG_LOADED(LIFECYCLE, INFO),
     WINDOW_OPEN(LIFECYCLE, INFO),
     WINDOW_CLOSE(LIFECYCLE, INFO),
+    /** A market added to, or removed from, the running key (E10-T4): the heal's observation of it starts and ends at
+     * these rows. */
+    MARKET_ADDED(LIFECYCLE, INFO),
+    MARKET_REMOVED(LIFECYCLE, INFO),
 
     RECONNECT(RESILIENCE, WARN),
     STUCK_SUBSTATE_ESCALATED(RESILIENCE, WARN),
     CONNECTION_DEAD(RESILIENCE, WARN),
     SESSION_REFRESHED(RESILIENCE, INFO),
     TRANSPORT_DOWNGRADED(RESILIENCE, WARN),
+    /** A removed market's unsubscribe refused: its pair would keep streaming, so the session is rebuilt with the markets
+     * kept (E10-T4). */
+    UNSUBSCRIBE_REFUSED(RESILIENCE, WARN),
     /** Every raw Lightstreamer status transition, as the SDK said it — so an outage Tradebench lives
      * through replays with its real connection sequence (E1-T12 ruling 3; D25 amended 2026-10-10). */
     CONNECTION_STATUS(RESILIENCE, INFO),

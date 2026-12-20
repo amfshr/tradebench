@@ -55,8 +55,8 @@ class ApiKeyCaptureTest {
                 new MarketDay("IX.D.DAX.DAILY.IP", LocalDate.of(2026, 10, 29)),
                 Instant.EPOCH, Instant.EPOCH.plusSeconds(3), true, "{}");
 
-        ApiKeyCapture.countedRuns(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
-                List.of("IX.D.DAX.DAILY.IP"), List.of("archive"), store).record(run);
+        ApiKeyCapture.jobMetrics(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
+                List.of("IX.D.DAX.DAILY.IP"), List.of("archive")).counting(store).record(run);
 
         assertEquals(List.of(run), written);
         var runs = reader.collectAllMetrics().stream().filter(m -> m.getName().equals("tradebench.jobs.runs")).findFirst()

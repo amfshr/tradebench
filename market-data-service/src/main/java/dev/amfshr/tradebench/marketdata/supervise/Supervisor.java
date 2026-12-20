@@ -2,8 +2,10 @@ package dev.amfshr.tradebench.marketdata.supervise;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
@@ -26,6 +28,7 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.events.StreamState;
 import dev.amfshr.tradebench.marketdata.store.BestEffortEventLog;
+import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
 
 /**
  * The resilience belt's shell (E1-T5 slice C): it composes the pure cores into a running service.
@@ -67,6 +70,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private volatile boolean rebuilding;
 
     private final Queue<Observation> observations = new ConcurrentLinkedQueue<>();
+    private final Queue<MarketsChange> changes = new ConcurrentLinkedQueue<>();
+    private final CapturedMarkets markets;
 
     // Owned by the sweep thread only.
     private final Set<String> watched = new HashSet<>();
@@ -101,8 +106,9 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     public Supervisor(Clock clock, Tuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
             Consumer<String> log, StreamControl stream, MarketFreshness freshness,
-            Runnable onExhausted, Sleeper sleeper, Duration sweepInterval) {
+            Runnable onExhausted, Sleeper sleeper, Duration sweepInterval, CapturedMarkets markets) {
         this.clock = clock;
+        this.markets = markets;
         this.events = events;
         this.log = log;
         this.stream = stream;
@@ -157,6 +163,45 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         lastFedBar.put(epic, Long.MIN_VALUE);
     }
 
+    /** A change to the key's markets (E10-T4), from any thread: applied on the sweep thread at its next pass, which owns
+     * the stream — the removes first, freeing their subscriptions, then the adds. */
+    public void change(List<String> removed, List<String> added) {
+        changes.add(new MarketsChange(List.copyOf(removed), List.copyOf(added)));
+    }
+
+    private record MarketsChange(List<String> removed, List<String> added) {
+    }
+
+    /** A removed market: no longer judged, its pair unsubscribed, the record's word that its observation ends here. An
+     * added one: its series at zero, the record's word that its observation starts here, then its pair subscribed on the
+     * live connection and judged from now — the other markets never touched. */
+    private void apply(MarketsChange change) {
+        for (String epic : change.removed()) {
+            if (!markets.contains(epic)) {
+                continue;
+            }
+            Instant at = clock.wallInstant();
+            forget(epic);
+            witness.forget(epic);
+            heldVerdicts.remove(epic);
+            quarantinedMarkets.remove(epic);
+            boolean dropped = stream.remove(epic);
+            markets.remove(epic, at.atOffset(ZoneOffset.UTC).toLocalDate());
+            record(ServiceEvent.of(EventType.MARKET_REMOVED, at).forEpic(epic));
+            if (!dropped) {
+                rebuildOrLatch(EventType.UNSUBSCRIBE_REFUSED, at, epic, null); // only a fresh session sheds its pair
+            }
+        }
+        for (String epic : change.added()) {
+            if (!markets.add(epic)) {
+                continue;
+            }
+            record(ServiceEvent.of(EventType.MARKET_ADDED, clock.wallInstant()).forEpic(epic));
+            stream.add(epic);
+            watch(epic);
+        }
+    }
+
     /** Stop watching a market (e.g. once it is quarantined — slice C step 2b). */
     public void forget(String epic) {
         watched.remove(epic);
@@ -193,6 +238,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     public void sweep() {
         if (gaveUp) {
             return; // recovery has ended — the runner is taking over
+        }
+        MarketsChange change;
+        while (!gaveUp && (change = changes.poll()) != null) {
+            apply(change);
         }
         Observation observation;
         while (!gaveUp && (observation = observations.poll()) != null) {

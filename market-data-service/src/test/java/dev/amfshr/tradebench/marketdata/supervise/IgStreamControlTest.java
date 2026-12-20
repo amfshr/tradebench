@@ -40,6 +40,9 @@ class IgStreamControlTest {
     private static final String DAX_CHART = "CHART:" + DAX + ":1MINUTE";
     private static final String FTSE_PRICE = "PRICE:AB12CE:" + FTSE;
     private static final String FTSE_CHART = "CHART:" + FTSE + ":1MINUTE";
+    private static final String NASDAQ = "IX.D.NASDAQ.CASH.IP";
+    private static final String NASDAQ_PRICE = "PRICE:AB12CE:" + NASDAQ;
+    private static final String NASDAQ_CHART = "CHART:" + NASDAQ + ":1MINUTE";
     private static final Duration BOOT_RETRY = Duration.ofSeconds(30);
     private static final Duration BOOT_BUDGET = Duration.ofMinutes(10);
 
@@ -297,6 +300,74 @@ class IgStreamControlTest {
         assertFalse(connection.active.contains(oldDaxPrice), "the old DAX legs are gone");
         assertEquals(List.of(FTSE_PRICE, FTSE_CHART, DAX_PRICE, DAX_CHART), activeItems(connection),
                 "FTSE untouched; DAX re-subscribed fresh");
+    }
+
+    // --- a market added and removed on the running key (E10-T4) ------------------------------------
+
+    @Test
+    void anAddedMarketsPairIsSubscribedOnTheLiveConnectionAndTheOthersAreNeverTouched() throws Exception {
+        boot();
+        FakeStreamTransport.FakeConnection connection = fake.last();
+        List<StreamTransport.SubscriptionHandle> before = List.copyOf(connection.active);
+
+        control.add(NASDAQ);
+
+        assertEquals(1, fake.connections.size(), "in place: no reconnect");
+        assertTrue(connection.active.containsAll(before), "the running markets' handles are the very same");
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART, NASDAQ_PRICE, NASDAQ_CHART), activeItems(connection));
+        control.rebuild();
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART, NASDAQ_PRICE, NASDAQ_CHART),
+                subscribedItems(fake.last()), "and every later connection subscribes it");
+    }
+
+    @Test
+    void aRemovedMarketsPairIsUnsubscribedAndNeverSubscribedAgain() throws Exception {
+        boot();
+        FakeStreamTransport.FakeConnection connection = fake.last();
+
+        assertTrue(control.remove(DAX));
+
+        assertEquals(1, fake.connections.size(), "in place: no reconnect");
+        assertEquals(List.of(FTSE_PRICE, FTSE_CHART), activeItems(connection));
+        control.rebuild();
+        assertEquals(List.of(FTSE_PRICE, FTSE_CHART), subscribedItems(fake.last()));
+    }
+
+    @Test
+    void aMarketAddedWhileTheStreamIsDownJoinsAtTheNextConnect() throws Exception {
+        control.add(NASDAQ); // before the boot: no connection yet
+
+        boot();
+
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART, NASDAQ_PRICE, NASDAQ_CHART),
+                subscribedItems(fake.last()));
+    }
+
+    @Test
+    void aRefusedRemoveIsReportedForTheSupervisorToRebuildAndTheMarketIsNotSubscribedAgain() throws Exception {
+        boot();
+        fake.refuseUnsubscribe = true;
+
+        assertFalse(control.remove(FTSE), "a refusal keeps the pair streaming — the Supervisor must rebuild");
+        assertTrue(log.getLast().contains("remove " + FTSE + " — unsubscribe refused"), log.getLast());
+        fake.refuseUnsubscribe = false;
+        control.rebuild();
+        assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()), "the fresh session sheds it");
+    }
+
+    @Test
+    void aQuarantinedMarketRemovedAndAddedBackIsSubscribedAfresh() throws Exception {
+        boot();
+        control.quarantine(FTSE);
+
+        control.remove(FTSE);
+        control.add(FTSE);
+
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), activeItems(fake.last()),
+                "the quarantine left with the market");
+        control.rebuild();
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), subscribedItems(fake.last()),
+                "and no later connection leaves it out");
     }
 
     @Test

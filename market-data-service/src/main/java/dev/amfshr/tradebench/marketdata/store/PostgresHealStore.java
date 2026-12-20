@@ -32,7 +32,9 @@ import dev.amfshr.tradebench.marketdata.supervise.ReconnectClassifier;
  * of life before the next — the latest tick or event row), the spans a recorded
  * {@code connection_status} says streaming (D27's one rule), up to the market's quarantine if the belt
  * quarantined it in that boot (B17). A boot starts not streaming; history recorded before either kind
- * of row existed is taken as observed, as it was before them.
+ * of row existed is taken as observed, as it was before them. What the key owed is apart from what it
+ * observed (E10-T4): a market is owed from a boot that lists it, or its {@code market_added} row, to its
+ * {@code market_removed} row or a boot that leaves it out — through a downtime too, which the heal is for.
  * A pooled connection per call; the heal runs on the jobs thread only.
  */
 public final class PostgresHealStore implements HealStore {
@@ -199,6 +201,51 @@ public final class PostgresHealStore implements HealStore {
         if (streaming) {
             into.add(new Window(since, to));
         }
+    }
+
+    @Override
+    public List<Window> owed(String epic, Instant from, Instant to) {
+        List<Instant> at = new ArrayList<>();
+        List<Boolean> owes = new ArrayList<>();
+        query("""
+                SELECT event_time_utc,
+                       CASE WHEN event_type = 'service_start'
+                            THEN detail -> 'markets' IS NULL OR detail -> 'markets' @> jsonb_build_array(?::text)
+                            ELSE event_type = 'market_added' END
+                FROM service_events
+                WHERE instance = ? AND event_time_utc < ?
+                  AND (event_type = 'service_start'
+                       OR (event_type IN ('market_added', 'market_removed') AND user_id = ? AND source_id = ? AND instrument_id = ?))
+                ORDER BY event_time_utc, id""", epic, (s, id) -> {
+                    s.setString(1, epic);
+                    s.setString(2, instance);
+                    s.setObject(3, Jdbc.utc(to));
+                    s.setShort(4, userId);
+                    s.setShort(5, streamSourceId);
+                    s.setShort(6, id);
+                }, r -> {
+                    while (r.next()) {
+                        at.add(r.getObject(1, OffsetDateTime.class).toInstant());
+                        owes.add(r.getBoolean(2));
+                    }
+                    return null;
+                });
+        // before any row the history is owed — a boot recorded before boots named their markets owes all of them
+        List<Window> spans = new ArrayList<>();
+        boolean owing = true;
+        Instant since = Instant.EPOCH;
+        for (int i = 0; i < at.size(); i++) {
+            if (owing && !owes.get(i)) {
+                spans.add(new Window(since, at.get(i)));
+            } else if (!owing && owes.get(i)) {
+                since = at.get(i);
+            }
+            owing = owes.get(i);
+        }
+        if (owing) {
+            spans.add(new Window(since, FAR_FUTURE));
+        }
+        return spans.stream().filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }
 
     /** When the belt quarantined this market within the run, if it did: never re-admitted inside a process, so it

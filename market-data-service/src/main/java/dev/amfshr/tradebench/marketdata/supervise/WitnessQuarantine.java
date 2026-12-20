@@ -55,6 +55,12 @@ public final class WitnessQuarantine {
         boolean verdictPending;
     }
 
+    /** A market removed from the key (E10-T4): its strikes and its quarantine go with it, so a re-add starts clean. */
+    public void forget(String epic) {
+        markets.remove(epic);
+        quarantined.remove(epic);
+    }
+
     public void onSubscribeStarted(String epic, long monotonicNanos) {
         Market m = markets.computeIfAbsent(epic, e -> new Market());
         m.subscribeStartedMono = monotonicNanos;

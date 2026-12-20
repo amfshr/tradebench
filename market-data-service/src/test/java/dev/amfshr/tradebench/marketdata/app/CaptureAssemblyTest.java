@@ -128,4 +128,32 @@ class CaptureAssemblyTest {
     private static HistogramPointData histogram(List<MetricData> all, String name) {
         return metric(all, name).getHistogramData().getPoints().iterator().next();
     }
+
+    @Test
+    void theBootsRowNamesItsMarketsSoTheHealKnowsWhatTheKeyOwedFromThere() throws Exception {
+        // E10-T4: a market removed and put back by a restart is owed again from the boot that lists it
+        CaptureAssembly capture = compose();
+        capture.boot();
+        capture.events.drainRemainder();
+
+        ServiceEvent start = log.written.stream().filter(e -> e.type() == EventType.SERVICE_START).findFirst().orElseThrow();
+        assertEquals("[\"" + DAX + "\"]", start.detail().get("markets").toString());
+    }
+
+    @Test
+    void theHeartbeatPublishesTheMarketsCapturedNowNotTheBootsOnly() {
+        // E10-T4: a market added on the running key has its capture_status row from the next beat
+        RecordingStatusStore status = new RecordingStatusStore();
+        FakeClock clock = new FakeClock();
+        CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
+                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
+                status, message -> { }, () -> exhausted.set(true), cause -> { },
+                Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+
+        capture.markets.add("IX.D.FTSE.DAILY.IP");
+        capture.probe.publish();
+
+        assertEquals(List.of(DAX, "IX.D.FTSE.DAILY.IP"), status.rows.stream().map(row -> row.epic()).toList());
+    }
 }
