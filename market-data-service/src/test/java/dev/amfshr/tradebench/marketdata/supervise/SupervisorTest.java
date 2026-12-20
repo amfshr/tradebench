@@ -1103,6 +1103,24 @@ class SupervisorTest {
     }
 
     @Test
+    void removingTheLastHealthyMarketRetriesTheQuarantinedOnesAtOnce() {
+        // the review's finding 6: with no witness left, a quarantine would idle silently until its retry (P9)
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.sweep();
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        failToTheStrikeCeiling(DAX);
+
+        supervisor.change(List.of(NASDAQ), List.of());
+        supervisor.sweep();
+
+        assertEquals(DAX, single(EventType.MARKET_RELEASED).epic(), "in the removal's own sweep, not an hour later");
+        assertEquals(List.of("remove " + NASDAQ, "release " + DAX), stream.changed);
+    }
+
+    @Test
     void aChangeThatChangesNothingDoesNothing() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);

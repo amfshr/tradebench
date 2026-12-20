@@ -16,8 +16,8 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
  * event — the caller counts the drop as it counts any failed write — and a write the real log
  * refuses is counted here and dropped, never retried: a breadcrumb. The exception is a row the heal
  * reads as coverage truth ({@link dev.amfshr.tradebench.marketdata.events.EventType#coverageTruth()}, B34):
- * held and retried every turn until the log takes it — only a shutdown into a dead database loses
- * one. The writer thread runs {@link #run()}; the scenario harness calls {@link #drainOnce()} in its
+ * held and retried every turn until the log takes it — only a shutdown into a dead database, or a
+ * queue already full when it is written (a long outage), loses one. The writer thread runs {@link #run()}; the scenario harness calls {@link #drainOnce()} in its
  * place.
  */
 public final class QueuedEventLog implements EventLog, Runnable {
@@ -98,7 +98,8 @@ public final class QueuedEventLog implements EventLog, Runnable {
         return queue.size() + held.size();
     }
 
-    /** Events the real log refused — dropped, loud in the heartbeat. */
+    /** Events the real log refused, each counted once — dropped, or for a coverage-truth row held and retried; loud in
+     * the heartbeat either way. */
     public long writeFailures() {
         return writeFailures.get();
     }

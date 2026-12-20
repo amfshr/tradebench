@@ -92,6 +92,16 @@ class StreamReconcilerTest {
     }
 
     @Test
+    void aChangedOwnerIsARestartLevelChangeToo() {
+        file = List.of(stream(1L, 2L, "another-user", "demo", "platform-demo", DAX, NASDAQ));
+
+        reconciler.reconcile();
+
+        assertEquals(List.of(), changes);
+        assertTrue(log.getFirst().contains("a restart-level change"), log.getFirst());
+    }
+
+    @Test
     void anInvalidFileIsRefusedAgainOnlyWhenItChangesAndAFixClearsTheRefusal() {
         file = List.of(stream(1L, 2L, "platform", "demo", "another-key", DAX)); // the key gone from the file
         reconciler.reconcile();

@@ -2,6 +2,7 @@ package dev.amfshr.tradebench.marketdata.streams;
 
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -93,7 +94,7 @@ public final class StreamReconciler {
 
     /** A stream whose markets changed while its version did not go up — a half-made edit, or one made past the rule. */
     private @Nullable String unbumped(KeyAssignment desired) {
-        Map<Long, MarketStream> before = new java.util.HashMap<>();
+        Map<Long, MarketStream> before = new HashMap<>();
         running.streams().forEach(stream -> before.put(stream.id(), stream));
         for (MarketStream stream : desired.streams()) {
             MarketStream was = before.get(stream.id());

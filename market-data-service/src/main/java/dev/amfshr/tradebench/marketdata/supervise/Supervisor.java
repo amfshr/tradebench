@@ -203,6 +203,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 rebuildOrLatch(EventType.UNSUBSCRIBE_REFUSED, at, epic, null); // only a fresh session sheds its pair
             }
         }
+        if (!change.removed().isEmpty() && !markets.now().isEmpty() && quarantinedMarkets.containsAll(markets.now())) {
+            // no healthy market left to witness: a quarantine would idle silently until its retry, up to a day — retry
+            // it now, where a lone market's rule applies: it dies loud, never quarantined into an idle service (P9)
+            long now = clock.monotonicNanos();
+            markets.now().forEach(epic -> readmitAtMono.put(epic, now));
+        }
         for (String epic : change.added()) {
             if (!markets.add(epic)) {
                 continue;

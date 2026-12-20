@@ -196,7 +196,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             dropLegs(live, epic);
             legs.put(epic, subscribePair(live, epic, generation.get()));
         } catch (RuntimeException e) {
-            log.accept(LogLine.warn("release " + epic + " — subscribe failed, the next rebuild subscribes it: " + e));
+            log.accept(LogLine.warn("release " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
         }
     }
 
@@ -212,7 +212,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         try {
             legs.put(epic, subscribePair(live, epic, generation.get()));
         } catch (RuntimeException e) {
-            log.accept(LogLine.warn("add " + epic + " — subscribe failed, the next rebuild subscribes it: " + e));
+            log.accept(LogLine.warn("add " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
         }
     }
 
