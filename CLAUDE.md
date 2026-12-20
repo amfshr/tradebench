@@ -31,7 +31,7 @@ bucket, `user=<id>/feed=<feed>/market=<epic>/date=<day>/`; the dumps in a backup
 is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). **E10-T10** (PR #41, D44: `Main` split into
 `CollectorConfig`, `ApiKeyCapture`, `Workers`, `ConsoleLog`; the jsonl sink retired) is merged as `v0.2.6`, deployed midweek
 after Monday 2026-12-21's archive check. **E10-T4** — live market add and remove, quarantine re-admission, B14, B34; the heal's *owed* apart from *observed* — is
-built (PR to follow), and **D45** sets the control-plane pattern (control-service owns desired state; each service is
+built (PR #42), and **D45** sets the control-plane pattern (control-service owns desired state; each service is
 nudged, fetches its slice and reconciles; market data read directly); the rest
 of E10 (T4–T7) ships as one release, `v0.3.0` (T8).
 
