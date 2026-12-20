@@ -276,7 +276,8 @@ gives up a feed that may still return, because streaming keeps resuming and rese
 
 **One dead item, live neighbours.** NASDAQ confirms both legs; DAX is rejected three attempts
 running. Verdict: quarantine DAX (`market_quarantined`), unsubscribe its pair, stream on.
-`capture_status` shows DAX `quarantined`; it stays so until the next restart.
+`capture_status` shows DAX `quarantined`; it stays so until its retry — an hour, doubling, at
+most a day (`market_released`, E10-T4) — on a fresh ladder.
 
 **Every market rejected (a configuration fault).** Each market's verdict waits on the other's
 window; both lapse together: one `subscription_rejected` row and one rebuild. The new session
@@ -358,7 +359,7 @@ FROM capture_status WHERE instance = '<your instance>';
 `updated_at_utc` within the last two minutes, or the box is down (the dead-man rule of
 `docs/design/observability-and-data-model.md`). `stream_state` `connected_streaming` for every
 market; `reconnecting` means an outage is in progress (or the connection is not streaming),
-`quarantined` a market the belt isolated (restart to re-admit it once the cause is fixed);
+`quarantined` a market the belt isolated (retried on its back-off — an hour, doubling, at most a day);
 `window_closed` is reserved for the future stream windows and is not produced today.
 `last_tick_at_utc` recent while `market_state` is `DEAL`; a stale one with `DEAL` and
 `CONNECTED_STREAMING` is exactly the silence the watchdog is about to act on. `db_pending` is the

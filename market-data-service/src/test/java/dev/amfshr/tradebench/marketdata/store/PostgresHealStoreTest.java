@@ -149,8 +149,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void aQuarantinedMarketObservesNothingFromItsQuarantineToTheRunsEndWhileTheOtherMarketDoes() {
-        // B17: the connection streams on, so only the market's own row says it stopped observing — and a
-        // quarantine is never lifted inside a process, so the stream coming back after an outage does not lift it
+        // B17: the connection streams on, so only the market's own row says it stopped observing — and only its release
+        // row lifts it (E10-T4), never the stream coming back after an outage
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
         quarantined(DAX, "2026-10-15T10:15:30Z");

@@ -405,7 +405,7 @@ class IgStreamControlTest {
         fake.refuseUnsubscribe = false;
         control.rebuild();
         assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()),
-                "quarantine persists through the forced rebuild (exit is restart-only)");
+                "quarantine persists through the forced rebuild (its release is the Supervisor's back-off)");
     }
 
     @Test
