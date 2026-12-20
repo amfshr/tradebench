@@ -86,11 +86,12 @@ class ApiKeyCaptureTest {
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> true);
+        ApiKeyCapture.enlist(workers, capture, () -> true, () -> { });
         List<String> log = new ArrayList<>();
 
         assertEquals("FATAL: capture pump died — capture is void from here", workers.check(log::add));
         assertEquals(List.of(LogLine.error("event writer died — service events queue and then drop until a restart"),
+                LogLine.error("streams watcher died — edits to the streams file are not applied until a restart"),
                 LogLine.error("jobs runner died — the daily heal and archive are void until a restart")), log,
                 "the sweep is essential too: never an ERROR line");
     }
@@ -103,7 +104,7 @@ class ApiKeyCaptureTest {
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> false);
+        ApiKeyCapture.enlist(workers, capture, () -> false, () -> { });
         List<String> log = new ArrayList<>();
 
         workers.check(log::add);
@@ -120,7 +121,7 @@ class ApiKeyCaptureTest {
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         capture.pump.die(new IllegalStateException("the sink refused a bar"));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> false);
+        ApiKeyCapture.enlist(workers, capture, () -> false, () -> { });
 
         assertEquals("FATAL: capture pump died — capture is void from here; cause: java.lang.IllegalStateException:"
                 + " the sink refused a bar", workers.check(line -> { }));

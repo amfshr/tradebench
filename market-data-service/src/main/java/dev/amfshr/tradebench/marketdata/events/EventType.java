@@ -28,6 +28,9 @@ public enum EventType {
      * these rows. */
     MARKET_ADDED(LIFECYCLE, INFO),
     MARKET_REMOVED(LIFECYCLE, INFO),
+    /** An edit to the key's streams refused — invalid, a restart-level change, or markets changed with the version
+     * unchanged; the running markets are kept (E10-T4). */
+    STREAMS_REFUSED(LIFECYCLE, ERROR),
 
     RECONNECT(RESILIENCE, WARN),
     STUCK_SUBSTATE_ESCALATED(RESILIENCE, WARN),

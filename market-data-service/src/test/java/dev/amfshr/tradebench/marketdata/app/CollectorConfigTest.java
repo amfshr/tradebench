@@ -130,7 +130,7 @@ class CollectorConfigTest {
                 "synthetic-db-secret", "synthetic-owner", "synthetic-owner-secret", "https://bucket.example",
                 "synthetic-region", "synthetic-bucket", "synthetic-access-key", "synthetic-archive-secret",
                 "https://ping.example/synthetic", "synthetic-ig-user", "synthetic-ig-secret", "synthetic-api-key", "SYNTH1");
-        CollectorConfig config = new CollectorConfig(values.get(0),
+        CollectorConfig config = new CollectorConfig(values.get(0), java.nio.file.Path.of("/synthetic/streams.yaml"),
                 CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key"), STREAMS),
                 new IgCredentials(values.get(12), values.get(13), values.get(14), values.get(15)),
                 new CollectorConfig.DbConfig(values.get(1), values.get(2), values.get(3),
@@ -145,7 +145,8 @@ class CollectorConfigTest {
             assertFalse(text.contains(value), "the config's text shows " + value + ": " + text);
         }
         assertFalse(text.contains("synthetic-key") || text.contains("a-synthetic-owner"), "nor the key's streams: " + text);
-        assertEquals("CollectorConfig[instance, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
+        assertFalse(text.contains("synthetic/streams.yaml"), "nor the streams file's path: " + text);
+        assertEquals("CollectorConfig[instance, streamsFile, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
                 + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl]", text);
     }
 

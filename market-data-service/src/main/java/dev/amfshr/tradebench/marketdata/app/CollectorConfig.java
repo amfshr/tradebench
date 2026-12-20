@@ -25,14 +25,15 @@ import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
  * refusal is an {@link IgFatalConfigException} naming the setting. Every value here is an {@code .env} value, so
  * {@link #toString()} names the settings and never shows one (G1).
  */
-record CollectorConfig(String instance, KeyAssignment keyAssignment, IgCredentials credentials, DbConfig db,
-        @Nullable ArchiveConfig archive, @Nullable URI pingUrl) {
+record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssignment, IgCredentials credentials,
+        DbConfig db, @Nullable ArchiveConfig archive, @Nullable URI pingUrl) {
 
     static CollectorConfig fromEnv(Map<String, String> env) {
         String instance = required(env, "TRADEBENCH_INSTANCE");
-        KeyAssignment keyAssignment = keyAssignment(env);
-        return new CollectorConfig(instance, keyAssignment, credentials(env, keyAssignment), DbConfig.fromEnv(env),
-                archiveConfig(env), pingUrl(env));
+        Path streamsFile = Path.of(required(env, "TRADEBENCH_STREAMS_FILE"));
+        KeyAssignment keyAssignment = keyAssignment(env, new YamlStreamSource(streamsFile));
+        return new CollectorConfig(instance, streamsFile, keyAssignment, credentials(env, keyAssignment),
+                DbConfig.fromEnv(env), archiveConfig(env), pingUrl(env));
     }
 
     /** The stream's capture, as every row it writes names it (P8): {@code ig-stream-demo} or {@code ig-stream-live}. */
@@ -55,7 +56,7 @@ record CollectorConfig(String instance, KeyAssignment keyAssignment, IgCredentia
 
     @Override
     public String toString() {
-        return "CollectorConfig[instance, keyAssignment, credentials, " + db + (archive == null ? "" : ", " + archive)
+        return "CollectorConfig[instance, streamsFile, keyAssignment, credentials, " + db + (archive == null ? "" : ", " + archive)
                 + (pingUrl == null ? "" : ", pingUrl") + "]";
     }
 
