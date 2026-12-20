@@ -783,3 +783,24 @@ watched two of five; T5 makes it the per-key child and T4 adds a reconciler, and
 lifecycle manager's generic reverse-order stop would close the sink under a pump still writing. The jsonl sink was
 E1-T3's evidence path and drove most of the nullable state. A restart for a dead jobs thread would lose ticks the heal
 cannot refill. Session record: `docs/design/sessions/2026-12-19-the-collectors-entry-point.md`. Epic E10, T10.
+
+## D45 — The control-plane pattern: `control-service` owns desired state; every service is nudged, fetches its slice and reconciles; market data is read directly — **Accepted** (2026-12-20, Alex)
+
+D32's notify-then-fetch, extended from the collector to every service that acts on users' input — the backtester's,
+analytics' and the trading bots' jobs as they come. **`control-service` owns desired state:** jobs, streams,
+backtests, bots, validated when saved (shared rules in `core`, as the stream contract already is — E10-T3) and each
+carrying `(id, version)`. **A save sends a nudge:** a small Redis message naming what changed — type, id, version —
+never the state and never a secret; written through a **transactional outbox** (the change and its outbox row in one
+transaction, a relay publishing the row), so a saved change is never left without its nudge. **Each service fetches its
+own slice** from `control-service`'s API and **reconciles level-triggered**: the whole desired state against what runs,
+the difference applied — a repeated nudge a no-op, a lost one caught by a periodic re-read (E10-T4's reconcile is the
+first). **A service keeps running its last-fetched state** while `control-service` is away (P7: collection stands
+alone). **No service reads another's control database,** not even through views. **Market data is the exception, being
+data, not control state:** ticks and bars are read directly — the `market_data` database as a published read-only
+product (D17) and the Parquet lake through DuckDB (D43) — never through an API built for small documents. **Why:**
+shared reads couple every service to one schema, so a migration breaks its readers silently, and views turn the tables
+into a public contract kept with the same care as an API but with none of its validation, authorisation or versioning;
+an API owns its rules in one place. The outbox closes the gap between a save and its message; level-triggered
+reconciles make the messages safe to lose or repeat. Alex, 2026-12-20: "the putting in the effort to maintain contract
+and client in the controller service and using get requests will be better than allowing other apps to have read
+permissions on other dbs via VIEWs". Extends D31, D32; the endpoints, the outbox and the message format are E9's design.
