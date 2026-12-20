@@ -213,7 +213,8 @@ otherwise the rejected market sat unjudged until the watchdog's 90s, and a refus
 kept leg stayed an orphan on the wire.
 Strikes are per-session attempt counts — a pair's two legs are one strike, and a leg of a pair
 already replaced is none (#8) — so a flapping error code can't reset them;
-quarantine exit is **restart-only** (config-shaped failures don't self-heal); a refused
+quarantine exit is the Supervisor's **back-off**, never a rebuild — retried after an hour, doubling, at most once a day,
+each retry a fresh ladder and a `MARKET_RELEASED` row (E10-T4; once restart-only, but the box has no daily restart); a refused
 unsubscribe always rebuilds (it would double-deliver every update). At N=1 the structure
 guarantees the last market dies loud, never quarantined into a silently idle service. Once quarantined, a market's further rejections
 return `Ignored` — every market is two legs, and the pair's second rejection is already on the

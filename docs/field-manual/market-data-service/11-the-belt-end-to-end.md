@@ -214,7 +214,8 @@ strike 3  → the verdict:
 ```
 
 Quarantine (`market_quarantined`) unsubscribes the pair, stops watching the market and ignores its
-later rejections; **exit is restart-only** — a configuration fault does not heal itself. A refused
+later rejections; **its exit is a back-off** — retried after an hour, doubling, at most once a day, each time on a fresh
+ladder (E10-T4): a configuration fault costs one rejected request a day, IG's passing word heals itself. A refused
 unsubscribe would double-deliver every update, so it always rebuilds. With one market there can be
 no witness, so the last market always rebuilds — it dies loud, never quarantined into a silently
 idle service. A rebuild resets the strikes (the new session is judged afresh); quarantine persists.

@@ -1,4 +1,4 @@
-# /etc/tradebench/streams.yaml on the box (0644 — the collector's own user reads it; it holds no secret; its path is
+# /etc/tradebench/streams/streams.yaml on the box (0644, its folder 0755 — the collector's own user reads it; it holds no secret; its path is
 # TRADEBENCH_STREAMS_FILE) — the streams (E10-T3, D41, D42).
 # Hand-edited until control-service serves the streams (E9-T8). No credentials here: a stream names its key, and the key's
 # credentials live in /etc/tradebench/keys/<key>.env. Every stream is checked at startup and any invalid one refuses them all.

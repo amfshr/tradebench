@@ -41,10 +41,12 @@ services:
     env_file: # TRADEBENCH_TAG comes from deploy/.env, written by deploy.sh
       - /etc/tradebench/market-data.env # the service's own: instance, streams, database, bucket, telemetry
       - /etc/tradebench/keys/platform-demo.env # the key's IG credentials (E10-T3; the launcher injects them from T5)
-    volumes: # the streams (TRADEBENCH_STREAMS_FILE): 0644, read by the image's user — never created if missing
+    volumes: # the streams' folder (TRADEBENCH_STREAMS_FILE is streams/streams.yaml in it): 0755, the file 0644, read by the
+      # image's user — never created if missing. The folder, not the file: a file mount keeps the replaced original, so an
+      # edit (vim's save, sed -i) would never reach the running collector, which re-reads it every 30 s (E10-T4, R2)
       - type: bind
-        source: /etc/tradebench/streams.yaml
-        target: /etc/tradebench/streams.yaml
+        source: /etc/tradebench/streams
+        target: /etc/tradebench/streams
         read_only: true
         bind:
           create_host_path: false
