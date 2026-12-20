@@ -166,8 +166,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         watched.add(epic);
         watchdog.track(epic, clock.monotonicNanos());
         witness.onSubscribeStarted(epic, clock.monotonicNanos());
-        lastFedTick.put(epic, Long.MIN_VALUE);
-        lastFedBar.put(epic, Long.MIN_VALUE);
+        // only an advance from here feeds the watchdog: a market back on the key, or out of quarantine, is judged from
+        // now — never by its last tick before it left, which the buffers still hold (E10-T4)
+        lastFedTick.put(epic, freshness.lastTickMono(epic));
+        lastFedBar.put(epic, freshness.lastBarMono(epic));
     }
 
     /** A change to the key's markets (E10-T4), from any thread: applied on the sweep thread at its next pass, which owns
@@ -206,6 +208,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 continue;
             }
             record(ServiceEvent.of(EventType.MARKET_ADDED, clock.wallInstant()).forEpic(epic));
+            reasking(epic); // a flag it held before it left is the old subscription's
             stream.add(epic);
             watch(epic);
         }
@@ -447,6 +450,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             heldVerdicts.remove(epic);
             record(ServiceEvent.of(EventType.MARKET_RELEASED, clock.wallInstant()).forEpic(epic)
                     .withDetail(MAPPER.createObjectNode().put("quarantines", quarantines.get(epic))));
+            reasking(epic);
             stream.release(epic);
             watch(epic);
         }

@@ -1054,6 +1054,55 @@ class SupervisorTest {
     }
 
     @Test
+    void aMarketAddedBackIsJudgedFromItsAddNeverByItsLastTickBeforeItLeftNorItsOldFlag() {
+        // the review's finding 1: the buffers never forget a market — its old tick and its old CLOSED flag are still there
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        sweepWithTicks(Duration.ofSeconds(30), DAX, NASDAQ);
+        freshness.flag.put(NASDAQ, "CLOSED"); // it left while closed
+        freshness.updates.put(NASDAQ, 7L);
+        supervisor.change(List.of(NASDAQ), List.of());
+        supervisor.sweep();
+        sweepWithTicks(Duration.ofMinutes(10), DAX);
+
+        supervisor.change(List.of(), List.of(NASDAQ));
+        supervisor.sweep();
+        sweepWithTicks(Duration.ofSeconds(85), DAX);
+
+        assertEquals(List.of(), ofType(EventType.WATCHDOG_STALE).stream().map(ServiceEvent::epic).toList(),
+                "not stale on its add: judged from it");
+        assertEquals(List.of("remove " + NASDAQ, "add " + NASDAQ), stream.changed);
+        sweepWithTicks(Duration.ofSeconds(10), DAX);
+        assertEquals(List.of(NASDAQ), stream.resubscribed,
+                "silent 90 s from its add, and its old CLOSED flag stood nothing down — the new subscription has said nothing");
+    }
+
+    @Test
+    void aReleasedMarketIsJudgedFromItsReleaseNeverByItsLastTickBeforeTheQuarantine() {
+        supervisor.watch(DAX);
+        supervisor.watch(NASDAQ);
+        supervisor.onStatusChange(stream.generation, STREAMING);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
+        supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.CHART);
+        sweepWithTicks(Duration.ofSeconds(30), DAX, NASDAQ);
+        freshness.flag.put(DAX, "CLOSED"); // quarantined while closed
+        freshness.updates.put(DAX, 3L);
+        failToTheStrikeCeiling(DAX);
+        int reaskedByTheLadder = stream.resubscribed.size(); // the strikes before the verdict re-ask the pair
+
+        sweepWithTicks(Duration.ofHours(1), NASDAQ); // released at the hour
+
+        assertEquals(1, count(EventType.MARKET_RELEASED));
+        assertEquals(List.of(), ofType(EventType.WATCHDOG_STALE).stream().map(ServiceEvent::epic).toList(),
+                "not stale on its release: judged from it");
+        assertEquals(reaskedByTheLadder, stream.resubscribed.size(), "never re-asked on its release: " + stream.resubscribed);
+        sweepWithTicks(Duration.ofSeconds(95), NASDAQ);
+        assertEquals(reaskedByTheLadder + 1, stream.resubscribed.size(),
+                "silent 90 s from its release, and its old CLOSED flag stood nothing down");
+    }
+
+    @Test
     void aChangeThatChangesNothingDoesNothing() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
