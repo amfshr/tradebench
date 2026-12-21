@@ -200,4 +200,18 @@ class ApiKeyCaptureTest {
                 .anyMatch(p -> p.getValue() == 0 && "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market")))),
                 "the added market's job series at 0");
     }
+
+    @Test
+    void aLaunchedChildHearsItsLaunchersEndAndAnAlreadyGoneOneAtOnce() throws Exception {
+        // E10-T5, R3: an orphan would hold the key's IG connection and lock
+        java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
+        Process parent = new ProcessBuilder("sleep", "0.2").start();
+
+        ApiKeyCapture.watchParent(java.util.Optional.of(parent.toHandle()), gone::countDown);
+
+        assertTrue(gone.await(5, java.util.concurrent.TimeUnit.SECONDS), "the child is told when its launcher ends");
+        java.util.concurrent.atomic.AtomicBoolean already = new java.util.concurrent.atomic.AtomicBoolean();
+        ApiKeyCapture.watchParent(java.util.Optional.empty(), () -> already.set(true));
+        assertTrue(already.get(), "no parent at all: gone already");
+    }
 }

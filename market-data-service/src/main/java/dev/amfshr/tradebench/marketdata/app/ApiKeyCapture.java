@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -87,12 +88,14 @@ final class ApiKeyCapture {
     private final SystemClock clock;
     private final StreamPoller streams;
     private final @Nullable URI pingUrl;
+    private final boolean launched;
     private final Workers workers = new Workers();
 
     private ApiKeyCapture(CollectorConfig config, Consumer<String> log) {
         this.instance = config.instance();
         this.log = log;
         this.pingUrl = config.pingUrl();
+        this.launched = config.launched();
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
@@ -106,7 +109,7 @@ final class ApiKeyCapture {
 
         CollectorConfig.DbConfig db = config.db();
         database = Database.connect(db.url(), db.user(), db.password(), db.migrator());
-        lock = SingleInstanceLock.acquire(database);
+        lock = SingleInstanceLock.acquire(database, config.keyAssignment().key());
         observability = new PostgresObservabilityStore(
                 database.dataSource(), user, config.source(), instance);
         log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value (G1)
@@ -195,6 +198,10 @@ final class ApiKeyCapture {
 
     /** Boot, start the workers, then beat every {@link CaptureAssembly#HEARTBEAT} until a fatal exit. */
     void run() throws IOException, InterruptedException {
+        if (launched) {
+            watchParent(ProcessHandle.current().parent(),
+                    () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
+        }
         capture.boot();
         workers.start();
         jobs.start();
@@ -218,6 +225,12 @@ final class ApiKeyCapture {
             }
             heartbeat.beat();
         }
+    }
+
+    /** A launched child's tie to its launcher (E10-T5, R3): when the launcher is gone, so is the child — an orphan
+     * would hold the key's IG connection and its lock, refusing the next launcher's child. Gone already: at once. */
+    static void watchParent(Optional<ProcessHandle> parent, Runnable onGone) {
+        parent.ifPresentOrElse(handle -> handle.onExit().thenRun(onGone), onGone);
     }
 
     /** The shutdown hook's body, in order: the jobs, then the pipeline ({@link CaptureAssembly#shutdown}), then — only if

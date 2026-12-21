@@ -19,34 +19,48 @@ import dev.amfshr.tradebench.marketdata.store.SingleInstanceLock.Standing;
 
 class SingleInstanceLockTest extends PostgresTestBase {
 
+    private static final String KEY = "platform-demo";
+
+    @Test
+    void twoKeysRunSideBySideEachHoldingItsOwnLock() {
+        // E10-T5, R1: the launcher's children — one a key — never refuse each other
+        try (SingleInstanceLock demo = SingleInstanceLock.acquire(database, KEY);
+                SingleInstanceLock live = SingleInstanceLock.acquire(database, "platform-live")) {
+            assertEquals(Standing.HELD, demo.verify());
+            assertEquals(Standing.HELD, live.verify());
+            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database, "platform-live"),
+                    "a second collector for one key is still refused");
+        }
+    }
+
     @Test
     void secondInstanceIsRefusedWhileTheFirstHoldsTheLock() {
         // Each acquire opens its own dedicated session, so this is a genuine
         // cross-session exclusivity check, not advisory-lock re-entrancy.
-        try (SingleInstanceLock first = SingleInstanceLock.acquire(database)) {
+        try (SingleInstanceLock first = SingleInstanceLock.acquire(database, KEY)) {
             IllegalStateException thrown = assertThrows(IllegalStateException.class,
-                    () -> SingleInstanceLock.acquire(database));
+                    () -> SingleInstanceLock.acquire(database, KEY));
             assertTrue(thrown.getMessage().contains("refusing to run"));
         }
     }
 
     @Test
     void closeReleasesTheLockForANewSession() {
-        SingleInstanceLock first = SingleInstanceLock.acquire(database);
+        SingleInstanceLock first = SingleInstanceLock.acquire(database, KEY);
         first.close();
 
         // A NEW dedicated session must succeed — this pins release itself: if close()
         // leaked the session (the pooled-connection defect), this acquire is refused.
-        try (SingleInstanceLock second = SingleInstanceLock.acquire(database)) {
+        try (SingleInstanceLock second = SingleInstanceLock.acquire(database, KEY)) {
             assertTrue(true);
         }
     }
 
     @Test
     void aHeartbeatOnAHeldLockFindsItHeld() {
-        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database)) {
+        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, KEY)) {
             assertEquals(Standing.HELD, lock.verify());
-            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database),
+            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database, KEY),
                     "still exclusive after the check");
         }
     }
@@ -56,11 +70,11 @@ class SingleInstanceLockTest extends PostgresTestBase {
         // Re-review 1: a Postgres restart the sink holds through (D28) ends every session; the idle
         // lock connection never learns it, and the process would stream on holding no lock. The
         // heartbeat must find the dead session and take the lock again.
-        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database)) {
+        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, KEY)) {
             terminateTheLockHoldersSession();
 
             assertEquals(Standing.REACQUIRED, lock.verify());
-            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database),
+            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database, KEY),
                     "the fresh session holds it — a second launch is refused again");
             assertEquals(Standing.HELD, lock.verify());
         }
@@ -69,9 +83,9 @@ class SingleInstanceLockTest extends PostgresTestBase {
     @Test
     void aLockTakenByAnotherInstanceWhileOurSessionWasDeadIsRefusedLoud() throws Exception {
         // Fail closed: whoever holds the lock runs. If a second launch took it in the gap, we leave.
-        SingleInstanceLock ours = SingleInstanceLock.acquire(database);
+        SingleInstanceLock ours = SingleInstanceLock.acquire(database, KEY);
         terminateTheLockHoldersSession();
-        try (SingleInstanceLock theirs = SingleInstanceLock.acquire(database)) {
+        try (SingleInstanceLock theirs = SingleInstanceLock.acquire(database, KEY)) {
             IllegalStateException thrown = assertThrows(IllegalStateException.class, ours::verify);
             assertTrue(thrown.getMessage().contains("refusing to run"));
         }
@@ -88,7 +102,7 @@ class SingleInstanceLockTest extends PostgresTestBase {
             }
             return database.dedicatedConnection();
         };
-        try (SingleInstanceLock lock = SingleInstanceLock.acquire(sessions)) {
+        try (SingleInstanceLock lock = SingleInstanceLock.acquire(sessions, KEY)) {
             terminateTheLockHoldersSession();
             down.set(true);
 
@@ -117,7 +131,7 @@ class SingleInstanceLockTest extends PostgresTestBase {
                     return method.invoke(real, args);
                 });
 
-        assertThrows(PersistenceException.class, () -> SingleInstanceLock.acquire(() -> unanswering));
+        assertThrows(PersistenceException.class, () -> SingleInstanceLock.acquire(() -> unanswering, KEY));
 
         assertTrue(closed.get(), "the session that could not be asked is closed, not kept");
     }
@@ -129,16 +143,16 @@ class SingleInstanceLockTest extends PostgresTestBase {
                 + " AND classid::bigint = ? AND objid::bigint = ? AND pid <> pg_backend_pid()";
         try (Connection admin = database.dedicatedConnection()) {
             try (PreparedStatement terminate = admin.prepareStatement("SELECT pg_terminate_backend(pid) " + holder)) {
-                terminate.setLong(1, SingleInstanceLock.LOCK_KEY >>> 32);
-                terminate.setLong(2, SingleInstanceLock.LOCK_KEY & 0xFFFF_FFFFL);
+                terminate.setLong(1, SingleInstanceLock.SERVICE & 0xFFFF_FFFFL);
+                terminate.setLong(2, SingleInstanceLock.keyHalf(KEY) & 0xFFFF_FFFFL);
                 try (ResultSet result = terminate.executeQuery()) {
                     assertTrue(result.next(), "a session holding the lock to terminate");
                     assertTrue(result.getBoolean(1));
                 }
             }
             try (PreparedStatement gone = admin.prepareStatement("SELECT count(*) " + holder)) {
-                gone.setLong(1, SingleInstanceLock.LOCK_KEY >>> 32);
-                gone.setLong(2, SingleInstanceLock.LOCK_KEY & 0xFFFF_FFFFL);
+                gone.setLong(1, SingleInstanceLock.SERVICE & 0xFFFF_FFFFL);
+                gone.setLong(2, SingleInstanceLock.keyHalf(KEY) & 0xFFFF_FFFFL);
                 for (int attempt = 0; attempt < 50; attempt++) { // the backend exits asynchronously
                     try (ResultSet result = gone.executeQuery()) {
                         result.next();

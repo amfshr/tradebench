@@ -137,7 +137,7 @@ class CollectorConfigTest {
                         new Database.Credentials(values.get(4), values.get(5))),
                 new CollectorConfig.ArchiveConfig(URI.create(values.get(6)), values.get(7), values.get(8), values.get(9),
                         values.get(10)),
-                URI.create(values.get(11)));
+                URI.create(values.get(11)), true);
 
         String text = config.toString();
 
@@ -147,7 +147,7 @@ class CollectorConfigTest {
         assertFalse(text.contains("synthetic-key") || text.contains("a-synthetic-owner"), "nor the key's streams: " + text);
         assertFalse(text.contains("synthetic/streams.yaml"), "nor the streams file's path: " + text);
         assertEquals("CollectorConfig[instance, streamsFile, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
-                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl]", text);
+                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl, launched]", text);
     }
 
     @Test
@@ -167,5 +167,12 @@ class CollectorConfigTest {
         assertTrue(endpoint.getMessage().startsWith("TRADEBENCH_ARCHIVE_ENDPOINT is not a valid URL"), endpoint.getMessage());
         assertFalse(ping.getMessage().contains("synthetic-check") || endpoint.getMessage().contains("synthetic-check"));
         assertEquals(null, ping.getCause(), "nor in a cause's message");
+    }
+
+    @Test
+    void onlyTheLaunchersOwnWordMakesAProcessALaunchedChild() {
+        assertTrue(CollectorConfig.launched(Map.of("TRADEBENCH_LAUNCHED", "true")));
+        assertFalse(CollectorConfig.launched(Map.of()), "a process run by hand never watches a parent");
+        assertFalse(CollectorConfig.launched(Map.of("TRADEBENCH_LAUNCHED", "yes")));
     }
 }
