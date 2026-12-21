@@ -37,11 +37,20 @@ services:
 
   market-data:
     image: ghcr.io/amfshr/tradebench-market-data:${TRADEBENCH_TAG:?set by deploy/deploy.sh}
-    restart: unless-stopped # a FEED_DEAD exit(1) is restarted — the belt's outer loop (D27)
+    # The launcher (E10-T5): one collector process a key, a crashed child restarted on its own back-off; the container is
+    # restarted only if the launcher itself exits
+    restart: unless-stopped
     env_file: # TRADEBENCH_TAG comes from deploy/.env, written by deploy.sh
-      - /etc/tradebench/market-data.env # the service's own: instance, streams, database, bucket, telemetry
-      - /etc/tradebench/keys/platform-demo.env # the key's IG credentials (E10-T3; the launcher injects them from T5)
-    volumes: # the streams' folder (TRADEBENCH_STREAMS_FILE is streams/streams.yaml in it): 0755, the file 0644, read by the
+      - /etc/tradebench/market-data.env # the service's own: instance, streams, database, bucket, telemetry — no key's credentials
+    volumes:
+      # the keys' env files, <key>.env, read by the launcher alone — each child handed its own key's (R4); never in the
+      # container's environment. The folder 0700 and the files 0600, owned by the image's user (uid 10001)
+      - type: bind
+        source: /etc/tradebench/keys
+        target: /etc/tradebench/keys
+        read_only: true
+        bind:
+          create_host_path: false # the streams' folder (TRADEBENCH_STREAMS_FILE is streams/streams.yaml in it): 0755, the file 0644, read by the
       # image's user — never created if missing. The folder, not the file: a file mount keeps the replaced original, so an
       # edit (vim's save, sed -i) would never reach the running collector, which re-reads it every 30 s (E10-T4, R2)
       - type: bind
@@ -51,9 +60,14 @@ services:
         bind:
           create_host_path: false
     environment:
-      JAVA_OPTS: "-XX:MaxRAMPercentage=50"
-    mem_limit: 1g
-    stop_grace_period: 30s # the shutdown hook joins the pump, the sweep and the writer
+      JAVA_OPTS: "-Xmx64m" # the launcher's own heap; each child's is TRADEBENCH_CHILD_HEAP
+      TRADEBENCH_KEYS_DIR: /etc/tradebench/keys
+      TRADEBENCH_CHILD_COMMAND: /opt/market-data-service/bin/market-data-service
+      # a fixed heap a child (R6) — a share of RAM is wrong with several JVMs in one container; 512m since the archive's
+      # heap peaks near 322 MB on a NASDAQ weekday (B39)
+      TRADEBENCH_CHILD_HEAP: 512m
+    mem_limit: 2g # two keys' children (heap and their JVMs' own) and the launcher; ~700 MB more a key
+    stop_grace_period: 30s # the launcher stops every child within 25 s — each its own shutdown order
     depends_on:
       postgres:
         condition: service_healthy

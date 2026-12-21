@@ -32,15 +32,18 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    ```
    cd /opt/tradebench/deploy/env
    for f in market-data postgres backup; do cp $f.env.example /etc/tradebench/$f.env; done
-   mkdir -p /etc/tradebench/streams && cp key.example.env /etc/tradebench/keys/platform-demo.env
+   mkdir -p /etc/tradebench/streams /etc/tradebench/keys && cp key.example.env /etc/tradebench/keys/platform-demo.env
    cp streams.example.yaml /etc/tradebench/streams/streams.yaml
-   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 755 /etc/tradebench/streams
-   chmod 644 /etc/tradebench/streams/streams.yaml
+   chmod 600 /etc/tradebench/*.env && chmod 755 /etc/tradebench/streams && chmod 644 /etc/tradebench/streams/streams.yaml
+   chown -R 10001 /etc/tradebench/keys && chmod 700 /etc/tradebench/keys && chmod 600 /etc/tradebench/keys/*.env
    nano /etc/tradebench/market-data.env   # and the others
    ```
    The role passwords in `postgres.env` must match `TRADEBENCH_DB_PASSWORD` and `TRADEBENCH_DB_MIGRATE_PASSWORD`
    in `market-data.env`. Pick a new `TRADEBENCH_INSTANCE` name for the box. The key's IG credentials go in
-   `keys/platform-demo.env`; what it streams — owner, environment, markets — in `streams.yaml` (E10-T3). **`streams.yaml` is
+   `keys/platform-demo.env` — one file a key, `<key>.env`, named as its streams name it — and what each key streams — owner,
+   environment, markets — in `streams.yaml` (E10-T3). **The keys folder belongs to the image's user** (uid 10001, `0700`,
+   the files `0600`): the launcher reads it itself, through a read-only mount, and hands each key's collector its own
+   file's credentials alone (E10-T5) — no IG credential is in the container's environment. **`streams.yaml` is
    `0644`, not `0600`:** the collector reads it itself, as the image's own user (uid 10001), through a read-only mount
    that keeps the host's owner and mode — at `0600` it cannot be read and the collector refuses to start. It holds no
    secret by rule (a field the stream model does not know refuses the file, and so does a second document after `---`),
@@ -137,7 +140,11 @@ untouched, so `rollback.sh` still means the release before the running one.
 A release only ever adds Flyway migrations, so an older collector runs against a newer schema only if no
 migration broke it — check the release notes before rolling back across a migration. **Never below `v0.2.5`:** an
 earlier collector archives outside the lake's `user=…/` folders, where the mirror and the restore never look — fix
-forward instead. **Across `v0.2.6`** (E10-T10, D44): from `v0.2.6` the collector refuses `TRADEBENCH_SINK`, and
+forward instead. **Across `v0.3.0`** (E10-T4, T5): `v0.3.0` reads the streams from `/etc/tradebench/streams/streams.yaml`
+and runs the launcher, which needs no `TRADEBENCH_KEY`; a release before it reads `/etc/tradebench/streams.yaml`, takes its
+key from `TRADEBENCH_KEY` and its credentials from `keys/platform-demo.env` as an env file — rolling back below `v0.3.0`,
+first copy `streams/streams.yaml` back to `/etc/tradebench/streams.yaml`, set `TRADEBENCH_STREAMS_FILE` to it and put
+`TRADEBENCH_KEY='platform-demo'` back in `market-data.env`. **Across `v0.2.6`** (E10-T10, D44): from `v0.2.6` the collector refuses `TRADEBENCH_SINK`, and
 `v0.2.5` requires it — rolling back from `v0.2.6` to `v0.2.5`, put `TRADEBENCH_SINK='db'` back in
 `/etc/tradebench/market-data.env` first.
 
@@ -153,6 +160,19 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec postgres psql -U
 market_data=# \password market_data_app
 ```
 Then put the same value in both env files and restart `market-data`.
+
+### Adding or removing a key (E10-T5)
+
+The launcher runs one collector a key the streams name, and looks at `streams/streams.yaml` every 30 s. To add a key: write
+its credentials to `/etc/tradebench/keys/<key>.env` (`chown 10001`, `chmod 600` — the form of `deploy/env/key.example.env`,
+the live key's `IG_LIVE_*`), then add its streams (`key: <key>`, a raised `version` where a stream changes). Within 30 s:
+`launcher: <key> started as <instance>-<key>`, then that child's own boot lines, each tagged `[<instance>-<key>]`. A key
+named with no env file is one `ERROR launcher: <key> has no env file` line, and the other keys run on — write the file and
+the next look starts it. To remove a key, take its streams out: `launcher: stopping <key>` and its child drains and stops
+(its last day still healed and archived — E10-T4). A key whose owner or environment changes is restarted; its markets
+change in place. A child that crashes is restarted after 5 s, doubling to 5 minutes (an `ERROR launcher: <key> exited …
+restarted in …` line each time) — the other keys never notice. The heartbeat's `launcher: N running, restarts=R` line says
+the rest; the dead-man ping is the launcher's alone.
 
 ### Adding or removing a market (in place — E10-T4)
 
@@ -208,14 +228,15 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres \
   RCLONE_CONFIG_LAKE_ENDPOINT="$TRADEBENCH_ARCHIVE_ENDPOINT" RCLONE_CONFIG_LAKE_ACCESS_KEY_ID="$TRADEBENCH_ARCHIVE_ACCESS_KEY_ID" \
   RCLONE_CONFIG_LAKE_SECRET_ACCESS_KEY="$TRADEBENCH_ARCHIVE_SECRET_ACCESS_KEY" \
   rclone copy "lake:$TRADEBENCH_ARCHIVE_BUCKET" /var/backups/tradebench/lake --include 'user=*/**' )
-docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps \
-    -v /var/backups/tradebench/lake:/lake:ro --entrypoint /opt/market-data-service/bin/reload-ticks \
+docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps -e TRADEBENCH_KEY=platform-demo \
+    -e JAVA_OPTS=-Xmx512m -v /var/backups/tradebench/lake:/lake:ro --entrypoint /opt/market-data-service/bin/reload-ticks \
     market-data /lake IX.D.DAX.DAILY.IP <first archived day> <last archived day>
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 
-It runs in the collector's image with the collector's settings — `market-data.env`, the key's env file and the
-mounted `streams.yaml`, whose stream for `TRADEBENCH_KEY` names the user it reloads for (an invalid streams file refuses it
+It runs in the collector's image with the collector's settings — `market-data.env` and the mounted `streams.yaml`, whose
+stream for the key named (`-e TRADEBENCH_KEY=…`, the key whose market it is) names the user it reloads for; its heap is
+given, since the container's own `JAVA_OPTS` is the launcher's (an invalid streams file refuses it
 too); naming its own entrypoint skips
 the OpenTelemetry agent, so a restore's lines never pass for the collector's in Grafana. `reload-ticks` prints a line a day — archived, inserted, now in the database — and exits non-zero naming any day that
 came back short; run it again safely (a tick already there is skipped). One market per run. **What a restore cannot
