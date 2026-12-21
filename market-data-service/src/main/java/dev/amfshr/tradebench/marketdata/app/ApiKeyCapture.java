@@ -64,7 +64,8 @@ import dev.amfshr.tradebench.marketdata.supervise.Tuning;
  * archived, and its heartbeat. {@link #open} migrates the database and takes the single-instance lock before any IG
  * contact, then composes the pipeline ({@link CaptureAssembly}) and the daily jobs; {@link #run} boots the stream,
  * starts the workers and beats until a fatal exit; {@link #stop} is the shutdown hook's body. A fatal condition exits the
- * process for its supervisor to restart.
+ * process for its supervisor to restart — or, for a configuration IG rejected, refused (78), for the launcher to park
+ * (B48).
  */
 final class ApiKeyCapture {
 
@@ -145,7 +146,7 @@ final class ApiKeyCapture {
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
                 new PostgresStore(database.dataSource(), user, config.source()), observability, observability,
                 observability, log,
-                () -> exitLoud("FATAL: recovery exhausted — the feed is dead", exitCodeFor(whyRecoveryEnded())),
+                onRecoveryEnded(this::whyRecoveryEnded, this::exitLoud),
                 cause -> exitLoud("FATAL: capture pump died — capture is void from here;"
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
@@ -284,7 +285,7 @@ final class ApiKeyCapture {
         }
     }
 
-    /** Fail loud and leave: the process supervisor restarts us. Off the calling thread, because the shutdown hook joins
+    /** Fail loud and leave: the launcher restarts us, or parks us for a refused exit. Off the calling thread, because the shutdown hook joins
      * the worker threads and a thread parked inside Runtime.exit never finishes — the join would time out every time. */
     private void exitLoud(String message) {
         exitLoud(message, 1);
@@ -294,6 +295,12 @@ final class ApiKeyCapture {
         log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help (B48)"
                 : "; exiting for the process supervisor to restart"));
         new Thread(() -> System.exit(code), "capture-exit").start();
+    }
+
+    /** What the supervisor's give-up does: exits loud, refused (78) when IG rejected the configuration mid-run — a key whose
+     * password was rotated under it — else 1, a crash (B48). */
+    static Runnable onRecoveryEnded(java.util.function.Supplier<@Nullable String> why, java.util.function.ObjIntConsumer<String> exit) {
+        return () -> exit.accept("FATAL: recovery exhausted — the feed is dead", exitCodeFor(why.get()));
     }
 
     /** Read when recovery has ended — long after the capture is composed. */

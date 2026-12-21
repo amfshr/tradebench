@@ -334,7 +334,8 @@ ends in one of three ways — the **time budget** (`giveUpAfter`, checked every 
 does not depend on how often a detector re-fires), the rebuild **ceiling** as a cap, or
 `stream.rebuild()` reporting that the broker **rejected the configuration** (never climb a
 ladder against a lockout). Each writes `FEED_DEAD` with a `reason`, latches, and calls
-`onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `exit(1)`: a deliberate stop with a
+`onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `exit(1)` (`exit(78)` for
+`fatal_config`, which the launcher parks rather than restarts — B48): a deliberate stop with a
 written record, restarted from a clean slate by the process supervisor under any restart
 policy. It is not a crash loop: boot retries a merely-unreachable IG under the login gate,
 within the same budget, and fails loud on a rejected configuration or an exhausted budget. A

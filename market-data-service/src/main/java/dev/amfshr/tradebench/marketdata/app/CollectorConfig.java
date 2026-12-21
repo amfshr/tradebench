@@ -156,7 +156,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         try {
             return StreamCatalog.from(source.load()).forKey(key);
         } catch (InvalidStreamsException e) {
-            throw new IgFatalConfigException("the streams file is refused: " + e.getMessage());
+            throw new StreamsRefusedException("the streams file is refused: " + e.getMessage());
         }
     }
 

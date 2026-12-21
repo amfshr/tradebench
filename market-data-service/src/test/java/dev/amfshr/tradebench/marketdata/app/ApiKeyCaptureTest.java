@@ -251,4 +251,36 @@ class ApiKeyCaptureTest {
         assertTrue(Main.startFailure(new dev.amfshr.tradebench.ig.error.IgFatalConfigException("Missing required environment"
                 + " variable 'IG_LIVE_IDENTIFIER'")).contains("'IG_LIVE_IDENTIFIER'"), "our refusal names the setting");
     }
+
+    @Test
+    void anIgCredentialRefusalNeverExportsTheValueItRefused() {
+        // the B48 review's finding 1: IgCredentials refused with the value inside its message
+        dev.amfshr.tradebench.ig.error.IgFatalConfigException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                dev.amfshr.tradebench.ig.error.IgFatalConfigException.class,
+                () -> new dev.amfshr.tradebench.ig.IgCredentials("synthetic.user", "x", "y", "SYNTH-1"));
+        String line = Main.startFailure(refused);
+        assertTrue(!line.contains("synthetic.user"), line);
+        assertTrue(line.contains("identifier"), "it still says which: " + line);
+        dev.amfshr.tradebench.ig.error.IgFatalConfigException account = org.junit.jupiter.api.Assertions.assertThrows(
+                dev.amfshr.tradebench.ig.error.IgFatalConfigException.class,
+                () -> new dev.amfshr.tradebench.ig.IgCredentials("synthetic-user", "x", "y", "SYNTH_1"));
+        assertTrue(!Main.startFailure(account).contains("SYNTH_1"), Main.startFailure(account));
+    }
+
+    @Test
+    void aStreamsRefusalAtTheStartIsACrashAndSaysWhy() {
+        StreamsRefusedException refused = new StreamsRefusedException("the streams file is refused: stream 3 is defined twice");
+        assertEquals(1, ApiKeyCapture.exitCodeFor(refused), "a restart reads the file again — never parked");
+        assertTrue(Main.startFailure(refused).contains("stream 3 is defined twice"));
+    }
+
+    @Test
+    void recoveryEndingForARejectedConfigurationExitsRefusedAndAnyOtherEndACrash() {
+        // the B48 review's finding 4: the mid-run path — a key whose password was rotated under it
+        List<Integer> exits = new ArrayList<>();
+        ApiKeyCapture.onRecoveryEnded(() -> "fatal_config", (message, code) -> exits.add(code)).run();
+        ApiKeyCapture.onRecoveryEnded(() -> "budget", (message, code) -> exits.add(code)).run();
+
+        assertEquals(List.of(78, 1), exits);
+    }
 }

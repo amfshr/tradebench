@@ -86,8 +86,9 @@ class CollectorConfigTest {
         assertTrue(thrown.getMessage().contains("'TRADEBENCH_KEY'"), thrown.getMessage());
     }
     @Test
-    void refusedStreamsStopTheStartAsAConfigRefusal() {
-        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
+    void refusedStreamsStopTheStartAsACrashNeverAParkedKey() {
+        // B48: the launcher checked the file before starting the child, so a refusal raced an edit — read it again
+        StreamsRefusedException thrown = assertThrows(StreamsRefusedException.class,
                 () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "another-key"), STREAMS));
 
         assertTrue(thrown.getMessage().contains("no stream names the configured key"), thrown.getMessage());

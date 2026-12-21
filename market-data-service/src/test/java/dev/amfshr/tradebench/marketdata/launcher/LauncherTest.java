@@ -608,4 +608,34 @@ class LauncherTest {
 
         assertEquals(3, started.size(), "its stream edited: started at the next look");
     }
+
+    @Test
+    void aParkedKeyIsTriedAgainOnceADayInCaseItWasFixedAtIg() throws Exception {
+        // the B48 review's finding 2: an account re-enabled at IG changes nothing here
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+
+        advance(Launcher.PARKED_RETRY.minusNanos(1));
+        assertEquals(2, started.size(), "a nanosecond short of a day");
+        advance(Duration.ofNanos(1));
+        assertEquals(3, started.size(), "a day, exactly — one rejected login a day at most");
+    }
+
+    @Test
+    void aParkedKeysFileGoneAndBackUnchangedLeavesItParked() throws Exception {
+        // the B48 review's finding 5: a missing file is no fix
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+        String body = Files.readString(keysDir.resolve(LIVE + ".env"));
+
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        launcher.reconcile();
+        Files.writeString(keysDir.resolve(LIVE + ".env"), body);
+        launcher.reconcile();
+
+        assertEquals(2, started.size(), "the same rejected credentials never tried again");
+        assertTrue(log.stream().noneMatch(l -> l.contains("started again")), log.toString());
+    }
 }

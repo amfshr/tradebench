@@ -42,9 +42,11 @@ public final class Launcher {
     public static final Duration PING_QUIET = Duration.ofMinutes(5);
 
     /** A child's exit when IG rejected its key's credentials or account, or it refused a setting — EX_CONFIG (B48): a
-     * restart cannot help and a rejected login retried risks the key (broker playbook §1.6), so the key is parked — never
-     * restarted until its key file or its streams change. */
+     * restart cannot help and a rejected login retried risks the key (broker playbook §1.6), so the key is parked — started
+     * again at once when its key file or its streams change, else once {@link #PARKED_RETRY} has passed (a fix made at IG,
+     * an account re-enabled, changes nothing here: one rejected login a day at most, as a quarantine's retry is capped). */
     public static final int EXIT_REFUSED = 78;
+    public static final Duration PARKED_RETRY = Duration.ofHours(24);
 
     /** The launcher's own settings — read by it, never handed to a child. */
     public static final List<String> LAUNCHER_ONLY = List.of("TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
@@ -62,6 +64,7 @@ public final class Launcher {
         long predecessorDeadline;
         // refused (EXIT_REFUSED): what its key file and its streams were then — started again only once either changes
         @Nullable String parkedOn;
+        long parkedAt;
 
         Child(KeyAssignment assignment) {
             this.assignment = assignment;
@@ -149,11 +152,10 @@ public final class Launcher {
             } else {
                 String parkedOn = child.parkedOn;
                 child.assignment = key; // its markets: the child's own to change in place (E10-T4)
-                if (parkedOn != null && !parkedOn.equals(fingerprint(key))) {
+                String current = parkedOn == null ? null : fingerprint(key);
+                if (parkedOn != null && current != null && !parkedOn.equals(current)) {
                     log.accept("launcher: " + key.key() + " — its key file or its streams changed; started again");
-                    child.parkedOn = null;
-                    child.crashes = 0;
-                    launch(child);
+                    unpark(child);
                 }
             }
         }
@@ -201,7 +203,9 @@ public final class Launcher {
                     continue;
                 }
                 if (exit.getAsInt() == EXIT_REFUSED) {
-                    child.parkedOn = fingerprint(child.assignment);
+                    String parkedOn = fingerprint(child.assignment);
+                    child.parkedOn = parkedOn == null ? "" : parkedOn;
+                    child.parkedAt = now;
                     lastCrashAt = now; // the ping stays quiet: a key is not running
                     log.accept(LogLine.error("launcher: " + key + " was refused — IG rejected its credentials or account, or"
                             + " it refused a setting (exit " + EXIT_REFUSED + "); not restarted until its key file or its"
@@ -209,7 +213,12 @@ public final class Launcher {
                     continue;
                 }
                 crashed(key, child, "exited " + exit.getAsInt(), now);
-            } else if (!child.stoppedCleanly && child.parkedOn == null && now - child.restartAt >= 0) {
+            } else if (child.parkedOn != null) {
+                if (now - child.parkedAt >= PARKED_RETRY.toNanos()) {
+                    log.accept("launcher: " + key + " parked " + PARKED_RETRY + " — tried again, in case it was fixed at IG");
+                    unpark(child);
+                }
+            } else if (!child.stoppedCleanly && now - child.restartAt >= 0) {
                 Optional<Map<String, String>> credentials = credentials(key);
                 if (credentials.isEmpty()) {
                     children.remove(key); // refused, said once; the next look starts it when its file is right
@@ -270,9 +279,16 @@ public final class Launcher {
         return wait.compareTo(BACKOFF_CAP) > 0 ? BACKOFF_CAP : wait;
     }
 
-    /** What a parked key's start depended on — its streams and its key file's entries — compared, never logged. */
-    private String fingerprint(KeyAssignment key) {
-        return key.hashCode() + ":" + credentials(key.key()).map(Map::hashCode).orElse(0);
+    /** What a parked key's start depended on — its streams and its key file's entries — compared, never logged; null while
+     * its file is missing or unreadable (refused, said once), which changes nothing: it stays parked. */
+    private @Nullable String fingerprint(KeyAssignment key) {
+        return credentials(key.key()).map(entries -> key.hashCode() + ":" + entries.hashCode()).orElse(null);
+    }
+
+    private void unpark(Child child) {
+        child.parkedOn = null;
+        child.crashes = 0;
+        launch(child);
     }
 
     private void start(KeyAssignment key) {

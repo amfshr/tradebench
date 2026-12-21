@@ -177,7 +177,10 @@ restarted in …` line each time) — the other keys never notice. A collector t
 rejected, or a setting it refuses — exits 78 and is **parked**, never retried (a rejected login retried risks the key,
 broker playbook §1.6): one `ERROR launcher: <key> was refused …` line, its collector's `FATAL: the collector could not
 start — …` line above it naming the setting, and the dead-man ping quiet. Fix the key's file or its stream and the next
-look starts it. The heartbeat's `launcher: N running, restarts=R` line says
+look starts it; a fix made at IG (an account re-enabled, an API key turned back on) is tried again within a day, or at
+once by restarting the container; a refused setting from `market-data.env` itself needs the container recreated anyway
+(`deploy.sh` or `docker compose up -d`). A streams file a collector refuses at its start is a crash, not a refusal — it
+is read again on the back-off. The heartbeat's `launcher: N running, restarts=R` line says
 the rest. The dead-man ping is the launcher's alone, and it is sent only while every key the streams name has its
 collector running and none has crashed in the last five minutes — so a refused key or a crash loop goes quiet and the
 healthchecks.io check alerts, while one crash does not (its period and grace make six minutes).

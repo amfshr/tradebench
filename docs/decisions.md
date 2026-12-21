@@ -402,6 +402,13 @@ footers were dropped — the site generates nav from the tree.
 
 ## D27 — The resilience belt's operating contract: DB-write tiers, exhaustion as a time budget with `exit(1)`, one streaming rule — **Accepted** (2026-10-03, Alex)
 
+*Amended 2026-12-21 (E10-T5, B48 — Alex at PR #43: retrying a rejected login forever "seems wrong"): a give-up for
+`fatal_config`, and a start IG refuses or whose settings are refused, exits **78** (`Launcher.EXIT_REFUSED`, EX_CONFIG),
+not 1: the launcher parks that key — never restarted until its key file or its streams change, or once a day in case it
+was fixed at IG — since a rejected login retried risks the key (broker playbook §1.6). Every other give-up and crash still
+exits 1 for the launcher's back-off. A streams file a child refuses at its start is a crash (the launcher had checked it:
+the file changed underneath).*
+
 Three cross-cutting rulings from E1-T5 slice C, logged because T7 (deploy), T9 (sink
 hold-and-retry) and every later service inherit them. **(1) DB-write tiers.** Tier 1 — product data
 (ticks, bars) — is **fail-closed**: a failed write halts the pump and the process exits for the outer

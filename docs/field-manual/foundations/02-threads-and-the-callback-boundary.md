@@ -51,7 +51,7 @@ one born only to exit — plus the Lightstreamer SDK's own internal pool:
 | `capture-streams` | `Workers` | the streams file re-read every 30 s and the key's markets reconciled in place (E10-T4: `StreamPoller` → `StreamReconciler` → `Supervisor.change`, applied on the sweep thread); its death an ERROR every beat |
 | `capture-jobs` | `JobsRunner` (its own scheduled executor) | the daily heal and archive, a tick every few minutes (E1-T6); an `Error` ends it and the heartbeat says so every beat (`JobsRunner.died()`, D44) |
 | `capture-shutdown` | JVM shutdown hook | dormant until a stop, then the orderly close (`ApiKeyCapture.stop` → `CaptureAssembly.shutdown`) |
-| `capture-exit` | `ApiKeyCapture.exitLoud`, on a fatal | born only to call `System.exit(1)` off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
+| `capture-exit` | `ApiKeyCapture.exitLoud`, on a fatal | born only to call `System.exit(1)` — or `78` for a configuration IG rejected, which the launcher parks (B48) — off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
 | LS SDK threads | `LightstreamerClient` (inside `LightstreamerTransport.connect`) | not ours — a small pool the SDK manages; owns the socket and delivers every `onItemUpdate`/`onStatusChange` — the callback boundary |
 
 So at steady state **six of ours** are doing work — `main` (the heartbeat), `capture-pump`

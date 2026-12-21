@@ -602,7 +602,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     }
 
     /** End recovery loud, exactly once: {@code FEED_DEAD} says why, sweeping stops, and the
-     * runner takes over (in {@code Main}, an orderly exit for the process supervisor to restart). */
+     * runner takes over (in {@code ApiKeyCapture}, an orderly exit: 78 for {@code fatal_config}, which the launcher parks,
+     * else 1 for it to restart — B48). */
     private void giveUp(String reason, Instant occurredAt) {
         giveUp(reason, occurredAt, null);
     }

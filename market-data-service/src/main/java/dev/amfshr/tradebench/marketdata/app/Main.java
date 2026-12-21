@@ -30,6 +30,6 @@ public final class Main {
      * anything else its kind alone, since a library's message can carry an {@code .env} value (D37, G1). */
     static String startFailure(Exception e) {
         return "FATAL: the collector could not start — " + (e instanceof dev.amfshr.tradebench.ig.error.IgFatalConfigException
-                ? e.getMessage() : e.getClass().getName() + " (its detail on stderr)");
+                || e instanceof StreamsRefusedException ? e.getMessage() : e.getClass().getName() + " (its detail on stderr)");
     }
 }

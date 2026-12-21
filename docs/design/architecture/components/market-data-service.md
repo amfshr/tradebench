@@ -25,7 +25,8 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   `SingleInstanceLock` (dedicated non-pooled session); Flyway migrations; the schema drift gate.
 - **`supervise`** (T5): the pure resilience cores (`StalenessWatchdog`, `StuckSubstateEscalator`,
   `BackoffPolicy`, `ReconnectClassifier`, `WitnessQuarantine`, `Tuning`) returning values; the
-  one impure `Supervisor` shell (sweep thread, recovery budget, give-up → `FEED_DEAD` + `exit(1)`);
+  one impure `Supervisor` shell (sweep thread, recovery budget, give-up → `FEED_DEAD` + `exit(1)`, or
+  `exit(78)` for `fatal_config` — parked by the launcher, B48);
   `IgStreamControl` (the real `StreamControl` — session + stream lifecycle, generation-gated
   callbacks) and `StreamObserver` (the single `bind()` back-edge); `MarketFreshness` /
   `MarketTelemetry` (pulled from `Buffers`); `BeltView` + `HealthProbe` (the heartbeat's
