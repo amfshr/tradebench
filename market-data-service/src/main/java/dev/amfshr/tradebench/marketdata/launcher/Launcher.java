@@ -62,7 +62,9 @@ public final class Launcher {
         // a restart-level change: the old child, still letting go of the key's lock, and when it is killed if it has not
         @Nullable ChildProcess predecessor;
         long predecessorDeadline;
-        // refused (EXIT_REFUSED): what its key file and its streams were then — started again only once either changes
+        // what it was started with — its streams and its key file's entries — compared, never logged
+        @Nullable String startedOn;
+        // refused (EXIT_REFUSED): parked on what it was started with — started again once either changes, or a day on
         @Nullable String parkedOn;
         long parkedAt;
 
@@ -203,13 +205,13 @@ public final class Launcher {
                     continue;
                 }
                 if (exit.getAsInt() == EXIT_REFUSED) {
-                    String parkedOn = fingerprint(child.assignment);
-                    child.parkedOn = parkedOn == null ? "" : parkedOn;
+                    // what was refused is what it was started with: a fix made while it ran is a change, seen at once
+                    child.parkedOn = child.startedOn == null ? "" : child.startedOn;
                     child.parkedAt = now;
                     lastCrashAt = now; // the ping stays quiet: a key is not running
                     log.accept(LogLine.error("launcher: " + key + " was refused — IG rejected its credentials or account, or"
                             + " it refused a setting (exit " + EXIT_REFUSED + "); not restarted until its key file or its"
-                            + " streams change"));
+                            + " streams change, else tried again in " + PARKED_RETRY));
                     continue;
                 }
                 crashed(key, child, "exited " + exit.getAsInt(), now);
@@ -282,7 +284,11 @@ public final class Launcher {
     /** What a parked key's start depended on — its streams and its key file's entries — compared, never logged; null while
      * its file is missing or unreadable (refused, said once), which changes nothing: it stays parked. */
     private @Nullable String fingerprint(KeyAssignment key) {
-        return credentials(key.key()).map(entries -> key.hashCode() + ":" + entries.hashCode()).orElse(null);
+        return credentials(key.key()).map(entries -> fingerprint(key, entries)).orElse(null);
+    }
+
+    private static String fingerprint(KeyAssignment key, Map<String, String> credentials) {
+        return key.hashCode() + ":" + credentials.hashCode();
     }
 
     private void unpark(Child child) {
@@ -331,6 +337,7 @@ public final class Launcher {
         String key = child.assignment.key();
         long now = monotonicNanos.getAsLong();
         child.startedAt = now;
+        child.startedOn = fingerprint(child.assignment, credentials);
         try {
             child.process = spawner.start(key, childEnv(key, credentials));
         } catch (RuntimeException e) {

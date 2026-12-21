@@ -610,9 +610,12 @@ class LauncherTest {
     }
 
     @Test
-    void aParkedKeyIsTriedAgainOnceADayInCaseItWasFixedAtIg() throws Exception {
-        // the B48 review's finding 2: an account re-enabled at IG changes nothing here
+    void aParkedKeyIsTriedAgainADayFromItsRefusalAndADayFromTheNext() throws Exception {
+        // the B48 review's finding 2: an account re-enabled at IG changes nothing here; the clock far from zero, so the
+        // park's own time is what is measured
+        clock[0] = Duration.ofDays(3).toNanos();
         launcher.reconcile();
+        clock[0] += Duration.ofHours(5).toNanos();
         child(LIVE).exitCode = Launcher.EXIT_REFUSED;
         launcher.tick();
 
@@ -620,6 +623,44 @@ class LauncherTest {
         assertEquals(2, started.size(), "a nanosecond short of a day");
         advance(Duration.ofNanos(1));
         assertEquals(3, started.size(), "a day, exactly — one rejected login a day at most");
+
+        clock[0] += Duration.ofMinutes(3).toNanos();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED; // refused again
+        launcher.tick();
+        advance(Launcher.PARKED_RETRY.minusNanos(1));
+        assertEquals(3, started.size(), "re-parked: a day from the second refusal, not the first");
+        advance(Duration.ofNanos(1));
+        assertEquals(4, started.size());
+    }
+
+    @Test
+    void aKeyFileFixedWhileTheChildStillRanIsSeenOnceTheChildIsRefused() throws Exception {
+        // the B48 re-review's finding 1: what was refused is what the child was started with, not the file at its exit
+        launcher.reconcile();
+        keyFile(LIVE, "IG_LIVE_IDENTIFIER=synthetic-live-user\nIG_LIVE_API_KEY=a-rotated-synthetic-api\n");
+        clock[0] += Duration.ofHours(3).toNanos();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED; // the old password, rejected mid-run
+
+        launcher.tick();
+        launcher.reconcile();
+
+        assertEquals(3, started.size(), "the rotated credentials started at the next look");
+        assertEquals("a-rotated-synthetic-api", child(LIVE).env.get("IG_LIVE_API_KEY"));
+    }
+
+    @Test
+    void aKeyFileMissingAsTheChildIsRefusedAndRestoredUnchangedLeavesItParked() throws Exception {
+        // the mirror order: the same rejected credentials are never tried again
+        launcher.reconcile();
+        String body = Files.readString(keysDir.resolve(LIVE + ".env"));
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+
+        Files.writeString(keysDir.resolve(LIVE + ".env"), body);
+        launcher.reconcile();
+
+        assertEquals(2, started.size());
     }
 
     @Test

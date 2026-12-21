@@ -174,7 +174,7 @@ keys run on, and the next look after the fix starts it. A key's name is plain �
 (its last day still healed and archived — E10-T4). A key whose owner or environment changes is restarted; its markets
 change in place. A child that crashes is restarted after 5 s, doubling to 5 minutes (an `ERROR launcher: <key> exited …
 restarted in …` line each time) — the other keys never notice. A collector that IG refuses — its credentials or account
-rejected, or a setting it refuses — exits 78 and is **parked**, never retried (a rejected login retried risks the key,
+rejected, or a setting it refuses — exits 78 and is **parked** — not on the back-off (a rejected login retried risks the key,
 broker playbook §1.6): one `ERROR launcher: <key> was refused …` line, its collector's `FATAL: the collector could not
 start — …` line above it naming the setting, and the dead-man ping quiet. Fix the key's file or its stream and the next
 look starts it; a fix made at IG (an account re-enabled, an API key turned back on) is tried again within a day, or at
