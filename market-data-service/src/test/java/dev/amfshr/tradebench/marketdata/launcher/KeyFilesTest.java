@@ -16,4 +16,11 @@ class KeyFilesTest {
         assertEquals("", KeyFiles.unquoted("# only a comment"));
         assertEquals("bare", KeyFiles.unquoted("bare"));
     }
+
+    @Test
+    void anExportedEntryIsReadByItsNameAsG1ReadsIt(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        java.nio.file.Files.writeString(dir.resolve("k.env"), "export IG_DEMO_API_KEY='synthetic-api'\n");
+
+        assertEquals(java.util.Map.of("IG_DEMO_API_KEY", "synthetic-api"), new KeyFiles(dir).of("k").orElseThrow());
+    }
 }

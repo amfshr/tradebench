@@ -24,6 +24,9 @@ public final class KeyFiles {
 
     /** The key's entries; empty if it has no file — a key the launcher refuses, loudly. */
     public Optional<Map<String, String>> of(String key) {
+        if (!Files.isDirectory(dir) || !Files.isExecutable(dir)) { // a folder it cannot enter is unreadable, never "no file"
+            throw new UncheckedIOException(new IOException("the keys folder cannot be entered"));
+        }
         Path file = dir.resolve(key + ".env");
         if (!Files.isRegularFile(file)) {
             return Optional.empty();
@@ -32,6 +35,9 @@ public final class KeyFiles {
             Map<String, String> entries = new LinkedHashMap<>();
             for (String line : Files.readAllLines(file)) {
                 String trimmed = line.strip();
+                if (trimmed.startsWith("export ")) {
+                    trimmed = trimmed.substring("export ".length()).strip(); // as G1's check reads it
+                }
                 int equals = trimmed.indexOf('=');
                 if (trimmed.isEmpty() || trimmed.startsWith("#") || equals < 1) {
                     continue;

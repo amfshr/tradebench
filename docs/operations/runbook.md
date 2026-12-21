@@ -167,12 +167,16 @@ The launcher runs one collector a key the streams name, and looks at `streams/st
 its credentials to `/etc/tradebench/keys/<key>.env` (`chown 10001`, `chmod 600` — the form of `deploy/env/key.example.env`,
 the live key's `IG_LIVE_*`), then add its streams (`key: <key>`, a raised `version` where a stream changes). Within 30 s:
 `launcher: <key> started as <instance>-<key>`, then that child's own boot lines, each tagged `[<instance>-<key>]`. A key
-named with no env file is one `ERROR launcher: <key> has no env file` line, and the other keys run on — write the file and
-the next look starts it. To remove a key, take its streams out: `launcher: stopping <key>` and its child drains and stops
+named with no env file is one `ERROR launcher: <key> has no env file` line, and one the launcher cannot read — the folder
+or the file not the image user's, `0700`/`0600` — one `ERROR launcher: <key>'s env file cannot be read` line; the other
+keys run on, and the next look after the fix starts it. A key's name is plain — letters, digits, `.`, `_`, `-`, at most 64
+— or the streams file is refused. To remove a key, take its streams out: `launcher: stopping <key>` and its child drains and stops
 (its last day still healed and archived — E10-T4). A key whose owner or environment changes is restarted; its markets
 change in place. A child that crashes is restarted after 5 s, doubling to 5 minutes (an `ERROR launcher: <key> exited …
 restarted in …` line each time) — the other keys never notice. The heartbeat's `launcher: N running, restarts=R` line says
-the rest; the dead-man ping is the launcher's alone.
+the rest. The dead-man ping is the launcher's alone, and it is sent only while every key the streams name has its
+collector running and none has crashed in the last five minutes — so a refused key or a crash loop goes quiet and the
+healthchecks.io check alerts, while one crash does not (its period and grace make six minutes).
 
 ### Adding or removing a market (in place — E10-T4)
 

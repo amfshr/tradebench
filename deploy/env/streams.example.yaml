@@ -5,7 +5,8 @@
 #   id, version  positive whole numbers; ids unique
 #   user         the owner; a user holds at most one demo key and one live key
 #   environment  demo | live, exactly
-#   key          the key that streams it; one user's, one environment's; at most 20 markets across its streams
+#   key          the key that streams it; one user's, one environment's; at most 20 markets across its streams; a plain name
+#                (letters, digits, '.', '_', '-', at most 64) — it names the key's env file, keys/<key>.env, and its collector
 #   markets      IG epics, each once; a market in two streams of one key is streamed once
 #   public       optional (default false) — carried for control-service's read model, not acted on here
 streams:

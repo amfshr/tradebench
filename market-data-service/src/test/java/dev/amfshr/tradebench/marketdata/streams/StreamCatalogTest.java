@@ -271,6 +271,9 @@ class StreamCatalogTest {
             assertTrue(thrown.getMessage().contains("not a plain name"), thrown.getMessage());
             assertFalse(thrown.getMessage().contains(unsafe), "a refusal never names the key");
         }
+        String longest = "a".repeat(64);
+        assertEquals(longest, StreamCatalog.from(List.of(new UncheckedMarketStream(1L, 1L, "platform", "live", longest,
+                List.of("IX.D.DAX.DAILY.IP"), null))).keys().getFirst().key(), "64, exactly, accepted");
         assertEquals("platform-live_2.b", StreamCatalog.from(List.of(new UncheckedMarketStream(1L, 1L, "platform", "live",
                 "platform-live_2.b", List.of("IX.D.DAX.DAILY.IP"), null))).keys().getFirst().key());
     }

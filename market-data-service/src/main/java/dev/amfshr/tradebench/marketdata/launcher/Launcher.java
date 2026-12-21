@@ -37,6 +37,9 @@ public final class Launcher {
     public static final Duration HEALTHY = Duration.ofMinutes(10);
     /** How long a stopped child is given to drain and close — inside compose's 30 s stop grace. */
     public static final Duration GRACE = Duration.ofSeconds(25);
+    /** How long after any crash the dead-man ping stays quiet: the healthchecks.io check alerts past 6 minutes without one
+     * (a minute's period, five minutes' grace — runbook §1), so one crash passes and a crash loop is heard (P9). */
+    public static final Duration PING_QUIET = Duration.ofMinutes(5);
 
     /** The launcher's own settings — read by it, never handed to a child. */
     public static final List<String> LAUNCHER_ONLY = List.of("TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
@@ -58,7 +61,7 @@ public final class Launcher {
         }
     }
 
-    private record Leaving(ChildProcess process, long deadline) {
+    private record Leaving(String name, ChildProcess process, long deadline) {
     }
 
     private final StreamSource source;
@@ -72,11 +75,12 @@ public final class Launcher {
     private final String childHeap;
     private final Map<String, Child> children = new LinkedHashMap<>();
     // a child asked to stop (its key gone, or replaced), and when it is killed if it has not
-    private final Map<String, Leaving> leaving = new LinkedHashMap<>();
+    private final List<Leaving> leaving = new java.util.ArrayList<>();
     private final Map<String, String> refusedKeys = new HashMap<>(); // a key → the refusal last said for it
     private @Nullable String lastRefusal;
     private int keysWanted;
     private long restarts;
+    private long lastCrashAt = Long.MIN_VALUE;
     private volatile boolean stopping;
 
     public Launcher(StreamSource source, KeyFiles keys, ChildProcess.Spawner spawner, LongSupplier monotonicNanos,
@@ -129,6 +133,9 @@ public final class Launcher {
                     child.process.stop();
                     next.predecessor = child.process; // started once it lets go of the key's lock
                     next.predecessorDeadline = now + GRACE.toNanos();
+                } else if (child.predecessor != null) {
+                    next.predecessor = child.predecessor; // still letting go: its successor waits on, its deadline kept
+                    next.predecessorDeadline = child.predecessorDeadline;
                 } else {
                     launch(next);
                 }
@@ -141,15 +148,17 @@ public final class Launcher {
     /** One second's turn: a child that exited is judged, a crashed one restarted once its back-off is due, a stopping one
      * killed once it overran the grace. */
     public synchronized void tick() {
+        if (stopping) {
+            return; // stopAll holds the children now: a child it stopped is not a crash
+        }
         long now = monotonicNanos.getAsLong();
-        for (Map.Entry<String, Leaving> entry : List.copyOf(leaving.entrySet())) {
-            Leaving gone = entry.getValue();
+        for (Leaving gone : List.copyOf(leaving)) {
             if (gone.process().exit().isPresent()) {
-                leaving.remove(entry.getKey());
+                leaving.remove(gone);
             } else if (now - gone.deadline() >= 0) {
-                log.accept(LogLine.warn("launcher: " + entry.getKey() + " did not stop within " + GRACE + " — killed"));
+                log.accept(LogLine.warn("launcher: " + gone.name() + " did not stop within " + GRACE + " — killed"));
                 gone.process().kill();
-                leaving.remove(entry.getKey());
+                leaving.remove(gone);
             }
         }
         for (Map.Entry<String, Child> entry : List.copyOf(children.entrySet())) {
@@ -195,23 +204,22 @@ public final class Launcher {
     public void stopAll(Duration grace) throws InterruptedException {
         stopping = true;
         synchronized (this) {
-            Map<String, ChildProcess> running = new LinkedHashMap<>();
-            leaving.forEach((key, gone) -> running.put(key, gone.process()));
+            List<Leaving> running = new java.util.ArrayList<>(leaving);
             children.forEach((key, child) -> {
                 if (child.predecessor != null) {
-                    running.put(key + " (being replaced)", child.predecessor);
+                    running.add(new Leaving(key + " (being replaced)", child.predecessor, 0));
                 }
                 if (child.process != null) {
-                    running.put(key, child.process);
+                    running.add(new Leaving(key, child.process, 0));
                 }
             });
-            running.values().forEach(ChildProcess::stop);
+            running.forEach(gone -> gone.process().stop());
             long deadline = monotonicNanos.getAsLong() + grace.toNanos();
-            for (Map.Entry<String, ChildProcess> entry : running.entrySet()) {
+            for (Leaving gone : running) {
                 long left = Math.max(0, deadline - monotonicNanos.getAsLong());
-                if (!entry.getValue().awaitExit(Duration.ofNanos(left))) {
-                    log.accept(LogLine.warn("launcher: " + entry.getKey() + " did not stop within " + grace + " — killed"));
-                    entry.getValue().kill();
+                if (!gone.process().awaitExit(Duration.ofNanos(left))) {
+                    log.accept(LogLine.warn("launcher: " + gone.name() + " did not stop within " + grace + " — killed"));
+                    gone.process().kill();
                 }
             }
             children.clear();
@@ -223,10 +231,12 @@ public final class Launcher {
         return (int) children.values().stream().filter(child -> child.process != null).count();
     }
 
-    /** True while every key the streams name has its child running — the dead-man ping's condition (P9): a launcher whose
-     * keys are refused, or crash-looping, is not healthy however alive it is. */
+    /** True while every key the streams name has its child running and none has crashed within {@link #PING_QUIET} — the
+     * dead-man ping's condition (P9): a launcher whose keys are refused, or crash-looping, is not healthy however alive it
+     * is. A refused key has no child, so it is never counted running. */
     public synchronized boolean everyKeyRunning() {
-        return keysWanted > 0 && running() == keysWanted; // a refused key has no child: never counted as running
+        return keysWanted > 0 && running() == keysWanted
+                && (lastCrashAt == Long.MIN_VALUE || monotonicNanos.getAsLong() - lastCrashAt >= PING_QUIET.toNanos());
     }
 
     public synchronized long restarts() {
@@ -293,6 +303,7 @@ public final class Launcher {
         }
         Duration wait = backoff(child.crashes);
         child.crashes++;
+        lastCrashAt = now;
         child.restartAt = now + wait.toNanos();
         log.accept(LogLine.error("launcher: " + key + " " + how + " — restarted in " + wait + " (crash " + child.crashes + ")"));
     }
@@ -304,13 +315,12 @@ public final class Launcher {
             return;
         }
         log.accept("launcher: stopping " + key + " — " + why);
-        long deadline = monotonicNanos.getAsLong() + GRACE.toNanos();
-        if (child.predecessor != null) {
-            leaving.put(key + " (being replaced)", new Leaving(child.predecessor, deadline)); // already asked
+        if (child.predecessor != null) { // already asked: its grace runs from then, never afresh
+            leaving.add(new Leaving(key + " (being replaced)", child.predecessor, child.predecessorDeadline));
         }
         if (child.process != null) {
             child.process.stop();
-            leaving.put(key, new Leaving(child.process, deadline));
+            leaving.add(new Leaving(key, child.process, monotonicNanos.getAsLong() + GRACE.toNanos()));
         }
     }
 

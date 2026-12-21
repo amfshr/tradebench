@@ -37,7 +37,16 @@ class SingleInstanceLockTest extends PostgresTestBase {
     void aKeyWhoseNameHashesNegativeIsLockedAndFoundInPgLocksToo() throws Exception {
         String negative = "platform-demo-z";
         assertTrue(SingleInstanceLock.keyHalf(negative) < 0, "the case pg_locks reads as an unsigned oid");
-        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, negative)) {
+        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, negative);
+                Connection admin = database.dedicatedConnection();
+                PreparedStatement held = admin.prepareStatement("SELECT count(*) FROM pg_locks WHERE locktype = 'advisory'"
+                        + " AND classid::bigint = ? AND objid::bigint = ? AND objsubid = 2")) {
+            held.setLong(1, SingleInstanceLock.SERVICE & 0xFFFF_FFFFL);
+            held.setLong(2, SingleInstanceLock.keyHalf(negative) & 0xFFFF_FFFFL);
+            try (ResultSet result = held.executeQuery()) {
+                result.next();
+                assertEquals(1, result.getLong(1), "the two-int lock, its key half read back as the unsigned oid");
+            }
             assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database, negative));
         }
     }

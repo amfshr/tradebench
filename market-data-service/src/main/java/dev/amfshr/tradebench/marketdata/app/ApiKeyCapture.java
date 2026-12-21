@@ -94,11 +94,8 @@ final class ApiKeyCapture {
         this.instance = config.instance();
         this.log = log;
         this.pingUrl = config.pingUrl();
-        Long launcherPid = config.launcherPid();
-        if (launcherPid != null) { // first, before the database and the lock: an orphan must never come to hold them
-            watchParent(ProcessHandle.of(launcherPid),
-                    () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
-        }
+        // first, before the database and the lock: an orphan must never come to hold them
+        tieToLauncher(config.launcherPid(), () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
@@ -228,6 +225,12 @@ final class ApiKeyCapture {
 
     /** A launched child's tie to its launcher (E10-T5, R3): when the launcher is gone, so is the child — an orphan
      * would hold the key's IG connection and its lock, refusing the next launcher's child. Gone already: at once. */
+    static void tieToLauncher(@Nullable Long launcherPid, Runnable onGone) {
+        if (launcherPid != null) {
+            watchParent(ProcessHandle.of(launcherPid), onGone);
+        }
+    }
+
     static void watchParent(Optional<ProcessHandle> parent, Runnable onGone) {
         parent.ifPresentOrElse(handle -> handle.onExit().thenRun(onGone), onGone);
     }

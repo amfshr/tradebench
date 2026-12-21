@@ -28,7 +28,7 @@ class LauncherTest {
     private static final String LIVE = "platform-live";
 
     /** A child the test ends at will: an exit code, or a stop that it obeys (or not). */
-    private static final class FakeChild implements ChildProcess {
+    private static class FakeChild implements ChildProcess {
         final String key;
         final Map<String, String> env;
         Integer exitCode;
@@ -405,12 +405,160 @@ class LauncherTest {
         launcher.tick();
         assertFalse(launcher.everyKeyRunning(), "a key between restarts: no ping (P9)");
         advance(Duration.ofSeconds(5));
-        assertTrue(launcher.everyKeyRunning());
+        assertFalse(launcher.everyKeyRunning(), "running again, but crashed within the quiet: a crash loop must be heard");
+        clock[0] += Launcher.PING_QUIET.toNanos() - Duration.ofSeconds(5).toNanos() - 1;
+        assertFalse(launcher.everyKeyRunning(), "a nanosecond short of five quiet minutes");
+        clock[0] += 1;
+        assertTrue(launcher.everyKeyRunning(), "five minutes since the crash, exactly");
 
         Files.delete(keysDir.resolve(LIVE + ".env"));
         child(LIVE).exitCode = 1;
         launcher.tick();
         advance(Duration.ofSeconds(5));
         assertFalse(launcher.everyKeyRunning(), "a refused key: no ping");
+    }
+
+    /** A child whose stop is seen only after a real wait — the window in which the loop thread turns beside the hook. */
+    private static class SlowChild extends FakeChild {
+        SlowChild(String key, Map<String, String> env) {
+            super(key, env);
+        }
+
+        @Override
+        public boolean awaitExit(Duration wait) {
+            try {
+                Thread.sleep(300);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            return true;
+        }
+    }
+
+    @Test
+    void theLoopTurningBesideTheShutdownNeverStartsAChild() throws Exception {
+        // the first review's defect 1, observed concurrently: a SIGTERM'd child exits 143 — never a crash to restart
+        java.util.concurrent.CountDownLatch asked = new java.util.concurrent.CountDownLatch(1);
+        launcher = new Launcher(() -> streams, new KeyFiles(keysDir), (key, env) -> {
+            FakeChild child = new SlowChild(key, env) {
+                @Override
+                public void stop() {
+                    super.stop();
+                    asked.countDown();
+                }
+            };
+            started.add(child);
+            return child;
+        }, () -> clock[0], log::add, Map.of(), "box-01", 4242L, "512m");
+        launcher.reconcile();
+        Thread hook = new Thread(() -> {
+            try {
+                launcher.stopAll(Launcher.GRACE);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+        });
+
+        hook.start();
+        asked.await();
+        launcher.tick(); // the children have exited 143, the hook still waiting on them
+        clock[0] += Duration.ofMinutes(1).toNanos();
+        launcher.tick();
+        hook.join();
+
+        assertEquals(2, started.size(), "no child started during the shutdown");
+        assertTrue(log.stream().noneMatch(l -> l.contains("exited 143")), "and no stop mistaken for a crash: " + log);
+    }
+
+    @Test
+    void aReplacedChildIsKilledExactlyAtItsGraceAndItsSuccessorStartedThen() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(DEMO);
+        old.obeysStop = false;
+        streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+        launcher.reconcile();
+
+        advance(Launcher.GRACE.minusNanos(1));
+        assertFalse(old.killed, "inside its grace");
+        assertEquals(2, started.size());
+        advance(Duration.ofNanos(1));
+        assertTrue(old.killed, "its grace, exactly");
+        assertEquals(3, started.size(), "and its successor started then");
+    }
+
+    @Test
+    void aSecondChangeWhileTheOldChildStillLetsGoWaitsOnIt() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(DEMO);
+        old.obeysStop = false;
+        streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+        launcher.reconcile();
+        streams = List.of(stream(1L, "a-third-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+
+        launcher.reconcile(); // inside the old child's grace
+
+        assertEquals(2, started.size(), "never a second child on the key while the old one holds its lock");
+        old.exitCode = 143;
+        advance(Duration.ofSeconds(1));
+        assertEquals(3, started.size());
+        assertEquals(DEMO, started.get(2).key, "the key's one new child, once the old one let go");
+    }
+
+    @Test
+    void aKeyRemovedWhileItsOldChildLetsGoKeepsThatChildsOwnGrace() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(DEMO);
+        old.obeysStop = false;
+        streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+        launcher.reconcile(); // asked to stop at t = 0
+        clock[0] += Duration.ofSeconds(10).toNanos();
+        streams = List.of(stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+        launcher.reconcile(); // the key gone at t = 10
+
+        advance(Duration.ofSeconds(15).minusNanos(1));
+        assertFalse(old.killed);
+        advance(Duration.ofNanos(1));
+        assertTrue(old.killed, "at 25 s from its own ask — never a fresh grace from the removal");
+        assertEquals(2, started.size(), "and the key gone: no successor");
+    }
+
+    @Test
+    void stopAllStopsAndKillsTheLeavingAndTheBeingReplacedToo() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(DEMO);
+        old.obeysStop = false;
+        FakeChild live = child(LIVE);
+        live.obeysStop = false;
+        streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP")); // DEMO replaced, LIVE gone
+        launcher.reconcile();
+
+        launcher.stopAll(Launcher.GRACE);
+
+        assertTrue(old.killed, "the child being replaced");
+        assertTrue(live.killed, "the child leaving");
+    }
+
+    @Test
+    void theGraceIsShorterThanTheLookSoAStoppingChildIsSettledBeforeTheNextLook() {
+        // the invariant the stop paths lean on: a look never meets a child still inside its grace from the look before
+        assertTrue(Launcher.GRACE.compareTo(dev.amfshr.tradebench.marketdata.streams.StreamPoller.INTERVAL) < 0);
+    }
+
+    @Test
+    void aKeysFolderItCannotEnterIsUnreadableNeverNoFile() throws Exception {
+        java.nio.file.Files.setPosixFilePermissions(keysDir, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+        try {
+            launcher.reconcile();
+        } finally {
+            java.nio.file.Files.setPosixFilePermissions(keysDir, java.nio.file.attribute.PosixFilePermissions.fromString("rwx------"));
+        }
+
+        assertEquals(List.of(), started);
+        assertTrue(log.stream().anyMatch(l -> l.contains("cannot be read") && l.contains("uid 10001")), log.toString());
+        assertTrue(log.stream().noneMatch(l -> l.contains("has no env file")), "the likely deploy mistake, named as such");
     }
 }

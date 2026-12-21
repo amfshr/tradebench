@@ -214,4 +214,19 @@ class ApiKeyCaptureTest {
         ApiKeyCapture.watchParent(java.util.Optional.empty(), () -> already.set(true));
         assertTrue(already.get(), "no parent at all: gone already");
     }
+
+    @Test
+    void aChildIsTiedToTheLaunchersPidNotItsParentAndAProcessRunByHandToNothing() throws Exception {
+        // the review's finding 2: production watches a process that is not its parent's — the pid it was given
+        java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
+        Process launcher = new ProcessBuilder("sleep", "0.3").start();
+
+        ApiKeyCapture.tieToLauncher(launcher.pid(), gone::countDown);
+
+        assertTrue(gone.await(10, java.util.concurrent.TimeUnit.SECONDS), "its launcher gone, it hears it");
+        java.util.concurrent.atomic.AtomicBoolean heard = new java.util.concurrent.atomic.AtomicBoolean();
+        ApiKeyCapture.tieToLauncher(null, () -> heard.set(true));
+        Thread.sleep(500);
+        assertTrue(!heard.get(), "run by hand: no launcher to watch");
+    }
 }
