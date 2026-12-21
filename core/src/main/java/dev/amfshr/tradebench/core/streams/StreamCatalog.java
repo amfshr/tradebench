@@ -58,6 +58,12 @@ public final class StreamCatalog {
         return new StreamCatalog(byKey);
     }
 
+    /** Every key the streams name, each with what it streams, in the order first named — the launcher's work list
+     * (E10-T5): one collector a key. */
+    public List<KeyAssignment> keys() {
+        return List.copyOf(byKey.values());
+    }
+
     /** What this key streams; a key no stream names is refused — a process for it would stream nothing. */
     public KeyAssignment forKey(String key) {
         KeyAssignment found = byKey.get(key);

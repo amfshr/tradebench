@@ -15,6 +15,7 @@ import java.util.function.Function;
 import java.util.stream.IntStream;
 
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -249,5 +250,15 @@ class StreamCatalogTest {
             }
         }
         return String.join("\n", lines) + "\n";
+    }
+
+    @Test
+    void everyKeyTheStreamsNameIsListedOnceInTheOrderFirstNamed() {
+        StreamCatalog catalog = StreamCatalog.from(List.of(
+                new UncheckedMarketStream(1L, 1L, "platform", "demo", "platform-demo", List.of("IX.D.DAX.DAILY.IP"), null),
+                new UncheckedMarketStream(2L, 1L, "platform", "live", "platform-live", List.of("IX.D.DAX.DAILY.IP"), null),
+                new UncheckedMarketStream(3L, 1L, "platform", "demo", "platform-demo", List.of("IX.D.FTSE.DAILY.IP"), null)));
+
+        assertEquals(List.of("platform-demo", "platform-live"), catalog.keys().stream().map(KeyAssignment::key).toList());
     }
 }
