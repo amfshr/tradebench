@@ -1034,3 +1034,14 @@ third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
 **never the production lake** — and a short checklist: boot lines, `CONNECTED:WS-STREAMING`, ticks per market, one in-place add
 and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
 R10).
+
+## B48 — A fatal-config exit the launcher does not restart
+
+**Captured** 2026-12-21 (E10-T5's build — built beyond the nod, for Alex at the PR) · **Likely home** — (Alex's scope call) ·
+**Trigger** E10-T5 merged · **Relates to** E10-T5 (R2 — the crash back-off; R8 — the launcher's dead-man ping) · the broker playbook
+§1.6 (fatal vs retryable — stop hammering a rejected login) · `IgFatalConfigException` (`ig-client`)
+
+**What:** as built in E10-T5, a child that exits on a fatal config (`IgFatalConfigException`) is restarted forever on R2's back-off,
+as Docker restarted the collector before the launcher; the broker playbook §1.6 says a rejected login is not to be retried. A
+possible follow-up: a distinct exit code for `IgFatalConfigException` that the launcher does not restart — the key left down,
+loudly (P9). Whether to do it is Alex's call.
