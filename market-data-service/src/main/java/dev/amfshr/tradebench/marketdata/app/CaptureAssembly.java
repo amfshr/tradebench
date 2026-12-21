@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.metrics.Meter;
@@ -29,6 +30,7 @@ import dev.amfshr.tradebench.marketdata.store.EventLog;
 import dev.amfshr.tradebench.marketdata.store.GapStore;
 import dev.amfshr.tradebench.marketdata.store.QueuedEventLog;
 import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
 import dev.amfshr.tradebench.marketdata.supervise.BackoffPolicy;
 import dev.amfshr.tradebench.marketdata.supervise.HealthProbe;
 import dev.amfshr.tradebench.marketdata.supervise.IgStreamControl;
@@ -83,6 +85,8 @@ public final class CaptureAssembly {
     public final HealthProbe probe;
     /** The supervisor's events, queued for one writer thread — never written on the sweep thread. */
     public final QueuedEventLog events;
+    /** The markets this key captures now (E10-T4): the boot's, then changed in place on the sweep thread. */
+    public final CapturedMarkets markets;
 
     // Best-effort by type (E1-T10 #26): one per producer, so the heartbeat says whose writes failed.
     private final BestEffortEventLog pumpEvents;
@@ -90,7 +94,6 @@ public final class CaptureAssembly {
     private final BestEffortEventLog lifecycleEvents;
     private final String instance;
     private final Clock clock;
-    private final List<String> epics;
     private final CaptureStore sink;
     private final Consumer<String> log;
 
@@ -99,11 +102,13 @@ public final class CaptureAssembly {
     }
 
     private CaptureAssembly(Ports p) {
-        this.epics = List.copyOf(p.epics());
+        this.markets = new CapturedMarkets(p.epics());
         this.instance = p.instance();
         this.clock = p.clock();
         this.log = p.log();
-        metrics = new CollectorMetrics(p.telemetry().meter(), p.telemetry().user(), p.telemetry().source(), epics);
+        metrics = new CollectorMetrics(p.telemetry().meter(), p.telemetry().user(), p.telemetry().source(), p.epics());
+        markets.onAdded(metrics::register);
+        markets.onRemoved(metrics::forget);
         queues = new Buffers(p.tickCapacity(), p.clock()::monotonicNanos, metrics.tickGaps());
         metrics.observe(queues, p.clock()::monotonicNanos);
         EventLog counted = metrics.counting(p.events());
@@ -113,14 +118,14 @@ public final class CaptureAssembly {
         lifecycleEvents = new BestEffortEventLog(counted, p.log());
         pump = new Pump(queues, sink, new GapDetector(), p.gaps(), pumpEvents, p.sleeper(),
                 p.clock(), new BackoffPolicy(p.tuning(), p.jitter()), p.log(), p.onPumpDeath());
-        control = new IgStreamControl(p.sessions(), new IgStreamClient(p.transport()), queues, epics,
+        control = new IgStreamControl(p.sessions(), new IgStreamClient(p.transport()), queues, p.epics(),
                 p.log(), p.sleeper(), BOOT_RETRY, p.clock()::monotonicNanos, p.tuning().giveUpAfter());
         // counted at the queue's door, so an event the full queue refuses is still counted: it happened
         beltEvents = new BestEffortEventLog(metrics.counting(events), p.log());
         supervisor = new Supervisor(p.clock(), p.tuning(), p.jitter(), beltEvents, p.log(), control,
-                queues, p.onExhausted(), p.sleeper(), SWEEP_INTERVAL);
+                queues, p.onExhausted(), p.sleeper(), SWEEP_INTERVAL, markets);
         control.bind(supervisor); // the one back-edge of the control loop, tied off here
-        probe = new HealthProbe(p.instance(), epics, queues, supervisor, p.clock(), p.status());
+        probe = new HealthProbe(p.instance(), markets::now, queues, supervisor, p.clock(), p.status());
     }
 
     /** Boot, in order: connect the stream (bounded; fails loud), then watch every market. Threads
@@ -130,7 +135,7 @@ public final class CaptureAssembly {
         // span from the last sign of life before a boot to this row as unknown, never as closed.
         lifecycleEvents.write(lifecycle(EventType.SERVICE_START));
         control.start();
-        for (String epic : epics) {
+        for (String epic : markets.now()) {
             supervisor.watch(epic);
         }
     }
@@ -178,8 +183,12 @@ public final class CaptureAssembly {
 
     /** The heartbeat line — the honest numbers, every minute. */
     private ServiceEvent lifecycle(EventType type) {
-        return ServiceEvent.of(type, clock.wallInstant())
-                .withDetail(MAPPER.createObjectNode().put("instance", instance));
+        ObjectNode detail = MAPPER.createObjectNode().put("instance", instance);
+        if (type == EventType.SERVICE_START) {
+            // the boot's markets: what the key owed from here, until a market_added or market_removed row (E10-T4)
+            markets.now().forEach(detail.putArray("markets")::add);
+        }
+        return ServiceEvent.of(type, clock.wallInstant()).withDetail(detail);
     }
 
     public String summary() {

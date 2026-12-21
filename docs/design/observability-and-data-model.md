@@ -97,8 +97,8 @@ market-day per kind.
 
 | category | event_types |
 |---|---|
-| lifecycle | `service_start` · `service_stop` · `config_loaded` · `window_open` · `window_close` |
-| resilience | `reconnect` · `stuck_substate_escalated` · `connection_dead` · `session_refreshed` · `transport_downgraded` |
+| lifecycle | `service_start` (its detail lists the boot's markets — E10-T4) · `service_stop` · `config_loaded` · `window_open` · `window_close` · `market_added` · `market_removed` · `streams_refused` |
+| resilience | `reconnect` · `stuck_substate_escalated` · `connection_dead` · `session_refreshed` · `transport_downgraded` · `unsubscribe_refused` |
 | data_liveness | `watchdog_stale` · `watchdog_recovered` · `market_quarantined` · `market_released` · `subscription_rejected` · `market_state_change` · `host_suspend` · `feed_dead` |
 | data_quality | `bar_gap` · `bucket_void` · `oracle_mismatch` · `malformed_update` |
 | heal | `daily_heal` · `backfill` · `parquet_archived` · `pg_dump` · `digest_sent` · `digest_suppressed` |

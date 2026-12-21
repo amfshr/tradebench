@@ -2,6 +2,7 @@ package dev.amfshr.tradebench.marketdata.supervise;
 
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.Supplier;
 
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.marketdata.events.CaptureStatus;
@@ -16,17 +17,18 @@ import dev.amfshr.tradebench.marketdata.store.StatusStore;
 public final class HealthProbe {
 
     private final String instance;
-    private final List<String> epics;
+    private final Supplier<List<String>> epics;
     private final MarketTelemetry markets;
     private final BeltView belt;
     private final Clock clock;
     private final StatusStore store;
     private final AtomicLong failures = new AtomicLong();
 
-    public HealthProbe(String instance, List<String> epics, MarketTelemetry markets, BeltView belt,
+    /** @param epics the markets captured now, read at each publish (E10-T4) */
+    public HealthProbe(String instance, Supplier<List<String>> epics, MarketTelemetry markets, BeltView belt,
             Clock clock, StatusStore store) {
         this.instance = instance;
-        this.epics = List.copyOf(epics);
+        this.epics = epics;
         this.markets = markets;
         this.belt = belt;
         this.clock = clock;
@@ -45,7 +47,7 @@ public final class HealthProbe {
     /** UPSERT every market's row, in one batch; a failing publish is counted once, never thrown. */
     public void publish() {
         try {
-            store.upsert(epics.stream().map(this::snapshot).toList());
+            store.upsert(epics.get().stream().map(this::snapshot).toList());
         } catch (RuntimeException e) {
             failures.incrementAndGet();
         }

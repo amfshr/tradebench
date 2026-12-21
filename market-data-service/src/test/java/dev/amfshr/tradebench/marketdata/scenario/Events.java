@@ -89,6 +89,14 @@ public final class Events {
         return new Event.IgUp();
     }
 
+    public static Event addMarket(String epic) {
+        return new Event.AddMarket(epic);
+    }
+
+    public static Event removeMarket(String epic) {
+        return new Event.RemoveMarket(epic);
+    }
+
     public static Event stop() {
         return new Event.Stop();
     }

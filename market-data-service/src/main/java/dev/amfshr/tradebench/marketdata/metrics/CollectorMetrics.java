@@ -3,9 +3,9 @@ package dev.amfshr.tradebench.marketdata.metrics;
 import static io.opentelemetry.api.common.AttributeKey.stringKey;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.LongSupplier;
 import java.util.function.ToLongFunction;
 
@@ -75,7 +75,7 @@ public final class CollectorMetrics {
     public static final AttributeKey<String> OUTCOME = stringKey("outcome");
 
     private final Meter meter;
-    private final Map<String, Attributes> byMarket = new LinkedHashMap<>();
+    private final Map<String, Attributes> byMarket = new ConcurrentHashMap<>();
     private final Attributes dimensions;
     private final DoubleHistogram tickGap;
     private final LongCounter events;
@@ -83,7 +83,7 @@ public final class CollectorMetrics {
     private final DoubleHistogram storeWrite;
     private final List<AutoCloseable> observers = new ArrayList<>();
 
-    /** @param epics the markets watched — their attribute sets are built once, here */
+    /** @param epics the markets watched at boot — a market added later is {@linkplain #register registered} */
     public CollectorMetrics(Meter meter, String user, String source, List<String> epics) {
         this.meter = meter;
         this.dimensions = Attributes.of(USER, user, SOURCE, source);
@@ -100,7 +100,22 @@ public final class CollectorMetrics {
                 .setDescription("Seconds a database write took: a bar, or the pump's flush of a tick batch. During a"
                         + " backlog the store also flushes every 500 ticks inside its writes; those are not timed")
                 .setExplicitBucketBoundariesAdvice(STORE_WRITE_BUCKETS).build();
-        startAtZero();
+        startAtZero(dimensions);
+        byMarket.values().forEach(this::startMarketAtZero);
+    }
+
+    /** A market added to the running key (E10-T4): its series exist at 0 before its first count (B29). */
+    public void register(String epic) {
+        Attributes market = dimensions.toBuilder().put(MARKET, epic).build();
+        if (byMarket.putIfAbsent(epic, market) == null) {
+            startMarketAtZero(market);
+        }
+    }
+
+    /** A market removed from the running key: its gauges and per-market counts stop reporting — a removed market is not
+     * a stale one. */
+    public void forget(String epic) {
+        byMarket.remove(epic);
     }
 
     /**
@@ -109,22 +124,22 @@ public final class CollectorMetrics {
      * An event's series is its type at the severity it is recorded at — the type's own, and RECONNECT's replayed
      * INFO too — without a market and for each watched one; a watchdog verdict per action.
      */
-    private void startAtZero() {
-        List<Attributes> scopes = new ArrayList<>(List.of(dimensions));
-        scopes.addAll(byMarket.values());
-        for (Attributes scope : scopes) {
-            for (EventType type : EventType.values()) {
-                Attributes base = scope.toBuilder().put(TYPE, type.name()).put(SEVERITY, type.defaultSeverity().name()).build();
-                if (type == EventType.WATCHDOG_STALE) {
-                    events.add(0, base.toBuilder().put(ACTION, "rebuild").build());
-                    events.add(0, base.toBuilder().put(ACTION, "resubscribe").build());
-                } else {
-                    events.add(0, base);
-                }
+    private void startAtZero(Attributes scope) {
+        for (EventType type : EventType.values()) {
+            Attributes base = scope.toBuilder().put(TYPE, type.name()).put(SEVERITY, type.defaultSeverity().name()).build();
+            if (type == EventType.WATCHDOG_STALE) {
+                events.add(0, base.toBuilder().put(ACTION, "rebuild").build());
+                events.add(0, base.toBuilder().put(ACTION, "resubscribe").build());
+            } else {
+                events.add(0, base);
             }
-            events.add(0, scope.toBuilder().put(TYPE, EventType.RECONNECT.name()).put(SEVERITY, Severity.INFO.name()).build());
         }
-        byMarket.values().forEach(market -> gapMinutes.add(0, market.toBuilder().put(ORIGIN, "stream").build()));
+        events.add(0, scope.toBuilder().put(TYPE, EventType.RECONNECT.name()).put(SEVERITY, Severity.INFO.name()).build());
+    }
+
+    private void startMarketAtZero(Attributes market) {
+        startAtZero(market);
+        gapMinutes.add(0, market.toBuilder().put(ORIGIN, "stream").build());
     }
 
     /** One instrument whichever side counts: the stream's detector here, the heal in {@link JobMetrics}. */

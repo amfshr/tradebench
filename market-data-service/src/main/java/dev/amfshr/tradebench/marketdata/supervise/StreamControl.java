@@ -35,4 +35,17 @@ public interface StreamControl {
      * {@code false} if the unsubscribe itself was refused, which would double-deliver every update
      * and so forces a whole-session rebuild. */
     boolean quarantine(String epic);
+
+    /** The quarantine lifted (E10-T4, R7): the market's pair subscribed afresh on the live connection, and in every
+     * later connect; with no connection up, the next connect subscribes it. */
+    void release(String epic);
+
+    /** A market added on the running key (E10-T4): its pair subscribed on the live connection, the others untouched;
+     * with no connection up, the next connect subscribes it. */
+    void add(String epic);
+
+    /** A market removed from the running key (E10-T4): its pair unsubscribed and never subscribed again. Returns
+     * {@code false} if the unsubscribe was refused — the pair would keep streaming, so a whole-session rebuild, which
+     * subscribes only the markets kept, must follow. */
+    boolean remove(String epic);
 }

@@ -65,10 +65,22 @@ recorded before boots and statuses were written (before E1-T6) is taken as obser
 **A quarantined market stops observing on its own** (B17, E10-T2). With several markets on one
 connection the belt can quarantine one — unsubscribe its pair and leave it out — while the
 connection streams on for the others. The connection's statuses would still call that market
-observed, so a missing bar there could read as closed. So a market's observation ends, within its
-run, at its first `market_quarantined` row, and nothing later in that run counts: a quarantine is
-never lifted inside a process, so the stream recovering from an outage does not lift it. The next
-run starts afresh. The heal then asks IG for those minutes, which costs nothing where IG was closed.
+observed, so a missing bar there could read as closed. So a market observes nothing from a
+`market_quarantined` row to its `market_released` row — the belt's retry, E10-T4 — or its run's
+end; the stream recovering from an outage does not lift it. The next run starts afresh. The heal
+then asks IG for those minutes, which costs nothing where IG was closed. Those two rows are
+coverage truth, so the event writer holds and retries them through a database blip (B34).
+
+**Owed is apart from observed** (E10-T4). A market added to a running key, or removed from it,
+changes what the key *owes*, not what it observed: an unobserved minute is one the heal asks IG for,
+so if a removal merely ended observation the heal would buy a removed market's rest-of-day, every
+day of the look-back. A market is owed from a boot whose `service_start` row lists it, or from its
+`market_added` row, to its `market_removed` row or a boot that leaves it out — through a downtime
+too, which the heal is for. The heal never asks for a minute the key did not owe; a removed
+market's partial last minute is not wholly owed, so it is never asked either. The daily jobs work,
+for each day, exactly the markets owed at some point of it (`PostgresHealStore.on`, `MarketsOwed`):
+the record says so, not a memory, so a removed market's last day is healed and archived whatever
+restart came between.
 
 **Two guards keep the allowance safe.** Minutes before the collector's first-ever record are out of
 scope: the platform never claimed to have captured them, and backfilling history is a different

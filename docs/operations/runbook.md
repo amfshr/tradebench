@@ -32,8 +32,10 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    ```
    cd /opt/tradebench/deploy/env
    for f in market-data postgres backup; do cp $f.env.example /etc/tradebench/$f.env; done
-   cp key.example.env /etc/tradebench/keys/platform-demo.env && cp streams.example.yaml /etc/tradebench/streams.yaml
-   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 644 /etc/tradebench/streams.yaml
+   mkdir -p /etc/tradebench/streams && cp key.example.env /etc/tradebench/keys/platform-demo.env
+   cp streams.example.yaml /etc/tradebench/streams/streams.yaml
+   chmod 600 /etc/tradebench/*.env /etc/tradebench/keys/*.env && chmod 755 /etc/tradebench/streams
+   chmod 644 /etc/tradebench/streams/streams.yaml
    nano /etc/tradebench/market-data.env   # and the others
    ```
    The role passwords in `postgres.env` must match `TRADEBENCH_DB_PASSWORD` and `TRADEBENCH_DB_MIGRATE_PASSWORD`
@@ -152,28 +154,27 @@ market_data=# \password market_data_app
 ```
 Then put the same value in both env files and restart `market-data`.
 
-### Adding or removing a market (E10-T2; until E10-T4 changes markets in place)
+### Adding or removing a market (in place — E10-T4)
 
-The markets are fixed at startup: the `markets` of the key's streams in `/etc/tradebench/streams.yaml` (E10-T3; at most 20
-a key across its streams — IG allows 40 subscriptions a connection, two a market). Edit the stream — and raise its
-`version` — then restart the container, **not** `up -d` (the streams file is a mount, and `up -d` sees no change in it, so
-it leaves the old process running on the old markets):
+The markets are the `markets` of the key's streams in `/etc/tradebench/streams/streams.yaml` (E10-T3; at most 20 a key
+across its streams — IG allows 40 subscriptions a connection, two a market). The running collector re-reads the file every
+30 s and changes its markets **in place**: an added market subscribed on the live connection, a removed one unsubscribed,
+the others never touched — no restart, no lost ticks. Edit the stream and **raise its `version`** (a markets change with
+the version unchanged is refused), then watch the log:
 ```
-docker compose -f /opt/tradebench/deploy/compose.prod.yaml restart market-data
+docker compose -f /opt/tradebench/deploy/compose.prod.yaml logs -f market-data | grep -E 'streams:|MARKET_'
 ```
-Every stream is checked at startup: an invalid one stops the start, naming the stream and the rule, and the old process is
-already gone — so read the edit back before restarting, keep the `logs market-data` window open, and look for the
-`streams:` line with the new count. **The
-restart costs every market its ticks for those seconds, and ticks cannot be recovered** (the heal refills whole
-minutes of bars, never ticks) — choose a quiet moment for the markets already streaming. Then check:
+Within 30 s, `streams: applied in place — 1 market added [<epic>], 0 removed []`. A refused edit — invalid, the version not
+raised, or the key's owner or environment changed (a restart-level change: restart the container for those) — is one
+`ERROR streams: … refused; the running markets are kept` line and a `streams_refused` row; fix the file, and the next look
+applies it. Then check:
 - the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
 - the next morning, the new market's `heal` and `archive` rows in `job_runs`, and its folder
   `user=<id>/feed=<feed>/market=<epic>/date=<day>` in the archive bucket (the lake layout, E10-T9). The heal never asks IG
-  for minutes before a market's first record.
-Removing a market stops its capture and its daily jobs, so the day of the restart — its last captured day — is never
-healed or archived. So remove it on a day it does not trade (a Saturday), after the 00:10 UTC jobs have worked its
-last trading day: first confirm that day's `heal` and `archive` rows in `job_runs` succeeded (a failed one may still
-be retrying). Its data stays. A market named twice in a stream, or a stream with none, is refused at startup.
+  for minutes before a market's first record, nor for minutes before it was added.
+Removing a market stops its capture; its daily jobs still heal and archive its removal day the next night (owed only up to
+the instant it left) — read from its `market_removed` row, so a restart in between loses nothing. Its data stays. A quarantined market is retried on its own — after an hour, doubling,
+at most once a day (`market_released` rows) — so a quarantine no longer needs a restart to clear.
 
 ## 6. Restoring from a dump
 
@@ -245,5 +246,5 @@ collector came back (§2).
 | a `job_runs` row `failed` | a heal or an archive failed | its `detail` says why (`error`) and, for a heal that failed part-way, what it had already healed and spent; it retries on its own (1 h, then doubling) — act only if it keeps failing |
 | a `WARN ` or `ERROR ` line — on the console, or in the operations dashboard's *Warnings and errors* panel | the collector said something needs a look (D37) | read the line — it names what failed; an `ERROR ` is work lost or not recoverable on its own, a `WARN ` something degraded that the collector is riding out |
 | no `job_runs` row for yesterday | the daily job never ran | the collector was down past 00:10 UTC, or the jobs thread died (an `ERROR jobs runner died` line, repeated every heartbeat) — restart the collector; the job catches up |
-| a `MARKET_QUARANTINED` in the operations dashboard's *Problems* panel (and a `WARN belt` line) | IG refused one market's subscription while another market streamed: the belt unsubscribed that market alone | its ticks stop until the collector restarts — a quarantine is never lifted inside a process; restart once the rejection's reason (the row's `code`/`message`) is understood. The heal backfills its bars, never its ticks |
+| a `MARKET_QUARANTINED` in the operations dashboard's *Problems* panel (and a `WARN belt` line) | IG refused one market's subscription while another market streamed: the belt unsubscribed that market alone | its ticks stop until the belt retries it — after an hour, doubling, at most once a day (a `MARKET_RELEASED` row each time, E10-T4); no restart, which would cost every market its ticks. Read the rejection's reason (the row's `code`/`message`): a bad epic belongs out of the streams file; IG's passing word clears on the retry. The heal backfills its bars, never its ticks |
 | `sinkFailures` above 0 | Postgres blinked and the sink held through it | nothing, if `written` caught up; the episode is a `sink_failure` row |

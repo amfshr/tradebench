@@ -85,9 +85,11 @@ public final class Healer implements DayPhase {
         Map<Instant, MinuteState> states = DaySpans.classify(marketDay.day(), store.flagBefore(epic, from),
                 store.flagChanges(epic, from, to), store.observed(epic, from, to));
         Set<Instant> present = store.barMinutes(epic, from, to);
+        List<Window> owed = store.owed(epic, from, to);
         SortedSet<Instant> missing = new TreeSet<>();
         states.forEach((minute, state) -> {
-            if (state != MinuteState.CLOSED && !present.contains(minute) && !minute.isBefore(firstMinute)) {
+            if (state != MinuteState.CLOSED && !present.contains(minute) && !minute.isBefore(firstMinute)
+                    && owed.stream().anyMatch(w -> w.covers(minute, minute.plusSeconds(60)))) {
                 missing.add(minute);
             }
         });

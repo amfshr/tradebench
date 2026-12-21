@@ -116,6 +116,20 @@ class HealerTest {
     }
 
     @Test
+    void aMinuteTheKeyDidNotOweIsNeverAskedOfIgFromTheAddsOwnMinuteToTheRemovalsLast() throws Exception {
+        // E10-T4: added at 14:32, removed at 16:45 — the morning and the evening are not gaps, whatever the connection
+        store.flagAtStart = "DEAL";
+        store.owed.clear();
+        store.owed.add(new Window(at("14:32"), at("16:45")));
+        store.everyMinuteHasABarExceptBetween("14:00", "17:59"); // unobserved too: every one of these would be asked
+
+        healer.run(DAX_D);
+
+        assertEquals(List.of(at("14:32") + "→" + at("16:44")), ig.asked,
+                "the add's own minute first; the removal's minute is not wholly owed, so the last is the one before it");
+    }
+
+    @Test
     void aWindowTheCollectorWasDownForIsAskedOfIgAndRecordedAsAGapOfItsOwn() throws Exception {
         store.flagAtStart = "DEAL";
         store.observed.add(new Window(at("00:00"), at("12:29").plusSeconds(59)));
@@ -346,6 +360,7 @@ class HealerTest {
         @Nullable Instant first = Instant.parse("2026-10-01T00:00:00Z");
         final List<FlagChange> changes = new ArrayList<>();
         final List<Window> observed = new ArrayList<>();
+        final List<Window> owed = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
         final List<Window> processRuns = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
         final Set<Instant> bars = new HashSet<>();
         final List<OpenGap> gaps = new ArrayList<>();
@@ -406,6 +421,11 @@ class HealerTest {
         @Override
         public List<Window> observed(String epic, Instant from, Instant to) {
             return observed;
+        }
+
+        @Override
+        public List<Window> owed(String epic, Instant from, Instant to) {
+            return owed;
         }
 
         @Override

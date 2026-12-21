@@ -24,12 +24,22 @@ public enum EventType {
     CONFIG_LOADED(LIFECYCLE, INFO),
     WINDOW_OPEN(LIFECYCLE, INFO),
     WINDOW_CLOSE(LIFECYCLE, INFO),
+    /** A market added to, or removed from, the running key (E10-T4): the heal's observation of it starts and ends at
+     * these rows. */
+    MARKET_ADDED(LIFECYCLE, INFO),
+    MARKET_REMOVED(LIFECYCLE, INFO),
+    /** An edit to the key's streams refused — invalid, a restart-level change, or markets changed with the version
+     * unchanged; the running markets are kept (E10-T4). */
+    STREAMS_REFUSED(LIFECYCLE, ERROR),
 
     RECONNECT(RESILIENCE, WARN),
     STUCK_SUBSTATE_ESCALATED(RESILIENCE, WARN),
     CONNECTION_DEAD(RESILIENCE, WARN),
     SESSION_REFRESHED(RESILIENCE, INFO),
     TRANSPORT_DOWNGRADED(RESILIENCE, WARN),
+    /** A removed market's unsubscribe refused: its pair would keep streaming, so the session is rebuilt with the markets
+     * kept (E10-T4). */
+    UNSUBSCRIBE_REFUSED(RESILIENCE, WARN),
     /** Every raw Lightstreamer status transition, as the SDK said it — so an outage Tradebench lives
      * through replays with its real connection sequence (E1-T12 ruling 3; D25 amended 2026-10-10). */
     CONNECTION_STATUS(RESILIENCE, INFO),
@@ -77,6 +87,12 @@ public enum EventType {
 
     public Severity defaultSeverity() {
         return defaultSeverity;
+    }
+
+    /** A row the heal reads as coverage truth (B34): what the key owed, and what the belt held quarantined — a lost one
+     * would have the heal misread minutes, so the queued writer holds it and retries until the database takes it. */
+    public boolean coverageTruth() {
+        return this == MARKET_ADDED || this == MARKET_REMOVED || this == MARKET_QUARANTINED || this == MARKET_RELEASED;
     }
 
     /** The lowercase token stored in {@code service_events.event_type}. */

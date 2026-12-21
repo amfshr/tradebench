@@ -521,4 +521,43 @@ class StalenessWatchdogTest {
                 new Fired(1890, new Remedy(DAX, Action.REBUILD, Signal.TICK_SILENT))), remedies,
                 "the per-market ladder keeps doubling across the rebuilds it causes: 480, then 960");
     }
+
+    // --- B14 (E10-T4, R8): the session verdict relative to the session's size ---------------------
+
+    /** {@code markets} judged, the first {@code silent} of them never ticking; the rest tick every second to 95s. */
+    private List<Remedy> verdictsWith(int markets, int silent) {
+        dog = new StalenessWatchdog(Tuning.playbook(), Duration.ofSeconds(1));
+        List<String> epics = new ArrayList<>();
+        for (int i = 0; i < markets; i++) {
+            epics.add("IX.D.MARKET" + i + ".IP");
+            dog.track(epics.getLast(), 0);
+        }
+        List<Remedy> all = new ArrayList<>();
+        for (long second = 1; second <= 95; second++) {
+            for (String epic : epics.subList(silent, markets)) {
+                dog.onTick(epic, second * S);
+            }
+            all.addAll(dog.evaluate(second * S, second * 1000));
+        }
+        return all;
+    }
+
+    @Test
+    void twoSilentAmongFiveAreTwoMarketsRemediesNeverARebuild() {
+        List<Remedy> verdicts = verdictsWith(5, 2);
+
+        assertEquals(List.of(Action.RESUBSCRIBE, Action.RESUBSCRIBE), verdicts.stream().map(Remedy::action).toList(),
+                "the healthy three are never torn down for two thin markets");
+    }
+
+    @Test
+    void threeSilentAmongFiveIsTheSession() {
+        assertEquals(List.of(Action.REBUILD), verdictsWith(5, 3).stream().map(Remedy::action).toList());
+    }
+
+    @Test
+    void twoSilentAmongFourIsExactlyHalfAndTheSession() {
+        assertEquals(List.of(Action.REBUILD), verdictsWith(4, 2).stream().map(Remedy::action).toList(),
+                "the boundary: half is enough");
+    }
 }

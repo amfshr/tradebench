@@ -11,6 +11,7 @@ import java.sql.Connection;
 import java.sql.ResultSet;
 import java.sql.Statement;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Set;
 
@@ -36,6 +37,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
     private static final String NASDAQ = "IX.D.NASDAQ.CASH.IP";
+    private static final String FTSE = "IX.D.FTSE.DAILY.IP";
+    private static final Instant FAR = Instant.parse("9999-12-31T00:00:00Z"); // the last run's open end
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private PostgresStore stream;
     private PostgresObservabilityStore events;
@@ -147,8 +150,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void aQuarantinedMarketObservesNothingFromItsQuarantineToTheRunsEndWhileTheOtherMarketDoes() {
-        // B17: the connection streams on, so only the market's own row says it stopped observing — and a
-        // quarantine is never lifted inside a process, so the stream coming back after an outage does not lift it
+        // B17: the connection streams on, so only the market's own row says it stopped observing — and only its release
+        // row lifts it (E10-T4), never the stream coming back after an outage
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
         quarantined(DAX, "2026-10-15T10:15:30Z");
@@ -195,6 +198,95 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
         assertEquals(List.of(), heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
         assertEquals(1, heal.observed(NASDAQ, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")).size());
+    }
+
+    @Test
+    void aMarketAddedMidRunIsOwedFromItsAddAndARemovedOneToItsRemoval() {
+        // E10-T4: owed is not observed — a minute the key did not owe is never a gap and never asked of IG, so a market
+        // added at 14:32 is not owed a morning, nor a removed one the rest of its day
+        boot("2026-10-15T08:00:00Z", DAX, NASDAQ);
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        membership(EventType.MARKET_ADDED, FTSE, "2026-10-15T14:32:00Z");
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
+        Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
+
+        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("14:32:00"), FAR)),
+                heal.owed(FTSE, at("00:00:00"), dayEnd), "left out of the boot, owed again from its add's own instant");
+        assertEquals(List.of(new Window(Instant.EPOCH, at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
+                "owed through the boot that lists it, to the removal's own instant");
+        assertEquals(List.of(new Window(Instant.EPOCH, FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
+        assertEquals(List.of(new Window(at("08:00:05"), FAR)), heal.observed(NASDAQ, at("00:00:00"), dayEnd),
+                "what was observed is the connection's word still — owed is apart from it");
+    }
+
+    @Test
+    void aRemovedMarketIsOwedAgainFromABootThatListsItAndABootThatNamesNoMarketsOwesThemAll() {
+        lifecycle(EventType.SERVICE_START, "2026-10-15T07:00:00Z"); // before boots named their markets
+        boot("2026-10-15T08:00:00Z", DAX);
+        membership(EventType.MARKET_REMOVED, DAX, "2026-10-15T09:00:00Z");
+        boot("2026-10-15T13:00:00Z", DAX, NASDAQ); // put back in the file, picked up by a restart
+        Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
+
+        assertEquals(List.of(new Window(Instant.EPOCH, at("09:00:00")), new Window(at("13:00:00"), FAR)),
+                heal.owed(DAX, at("00:00:00"), dayEnd), "a downtime the market was the key's is owed — the heal is for it");
+        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("13:00:00"), FAR)),
+                heal.owed(NASDAQ, at("00:00:00"), dayEnd));
+    }
+
+    @Test
+    void aReleasedQuarantineObservesNothingOnlyUntilItsReleaseAndASecondQuarantineStartsAnotherSpan() {
+        // E10-T4, R7: B17's span ends at the release row — a quarantine is no longer the run's end
+        lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
+        status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
+        quarantined(DAX, "2026-10-15T09:00:00Z");
+        membership(EventType.MARKET_RELEASED, DAX, "2026-10-15T10:00:00Z");
+        quarantined(DAX, "2026-10-15T11:00:00Z");
+
+        assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00")), new Window(at("10:00:00"), at("11:00:00"))),
+                heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+    }
+
+    @Test
+    void aMarketRemovedOnADayIsOwedThatDayWhateverRestartCameAfterAndNotTheNext() {
+        // E10-T4: the record says what the daily jobs owe a removed market — never a memory a restart loses
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
+        boot("2026-10-15T22:00:00Z", DAX); // restarted before the 00:10 jobs: nothing in memory remembers NASDAQ
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX)), "the removal day is owed");
+        assertEquals(List.of(DAX), heal.on(d.plusDays(1), List.of(DAX)), "and nothing after it");
+    }
+
+    @Test
+    void aMarketDroppedByARestartIsOwedItsLastDayAndOneAddedLaterIsNotOwedTheDaysBefore() {
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
+        boot("2026-10-15T12:00:00Z", DAX); // NASDAQ left the file, picked up by a restart: no market_removed row
+        membership(EventType.MARKET_ADDED, FTSE, "2026-10-16T09:00:00Z");
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX, FTSE)),
+                "the boot before the day still names NASDAQ; FTSE, captured now, was owed nothing on the day");
+        assertEquals(List.of(DAX, FTSE), heal.on(d.plusDays(1), List.of(DAX, FTSE)));
+    }
+
+    @Test
+    void aMarketAddedAndRemovedBetweenTwoBootsIsFoundByItsOwnRowsAndOwedItsDay() {
+        LocalDate d = LocalDate.of(2026, 10, 15);
+        boot("2026-10-14T20:00:00Z", DAX);
+        membership(EventType.MARKET_ADDED, NASDAQ, "2026-10-15T09:00:00Z");
+        membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:00:00Z");
+        boot("2026-10-15T22:00:00Z", DAX);
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(d, List.of(DAX)), "no boot names it: only its add and removal rows do");
+    }
+
+    @Test
+    void aBootRecordedBeforeBootsNamedTheirMarketsOwesTheMarketsCapturedNow() {
+        // the days before v0.3.0's first boot: their rows name no markets, so they owe every market, as before T4
+        lifecycle(EventType.SERVICE_START, "2026-10-14T20:00:00Z");
+
+        assertEquals(List.of(DAX, NASDAQ), heal.on(LocalDate.of(2026, 10, 15), List.of(DAX, NASDAQ)));
     }
 
     @Test
@@ -264,6 +356,18 @@ class PostgresHealStoreTest extends PostgresTestBase {
     private void quarantined(String epic, String iso) {
         events.write(ServiceEvent.of(EventType.MARKET_QUARANTINED, Instant.parse(iso)).forEpic(epic)
                 .withDetail(MAPPER.createObjectNode().put("code", "21").put("leg", "PRICE")));
+    }
+
+    private void boot(String iso, String... markets) {
+        com.fasterxml.jackson.databind.node.ObjectNode detail = MAPPER.createObjectNode().put("instance", "test-run");
+        for (String market : markets) {
+            detail.withArray("markets").add(market);
+        }
+        events.write(ServiceEvent.of(EventType.SERVICE_START, Instant.parse(iso)).withDetail(detail));
+    }
+
+    private void membership(EventType type, String epic, String iso) {
+        events.write(ServiceEvent.of(type, Instant.parse(iso)).forEpic(epic));
     }
 
     private void lifecycle(EventType type, String iso) {

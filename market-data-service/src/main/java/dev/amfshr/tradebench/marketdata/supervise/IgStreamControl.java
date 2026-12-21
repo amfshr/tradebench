@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -30,7 +31,7 @@ import dev.amfshr.tradebench.ig.time.Sleeper;
  * PRICE+CHART pair (E1 doctrine: ticks for precision, broker 1m bars for the healable record),
  * every leg reporting to the bound {@link StreamObserver}. <b>Threading contract:</b>
  * {@link #start()} runs on the boot thread before the supervisor thread exists; the three
- * remedies run on the supervisor's sweep thread only — so the handle bookkeeping needs no
+ * remedies, and a market's add and remove (E10-T4), run on the supervisor's sweep thread only — so the handle bookkeeping needs no
  * locking. {@code start()} retries while IG is merely unreachable — within a budget — and
  * fails loud on a rejected configuration or when that budget runs out; the remedies never
  * throw — a failed rebuild is logged and leaves the stream down for the Supervisor's backoff
@@ -56,7 +57,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     private final IgSessions sessions;
     private final IgStreamClient client;
     private final StreamEvents events;
-    private final List<String> epics;
+    private final Set<String> markets; // the sweep thread's, after boot
     private final Consumer<String> log;
     private final Sleeper sleeper;
     private final Duration bootRetry;
@@ -74,7 +75,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         this.sessions = sessions;
         this.client = client;
         this.events = events;
-        this.epics = List.copyOf(epics);
+        this.markets = new LinkedHashSet<>(epics);
         this.log = log;
         this.sleeper = sleeper;
         this.bootRetry = bootRetry;
@@ -153,7 +154,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             return;
         }
         if (quarantined.contains(epic)) {
-            log.accept(LogLine.warn("resubscribe " + epic + " refused — quarantined (exit is restart-only)"));
+            log.accept(LogLine.warn("resubscribe " + epic + " refused — quarantined (its release is the Supervisor's back-off)"));
             return; // the second lock on the door: whoever asks, a quarantined pair never comes back
         }
         try {
@@ -167,7 +168,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     @Override
     public boolean quarantine(String epic) {
         // Excluded from every later rebuild whether or not the unsubscribe is accepted — the
-        // Supervisor has already stopped watching it, and exit is restart-only (§3.5).
+        // Supervisor has already stopped watching it, and its exit is the Supervisor's back-off (§3.5, E10-T4).
         quarantined.add(epic);
         IgStreamSession live = stream;
         if (live == null) {
@@ -178,6 +179,56 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             return true;
         } catch (RuntimeException e) {
             log.accept(LogLine.warn("quarantine " + epic + " — unsubscribe refused: " + e));
+            return false;
+        }
+    }
+
+    @Override
+    public void release(String epic) {
+        if (!quarantined.remove(epic)) {
+            return;
+        }
+        IgStreamSession live = stream;
+        if (live == null) {
+            return; // the next connect subscribes it
+        }
+        try {
+            dropLegs(live, epic);
+            legs.put(epic, subscribePair(live, epic, generation.get()));
+        } catch (RuntimeException e) {
+            log.accept(LogLine.warn("release " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
+        }
+    }
+
+    @Override
+    public void add(String epic) {
+        if (!markets.add(epic)) {
+            return;
+        }
+        IgStreamSession live = stream;
+        if (live == null) {
+            return; // the next connect subscribes it
+        }
+        try {
+            legs.put(epic, subscribePair(live, epic, generation.get()));
+        } catch (RuntimeException e) {
+            log.accept(LogLine.warn("add " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
+        }
+    }
+
+    @Override
+    public boolean remove(String epic) {
+        markets.remove(epic);
+        quarantined.remove(epic);
+        IgStreamSession live = stream;
+        if (live == null) {
+            return true; // nothing is subscribed while the stream is down
+        }
+        try {
+            dropLegs(live, epic);
+            return true;
+        } catch (RuntimeException e) {
+            log.accept(LogLine.warn("remove " + epic + " — unsubscribe refused: " + e));
             return false;
         }
     }
@@ -194,7 +245,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         IgStreamSession live = client.connect(session, events, gated(gen));
         Map<String, Pair> subscribed = new HashMap<>();
         try {
-            for (String epic : epics) {
+            for (String epic : markets) {
                 if (!quarantined.contains(epic)) {
                     subscribed.put(epic, subscribePair(live, epic, gen));
                 }

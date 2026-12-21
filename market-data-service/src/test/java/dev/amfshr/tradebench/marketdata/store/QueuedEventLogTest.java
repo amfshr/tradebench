@@ -103,4 +103,24 @@ class QueuedEventLogTest {
         assertEquals(3, queued.writeFailures(), "all three counted as dropped");
         assertEquals(0, queued.queued());
     }
+
+    @Test
+    void aCoverageTruthRowTheLogRefusesIsHeldAndLandsOnALaterTurnAndABreadcrumbIsNot() {
+        // B34: a lost market_quarantined row would have the heal read the quarantined span as observed
+        QueuedEventLog queued = new QueuedEventLog(real, 10);
+        queued.write(event(EventType.MARKET_QUARANTINED, 1));
+        queued.write(event(EventType.RECONNECT, 2));
+        real.failWrites = true; // a database blip at the quarantine's instant
+        queued.drainOnce();
+        queued.drainOnce(); // still away: held, retried, not counted again
+        assertEquals(2, queued.writeFailures(), "each refused once");
+        assertEquals(1, queued.queued(), "the coverage-truth row is still owed");
+
+        real.failWrites = false;
+        queued.drainOnce();
+
+        assertEquals(List.of(EventType.MARKET_QUARANTINED), real.written.stream().map(ServiceEvent::type).toList(),
+                "the row landed; the breadcrumb did not come back");
+        assertEquals(0, queued.queued());
+    }
 }

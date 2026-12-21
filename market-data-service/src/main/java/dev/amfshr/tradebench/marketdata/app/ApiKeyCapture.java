@@ -2,18 +2,25 @@ package dev.amfshr.tradebench.marketdata.app;
 
 import java.io.IOException;
 import java.net.URI;
+import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
 
 import io.opentelemetry.api.GlobalOpenTelemetry;
 
 import dev.amfshr.tradebench.core.time.SystemClock;
+import dev.amfshr.tradebench.core.streams.KeyAssignment;
+import dev.amfshr.tradebench.core.time.Clock;
+import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
+import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
+import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 import dev.amfshr.tradebench.ig.rest.IgRestClient;
 import dev.amfshr.tradebench.ig.rest.RequestPacer;
@@ -32,7 +39,6 @@ import dev.amfshr.tradebench.marketdata.heal.RetryingCandleSource;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
 import dev.amfshr.tradebench.marketdata.jobs.DailyJobs;
 import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
-import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.JobTuning;
 import dev.amfshr.tradebench.marketdata.jobs.JobsRunner;
 import dev.amfshr.tradebench.marketdata.metrics.JobMetrics;
@@ -44,6 +50,9 @@ import dev.amfshr.tradebench.marketdata.store.PostgresJobRunStore;
 import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
 import dev.amfshr.tradebench.marketdata.store.PostgresStore;
 import dev.amfshr.tradebench.marketdata.store.SingleInstanceLock;
+import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
+import dev.amfshr.tradebench.marketdata.streams.StreamReconciler;
+import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 import dev.amfshr.tradebench.marketdata.supervise.PacerDiscovery;
 import dev.amfshr.tradebench.marketdata.supervise.Tuning;
 
@@ -63,6 +72,7 @@ final class ApiKeyCapture {
     static final String PUMP = "capture-pump";
     static final String SUPERVISOR = "capture-supervisor";
     static final String EVENTS = "capture-events";
+    static final String STREAMS = "capture-streams";
 
     private final String instance;
     private final Consumer<String> log;
@@ -75,6 +85,7 @@ final class ApiKeyCapture {
     private final IgRestClient rest;
     private final RequestPacer pacer;
     private final SystemClock clock;
+    private final StreamPoller streams;
     private final @Nullable URI pingUrl;
     private final Workers workers = new Workers();
 
@@ -84,10 +95,10 @@ final class ApiKeyCapture {
         this.pingUrl = config.pingUrl();
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
-        int streams = config.keyAssignment().streams().size();
+        int streamCount = config.keyAssignment().streams().size();
         log.accept("streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
-                + " in " + config.igEnvironment().name().toLowerCase(java.util.Locale.ROOT) + " for " + streams
-                + " stream" + (streams == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
+                + " in " + config.igEnvironment().name().toLowerCase(java.util.Locale.ROOT) + " for " + streamCount
+                + " stream" + (streamCount == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
         // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
         CaptureAssembly.Telemetry telemetry = new CaptureAssembly.Telemetry(
                 GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, config.source());
@@ -109,8 +120,9 @@ final class ApiKeyCapture {
         // The daily heal (E1-T6): stopped first at shutdown, so a heal in flight is interrupted before the stores it
         // writes to close.
         List<DayPhase> phases = new ArrayList<>();
-        phases.add(new Healer(new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
-                instance), new RetryingCandleSource(new IgHistory(healSessions(sessions), rest::minuteCandlesBetween), 3,
+        PostgresHealStore healStore = new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
+                instance);
+        phases.add(new Healer(healStore, new RetryingCandleSource(new IgHistory(healSessions(sessions), rest::minuteCandlesBetween), 3,
                         Duration.ofSeconds(2)),
                 clock, 720, HEAL_ALLOWANCE_RESERVE));
         CollectorConfig.ArchiveConfig archive = config.archive();
@@ -123,11 +135,6 @@ final class ApiKeyCapture {
         } else {
             log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box");
         }
-        jobs = new JobsRunner(new DailyJobs(clock, epics, phases,
-                countedRuns(telemetry, epics, phases.stream().map(DayPhase::name).toList(),
-                        new PostgresJobRunStore(database.dataSource(), user, config.source(), instance)),
-                JobTuning.playbook(), log), JobTuning.playbook().wake(), log);
-
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
@@ -138,7 +145,14 @@ final class ApiKeyCapture {
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
-        enlist(workers, capture, jobs::died);
+        jobs = new JobsRunner(dailyJobs(capture, jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList()),
+                clock, phases, new PostgresJobRunStore(database.dataSource(), user, config.source(), instance),
+                healStore, log),
+                JobTuning.playbook().wake(), log);
+        // the key's markets kept to its streams file, in place (E10-T4): a look every 30 s, applied on the sweep thread
+        streams = new StreamPoller(reconciler(capture, config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
+                log, clock::wallInstant), Sleeper.SYSTEM, log);
+        enlist(workers, capture, jobs::died, streams);
     }
 
     /** Opens the key's capture: the database migrated and the lock held before any IG contact, the pipeline composed,
@@ -147,14 +161,34 @@ final class ApiKeyCapture {
         return new ApiKeyCapture(config, log);
     }
 
+    /** The daily jobs over the markets the key owed on each day — the record's word, so a restart cannot lose a removed
+     * market's last day (E10-T4) — their runs counted, and their metrics told of a market added on the running key: its
+     * job series start at 0 (B29). */
+    static DailyJobs dailyJobs(CaptureAssembly capture, JobMetrics jobMetrics, Clock clock, List<DayPhase> phases,
+            JobRunStore store, MarketsOwed owed, Consumer<String> log) {
+        capture.markets.onAdded(jobMetrics::register);
+        return new DailyJobs(clock, day -> owed.on(day, capture.markets.now()), phases, jobMetrics.counting(store), JobTuning.playbook(), log);
+    }
+
+    /** The key's markets kept to its streams (E10-T4): each look's difference handed to the sweep, its refusals counted
+     * and queued for the writer like every service event. */
+    static StreamReconciler reconciler(CaptureAssembly capture, KeyAssignment atBoot, StreamSource source,
+            Consumer<String> log, Supplier<Instant> now) {
+        return new StreamReconciler(atBoot, source, capture.supervisor::change,
+                new BestEffortEventLog(capture.metrics.counting(capture.events), log), log, now);
+    }
+
     /** The workers and what each one's death means (D44): the pump and the sweep are capture and its resilience, so
-     * their death ends the process; the event writer's and the daily jobs' leave capture running, said every beat. */
-    static void enlist(Workers workers, CaptureAssembly capture, BooleanSupplier jobsDied) {
+     * their death ends the process; the event writer's, the streams watcher's and the daily jobs' leave capture running,
+     * said every beat. */
+    static void enlist(Workers workers, CaptureAssembly capture, BooleanSupplier jobsDied, Runnable streams) {
         workers.thread(PUMP, capture.pump, true, () -> "capture pump died — capture is void from here"
                 + (capture.pump.failure() != null ? "; cause: " + capture.pump.failure() : ""));
         workers.thread(SUPERVISOR, capture.supervisor, true, () -> "capture supervisor died — resilience is void from here");
         workers.thread(EVENTS, capture.events, false,
                 () -> "event writer died — service events queue and then drop until a restart");
+        workers.thread(STREAMS, streams, false,
+                () -> "streams watcher died — edits to the streams file are not applied until a restart");
         workers.watch(() -> !jobsDied.getAsBoolean(),
                 () -> "jobs runner died — the daily heal and archive are void until a restart");
     }
@@ -190,6 +224,9 @@ final class ApiKeyCapture {
      * the pump stopped — the lock and the database. */
     void stop() {
         log.accept("shutting down");
+        streams.stop(); // no change queued for a sweep that is stopping
+        workers.interrupt(STREAMS);
+        workers.join(STREAMS);
         try {
             if (!jobs.stop(Workers.JOIN)) {
                 log.accept(LogLine.warn("jobs did not stop within 5s — a heal may be mid-write; its row is not recorded"));
@@ -245,10 +282,10 @@ final class ApiKeyCapture {
         }
     }
 
-    /** The job-run record, counted on its way in (E1-T16): the jobs panels read what this wrapper sees. */
-    static JobRunStore countedRuns(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs,
-            JobRunStore store) {
-        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs).counting(store);
+    /** The daily jobs' metrics: the job-run record is counted on its way in (E1-T16) — the jobs panels read what its
+     * wrapper sees. */
+    static JobMetrics jobMetrics(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs) {
+        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs);
     }
 
     /** The heal's sessions: the current one, or — on a retry — the failure path, which validates the token and logs in

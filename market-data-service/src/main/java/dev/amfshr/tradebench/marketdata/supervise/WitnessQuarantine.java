@@ -16,9 +16,9 @@ import java.util.Set;
  * rejection (or a straggler from a pair already replaced) is not a second strike (E1-T10 #8).
  * A verdict due while a would-be witness is still inside its confirm window {@code Wait}s,
  * keeping its strike, and is rendered by {@link #rejudge} as soon as that witness confirms or
- * its window lapses (E1-T10 #4). Quarantine exit is restart-only: config-shaped failures don't
- * self-heal — and a quarantined market's later rejections are {@code Ignored}: never a fresh
- * strike, never re-admitted (E1-T10 #1).
+ * its window lapses (E1-T10 #4). A quarantined market's later rejections are {@code Ignored}: never a
+ * fresh strike (E1-T10 #1); its exit is the Supervisor's back-off, which {@link #forget}s it here so
+ * the re-admitted market starts a fresh ladder (E10-T4, R7).
  */
 public final class WitnessQuarantine {
 
@@ -53,6 +53,12 @@ public final class WitnessQuarantine {
         int strikes;
         long struckAttempt = Long.MIN_VALUE;
         boolean verdictPending;
+    }
+
+    /** A market removed from the key (E10-T4): its strikes and its quarantine go with it, so a re-add starts clean. */
+    public void forget(String epic) {
+        markets.remove(epic);
+        quarantined.remove(epic);
     }
 
     public void onSubscribeStarted(String epic, long monotonicNanos) {
@@ -145,7 +151,8 @@ public final class WitnessQuarantine {
         return new Judgment.Rebuild(epic);
     }
 
-    /** Session rebuilt: strikes and held verdicts reset; quarantine persists (exit is restart-only). */
+    /** Session rebuilt: strikes and held verdicts reset; quarantine persists — its exit is the Supervisor's back-off
+     * (E10-T4), never a rebuild. */
     public void onSessionRebuilt() {
         markets.clear();
     }

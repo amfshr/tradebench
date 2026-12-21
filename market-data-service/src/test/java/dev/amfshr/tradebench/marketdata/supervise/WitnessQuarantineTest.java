@@ -151,7 +151,7 @@ class WitnessQuarantineTest {
         quarantine.onSubscriptionError(DAX, 3 * S);
         quarantine.onSessionRebuilt();
         assertEquals(Set.of(DAX), quarantine.quarantined(),
-                "config-shaped failures don't self-heal — exit is restart-only");
+                "config-shaped failures don't self-heal — its exit is the Supervisor's back-off");
         quarantine.onSubscribeStarted(NDX, 100 * S);
         assertEquals(new Judgment.Retry(NDX), quarantine.onSubscriptionError(NDX, 101 * S),
                 "strikes are per-session");

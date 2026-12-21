@@ -3,6 +3,8 @@ package dev.amfshr.tradebench.marketdata.scenario;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.DISCONNECTED;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.TRYING_RECOVERY;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.WILL_RETRY;
+import static dev.amfshr.tradebench.marketdata.scenario.Events.addMarket;
+import static dev.amfshr.tradebench.marketdata.scenario.Events.removeMarket;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.bar;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.dbBroken;
 import static dev.amfshr.tradebench.marketdata.scenario.Events.dbDown;
@@ -751,6 +753,38 @@ class BeltScenariosTest {
         assertEquals(List.of(149L, 149L, 269L, 269L), o.remedies("subscribe").stream()
                 .filter(r -> r.item().contains(DAX) && r.at().toSeconds() > 0 && r.at().toSeconds() < 500)
                 .map(r -> r.at().toSeconds()).toList(), "DAX's pair re-asked for twice before the ladder escalates");
+        assertTrue(o.exits.isEmpty());
+    }
+
+    @Test
+    void aMarketAddedAndOneRemovedMidSessionLeaveTheOtherStreamingUntouched() throws Exception {
+        // E10-T4 (R9): through the production wiring and the real buffers — NASDAQ leaves at 61 with its queued ticks
+        // stored, FTSE joins at 90 on the live connection, and DAX's capture never blinks
+        String ftse = "IX.D.FTSE.DAILY.IP";
+        Scenario edit = Scenario.named("a market added and one removed on the running key").markets(DAX, NASDAQ)
+                .at(s(0), streaming()).at(s(0), subscribed(DAX)).at(s(0), subscribed(NASDAQ))
+                .every(s(1), s(1), s(180), t -> tick(DAX))
+                .every(s(60), s(60), s(181), t -> bar(DAX))
+                .every(s(1), s(1), s(60), t -> tick(NASDAQ))
+                .at(s(61), removeMarket(NASDAQ))
+                .at(s(90), addMarket(ftse))
+                .at(s(91), subscribed(ftse))
+                .every(s(1), s(92), s(180), t -> tick(ftse))
+                .until(s(185)).build();
+
+        Observed o = ScenarioRunner.run(edit);
+
+        assertEquals(List.of(0L), o.secondsOf("connect"), "in place: one connection all run");
+        assertEquals(List.of(61L, 61L), o.secondsOf("unsubscribe"), "NASDAQ's pair, and nothing else");
+        assertTrue(o.remedies("unsubscribe").stream().allMatch(r -> r.item().contains(NASDAQ)));
+        assertEquals(List.of(0L, 0L, 0L, 0L, 90L, 90L), o.secondsOf("subscribe"), "the boot's pairs, then FTSE's — DAX never again");
+        assertEquals(List.of(NASDAQ), o.events(EventType.MARKET_REMOVED).stream().map(Observed.Seen::epic).toList());
+        assertEquals(List.of(ftse), o.events(EventType.MARKET_ADDED).stream().map(Observed.Seen::epic).toList());
+        assertTrue(o.events(EventType.WATCHDOG_STALE).isEmpty(), "nobody judged stale: the add is judged from its add");
+        assertEquals(o.ticksDelivered + o.barsDelivered, o.landed.size(),
+                "every tick landed — NASDAQ's queued ticks before it left, and DAX's continuous throughout");
+        assertEquals(List.of(60L), o.heartbeats(NASDAQ).stream().map(h -> h.at().toSeconds()).toList(), "no row after it left");
+        assertEquals(List.of(120L, 180L), o.heartbeats(ftse).stream().map(h -> h.at().toSeconds()).toList());
         assertTrue(o.exits.isEmpty());
     }
 }

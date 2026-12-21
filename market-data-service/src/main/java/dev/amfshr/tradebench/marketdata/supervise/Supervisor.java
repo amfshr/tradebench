@@ -4,6 +4,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Queue;
 import java.util.Set;
@@ -26,6 +27,7 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.events.StreamState;
 import dev.amfshr.tradebench.marketdata.store.BestEffortEventLog;
+import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
 
 /**
  * The resilience belt's shell (E1-T5 slice C): it composes the pure cores into a running service.
@@ -67,6 +69,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private volatile boolean rebuilding;
 
     private final Queue<Observation> observations = new ConcurrentLinkedQueue<>();
+    private final Queue<MarketsChange> changes = new ConcurrentLinkedQueue<>();
+    private final CapturedMarkets markets;
 
     // Owned by the sweep thread only.
     private final Set<String> watched = new HashSet<>();
@@ -77,6 +81,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final Map<String, Long> flagClearedAtUpdate = new HashMap<>();
     // Rejections whose verdict waits for a witness (§3.5), kept for the verdict's record.
     private final Map<String, Observation.SubscriptionError> heldVerdicts = new HashMap<>();
+    // A quarantined market's retry (E10-T4, R7): when it is due, and how many times it has been quarantined.
+    private final Map<String, Long> readmitAtMono = new HashMap<>();
+    private final Map<String, Integer> quarantines = new HashMap<>();
+    private final Duration readmitAfter;
+    private final Duration readmitCap;
     private int consecutiveFailures;
     private long lastRebuildMono = Long.MIN_VALUE;
     private long firstFailureMono = Long.MIN_VALUE;
@@ -101,8 +110,9 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     public Supervisor(Clock clock, Tuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
             Consumer<String> log, StreamControl stream, MarketFreshness freshness,
-            Runnable onExhausted, Sleeper sleeper, Duration sweepInterval) {
+            Runnable onExhausted, Sleeper sleeper, Duration sweepInterval, CapturedMarkets markets) {
         this.clock = clock;
+        this.markets = markets;
         this.events = events;
         this.log = log;
         this.stream = stream;
@@ -111,6 +121,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         this.sleeper = sleeper;
         this.sweepInterval = sweepInterval;
         this.giveUpAfterNanos = tuning.giveUpAfter().toNanos();
+        this.readmitAfter = tuning.readmitAfter();
+        this.readmitCap = tuning.readmitCap();
         this.reconnects = new ReconnectClassifier(tuning);
         this.stuck = new StuckSubstateEscalator(tuning);
         this.watchdog = new StalenessWatchdog(tuning, sweepInterval);
@@ -153,8 +165,58 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         watched.add(epic);
         watchdog.track(epic, clock.monotonicNanos());
         witness.onSubscribeStarted(epic, clock.monotonicNanos());
-        lastFedTick.put(epic, Long.MIN_VALUE);
-        lastFedBar.put(epic, Long.MIN_VALUE);
+        // only an advance from here feeds the watchdog: a market back on the key, or out of quarantine, is judged from
+        // now — never by its last tick before it left, which the buffers still hold (E10-T4)
+        lastFedTick.put(epic, freshness.lastTickMono(epic));
+        lastFedBar.put(epic, freshness.lastBarMono(epic));
+    }
+
+    /** A change to the key's markets (E10-T4), from any thread: applied on the sweep thread at its next pass, which owns
+     * the stream — the removes first, freeing their subscriptions, then the adds. */
+    public void change(List<String> removed, List<String> added) {
+        changes.add(new MarketsChange(List.copyOf(removed), List.copyOf(added)));
+    }
+
+    private record MarketsChange(List<String> removed, List<String> added) {
+    }
+
+    /** A removed market: no longer judged, its pair unsubscribed, the record's word that its observation ends here. An
+     * added one: its series at zero, the record's word that its observation starts here, then its pair subscribed on the
+     * live connection and judged from now — the other markets never touched. */
+    private void apply(MarketsChange change) {
+        for (String epic : change.removed()) {
+            if (!markets.contains(epic)) {
+                continue;
+            }
+            Instant at = clock.wallInstant();
+            forget(epic);
+            witness.forget(epic);
+            heldVerdicts.remove(epic);
+            quarantinedMarkets.remove(epic);
+            readmitAtMono.remove(epic);
+            quarantines.remove(epic);
+            boolean dropped = stream.remove(epic);
+            markets.remove(epic);
+            record(ServiceEvent.of(EventType.MARKET_REMOVED, at).forEpic(epic));
+            if (!dropped) {
+                rebuildOrLatch(EventType.UNSUBSCRIBE_REFUSED, at, epic, null); // only a fresh session sheds its pair
+            }
+        }
+        if (!change.removed().isEmpty() && !markets.now().isEmpty() && quarantinedMarkets.containsAll(markets.now())) {
+            // no healthy market left to witness: a quarantine would idle silently until its retry, up to a day — retry
+            // it now, where a lone market's rule applies: it dies loud, never quarantined into an idle service (P9)
+            long now = clock.monotonicNanos();
+            markets.now().forEach(epic -> readmitAtMono.put(epic, now));
+        }
+        for (String epic : change.added()) {
+            if (!markets.add(epic)) {
+                continue;
+            }
+            record(ServiceEvent.of(EventType.MARKET_ADDED, clock.wallInstant()).forEpic(epic));
+            reasking(epic); // a flag it held before it left is the old subscription's
+            stream.add(epic);
+            watch(epic);
+        }
     }
 
     /** Stop watching a market (e.g. once it is quarantined — slice C step 2b). */
@@ -194,6 +256,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (gaveUp) {
             return; // recovery has ended — the runner is taking over
         }
+        MarketsChange change;
+        while (!gaveUp && (change = changes.poll()) != null) {
+            apply(change);
+        }
         Observation observation;
         while (!gaveUp && (observation = observations.poll()) != null) {
             if (observation.generation() != expectedGeneration) {
@@ -216,6 +282,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (gaveUp) {
             return; // ended inside the drain: nothing after it may act (#13)
         }
+        readmitDue();
         for (WitnessQuarantine.Judgment verdict : witness.rejudge(clock.monotonicNanos())) {
             Observation.SubscriptionError held = heldVerdicts.remove(epicOf(verdict));
             if (held == null || gaveUp) {
@@ -360,8 +427,37 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 .withDetail(rejection(error)));
         forget(epic);
         quarantinedMarkets.add(epic);
+        int times = quarantines.merge(epic, 1, Integer::sum);
+        readmitAtMono.put(epic, clock.monotonicNanos() + readmitDelay(times).toNanos());
         if (!stream.quarantine(epic)) {
             applyJudgment(witness.onUnsubscribeRefused(epic), error);
+        }
+    }
+
+    /** The retry's wait: the first after {@code readmitAfter}, doubling each time, capped (R7). */
+    private Duration readmitDelay(int times) {
+        Duration delay = readmitAfter.multipliedBy(1L << Math.min(times - 1, 30));
+        return delay.compareTo(readmitCap) > 0 ? readmitCap : delay;
+    }
+
+    /** Every quarantine whose retry is due: lifted, the record's word that the market observes again, its pair
+     * subscribed afresh and judged from now on a fresh ladder (R7). A rejection again quarantines it again, the wait
+     * doubled. */
+    private void readmitDue() {
+        long now = clock.monotonicNanos();
+        for (String epic : List.copyOf(readmitAtMono.keySet())) {
+            if (now - readmitAtMono.get(epic) < 0) {
+                continue;
+            }
+            readmitAtMono.remove(epic);
+            quarantinedMarkets.remove(epic);
+            witness.forget(epic);
+            heldVerdicts.remove(epic);
+            record(ServiceEvent.of(EventType.MARKET_RELEASED, clock.wallInstant()).forEpic(epic)
+                    .withDetail(MAPPER.createObjectNode().put("quarantines", quarantines.get(epic))));
+            reasking(epic);
+            stream.release(epic);
+            watch(epic);
         }
     }
 
@@ -476,7 +572,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         StreamControl.Outcome outcome = stream.rebuild();
         stuck.reset(); // the old connection's substate died with it; a new one reports its own (#18)
         expectedGeneration = stream.generation(); // whatever the old one still says is nobody's (#11)
-        witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists (exit is restart-only)
+        witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists until its back-off releases it
         heldVerdicts.clear();
         switch (outcome) {
             case FATAL -> {

@@ -22,6 +22,7 @@ import dev.amfshr.tradebench.ig.stream.TickUpdate;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
 import dev.amfshr.tradebench.marketdata.supervise.Tuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
@@ -127,5 +128,60 @@ class CaptureAssemblyTest {
 
     private static HistogramPointData histogram(List<MetricData> all, String name) {
         return metric(all, name).getHistogramData().getPoints().iterator().next();
+    }
+
+    @Test
+    void theBootsRowNamesItsMarketsSoTheHealKnowsWhatTheKeyOwedFromThere() throws Exception {
+        // E10-T4: a market removed and put back by a restart is owed again from the boot that lists it
+        CaptureAssembly capture = compose();
+        capture.boot();
+        capture.events.drainRemainder();
+
+        ServiceEvent start = log.written.stream().filter(e -> e.type() == EventType.SERVICE_START).findFirst().orElseThrow();
+        assertEquals("[\"" + DAX + "\"]", start.detail().get("markets").toString());
+    }
+
+    @Test
+    void theHeartbeatPublishesTheMarketsCapturedNowNotTheBootsOnly() {
+        // E10-T4: a market added on the running key has its capture_status row from the next beat
+        RecordingStatusStore status = new RecordingStatusStore();
+        FakeClock clock = new FakeClock();
+        CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
+                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
+                status, message -> { }, () -> exhausted.set(true), cause -> { },
+                Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+
+        capture.markets.add("IX.D.FTSE.DAILY.IP");
+        capture.probe.publish();
+
+        assertEquals(List.of(DAX, "IX.D.FTSE.DAILY.IP"), status.rows.stream().map(row -> row.epic()).toList());
+    }
+
+    @Test
+    void aMarketAddedOrRemovedReachesTheMetrics() {
+        // the review's finding 4: the listeners are the wiring — an added market's series at 0, a removed one's age gone
+        InMemoryMetricReader reader = InMemoryMetricReader.create();
+        SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
+        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"));
+        String ftse = "IX.D.FTSE.DAILY.IP";
+
+        capture.markets.add(ftse);
+        capture.queues.onTick(new TickUpdate(ftse, Instant.parse("2026-09-28T09:00:00Z"), BigDecimal.ONE, BigDecimal.TWO, "DEAL"));
+
+        assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.EVENTS))
+                .flatMap(m -> m.getLongSumData().getPoints().stream())
+                .anyMatch(p -> ftse.equals(p.getAttributes().get(AttributeKey.stringKey("market")))), "its series exist at 0");
+        assertTrue(ftseAge(reader), "its age is read once it ticks");
+
+        capture.markets.remove(ftse);
+
+        assertTrue(!ftseAge(reader), "removed: no age, so no stale alarm");
+    }
+
+    private static boolean ftseAge(InMemoryMetricReader reader) {
+        return reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.TICK_AGE))
+                .flatMap(m -> m.getDoubleGaugeData().getPoints().stream())
+                .anyMatch(p -> "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market"))));
     }
 }

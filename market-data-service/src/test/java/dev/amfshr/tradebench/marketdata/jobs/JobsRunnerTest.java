@@ -31,7 +31,7 @@ class JobsRunnerTest {
             }
         };
         List<String> log = new ArrayList<>();
-        JobsRunner runner = new JobsRunner(new DailyJobs(broken, List.of("IX.D.DAX.DAILY.IP"), List.of(), new JobRunStore() {
+        JobsRunner runner = new JobsRunner(new DailyJobs(broken, first -> List.of("IX.D.DAX.DAILY.IP"), List.of(), new JobRunStore() {
             @Override
             public List<JobRun> runs(String job, MarketDay day) {
                 return List.of();
@@ -65,7 +65,7 @@ class JobsRunnerTest {
             }
         };
         List<String> log = new java.util.concurrent.CopyOnWriteArrayList<>();
-        JobsRunner runner = new JobsRunner(new DailyJobs(broken, List.of("IX.D.DAX.DAILY.IP"), List.of(), new JobRunStore() {
+        JobsRunner runner = new JobsRunner(new DailyJobs(broken, first -> List.of("IX.D.DAX.DAILY.IP"), List.of(), new JobRunStore() {
             @Override
             public List<JobRun> runs(String job, MarketDay day) {
                 return List.of();

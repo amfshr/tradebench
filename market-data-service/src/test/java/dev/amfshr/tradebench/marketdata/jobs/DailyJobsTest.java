@@ -32,7 +32,7 @@ class DailyJobsTest {
     private final MemoryStore store = new MemoryStore();
     private final FakePhase heal = new FakePhase("heal");
     private final FakePhase archive = new FakePhase("archive");
-    private final DailyJobs jobs = new DailyJobs(clock, List.of(DAX), List.of(heal, archive), store,
+    private final DailyJobs jobs = new DailyJobs(clock, first -> List.of(DAX), List.of(heal, archive), store,
             new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
             log::add);
 
@@ -137,7 +137,7 @@ class DailyJobsTest {
                 throw new UnsatisfiedLinkError("no libduckdb_java for this platform");
             }
         };
-        DailyJobs withBroken = new DailyJobs(clock, List.of(DAX), List.of(heal, broken), store,
+        DailyJobs withBroken = new DailyJobs(clock, first -> List.of(DAX), List.of(heal, broken), store,
                 new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
                 log::add);
         settle();
@@ -166,7 +166,7 @@ class DailyJobsTest {
                 throw new PhaseFailure(done, new IllegalStateException("IG refused the third window"));
             }
         };
-        DailyJobs withPartWay = new DailyJobs(clock, List.of(DAX), List.of(partWay), store,
+        DailyJobs withPartWay = new DailyJobs(clock, first -> List.of(DAX), List.of(partWay), store,
                 new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
                 log::add);
         settle();
@@ -195,7 +195,7 @@ class DailyJobsTest {
                 throw new IllegalStateException("retry wait interrupted");
             }
         };
-        DailyJobs withStop = new DailyJobs(clock, List.of(DAX), List.of(stopped), store,
+        DailyJobs withStop = new DailyJobs(clock, first -> List.of(DAX), List.of(stopped), store,
                 new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
                 log::add);
         settle();
@@ -212,6 +212,21 @@ class DailyJobsTest {
         clock.advance(Duration.ofMinutes(10));
     }
 
+
+    @Test
+    void theMarketsAreAskedForDayByDaySoARemovedOneGetsItsLastDayAndNoMore() throws Exception {
+        // E10-T4: a market removed during D is owed D's heal and archive, and nothing after
+        String nasdaq = "IX.D.NASDAQ.CASH.IP";
+        DailyJobs removedOnD = new DailyJobs(clock, day -> day.equals(D) ? List.of(DAX, nasdaq) : List.of(DAX),
+                List.of(heal), store, new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1),
+                        Duration.ofHours(4)), log::add);
+        settle();
+
+        removedOnD.tick();
+
+        assertEquals(List.of(D), store.rows.stream().filter(run -> run.day().epic().equals(nasdaq)).map(run -> run.day().day())
+                .toList(), "its last day is worked, and only that day");
+    }
     private static final class FakePhase implements DayPhase {
         static final List<String> order = new ArrayList<>();
         private final String name;

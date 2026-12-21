@@ -30,6 +30,11 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   callbacks) and `StreamObserver` (the single `bind()` back-edge); `MarketFreshness` /
   `MarketTelemetry` (pulled from `Buffers`); `BeltView` + `HealthProbe` (the heartbeat's
   `capture_status` rows); `PacerDiscovery`.
+- **`streams`** (E10-T3, T4): `StreamSource` (the seam — `YamlStreamSource` now, `control-service`'s fetch at E9-T8),
+  `CapturedMarkets` (the markets captured now, changed on the sweep thread), `StreamReconciler` (level-triggered: the key's
+  whole assignment against what runs, the difference handed to `Supervisor.change`; restart-level changes and markets
+  changed without a version bump refused, `STREAMS_REFUSED` once per distinct refusal) and `StreamPoller` (the file's
+  30 s trigger — E9-T8's nudge replaces it, the reconcile stays).
 - **`coverage`** (T5): `GapDetector` — a watermark grid over sealed bars, fed on the pump
   thread; gaps persist to `bar_gaps` and announce as `BAR_GAP` events.
 

@@ -15,6 +15,7 @@ import java.util.TreeSet;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.metrics.data.HistogramPointData;
@@ -356,5 +357,27 @@ class CollectorMetricsTest {
     private static final class NoRuns implements JobRunStore {
         @Override public List<JobRun> runs(String job, MarketDay day) { return List.of(); }
         @Override public void record(JobRun run) { }
+    }
+
+    @Test
+    void aMarketAddedOnTheRunningKeyStartsItsSeriesAtZeroAndARemovedOnesAgesStop() {
+        // E10-T4, B29's rule: a series born holding 1 loses that count to increase(); a removed market is not a stale one
+        metrics.register(NDX);
+        Attributes ndx = Attributes.builder().put("market", NDX).put("user", "platform").put("source", "ig-stream-demo").build();
+
+        assertTrue(metric(reader.collectAllMetrics(), CollectorMetrics.EVENTS).getLongSumData().getPoints().stream()
+                .anyMatch(p -> p.getValue() == 0 && "MARKET_ADDED".equals(p.getAttributes().get(AttributeKey.stringKey("type")))
+                        && NDX.equals(p.getAttributes().get(AttributeKey.stringKey("market")))), "its events start at 0");
+        now = 10_000_000_000L;
+        buffers.onTick(tick(NDX, 0, "1.0"));
+        now = 12_000_000_000L;
+        assertTrue(metric(reader.collectAllMetrics(), CollectorMetrics.TICK_AGE).getDoubleGaugeData().getPoints().stream()
+                .anyMatch(p -> p.getAttributes().equals(ndx)), "its age is read once it ticks");
+
+        metrics.forget(NDX);
+
+        assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.TICK_AGE))
+                .flatMap(m -> m.getDoubleGaugeData().getPoints().stream()).noneMatch(p -> p.getAttributes().equals(ndx)),
+                "removed: no age, so no stale alarm");
     }
 }

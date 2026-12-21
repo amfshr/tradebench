@@ -97,7 +97,7 @@ class HealthProbeTest {
     private final FakeBelt belt = new FakeBelt();
     private final RecordingStore store = new RecordingStore();
     private final HealthProbe probe =
-            new HealthProbe("test-run", List.of(DAX, FTSE), telemetry, belt, FROZEN, store);
+            new HealthProbe("test-run", () -> List.of(DAX, FTSE), telemetry, belt, FROZEN, store);
 
     @Test
     void snapshotAssemblesEveryColumnFromItsSource() {

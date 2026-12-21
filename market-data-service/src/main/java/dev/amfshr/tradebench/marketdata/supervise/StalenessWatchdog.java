@@ -175,8 +175,10 @@ public final class StalenessWatchdog {
                 stale.add(Map.entry(entry.getKey(), signal));
             }
         }
-        if (stale.size() >= 2) {
-            // Session-shaped: several markets stale together is never market noise (§3.4).
+        if (stale.size() >= 2 && stale.size() * 2 >= markets.size()) {
+            // Session-shaped: several markets stale together is never market noise (§3.4) — two, and at least half of
+            // those judged (a quarantined market is not one): two thin markets at dawn among five streaming are two
+            // markets' remedies, never a rebuild that tears down the healthy three (B14, E10-T4 R8).
             // Same storm-guard as per-market episodes: verdicts don't re-fire every round — and
             // the ladder climbs across rebuilds, capped at sessionGraceCap, so a session that
             // answers "streaming" and sends nothing earns a login every 10 minutes, not every 90s

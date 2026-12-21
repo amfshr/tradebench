@@ -71,6 +71,14 @@ public sealed interface Event {
     record IgUp() implements Event {
     }
 
+    /** The key's streams edited: a market added on the running key (E10-T4) — what the reconcile hands the sweep. */
+    record AddMarket(String epic) implements Event {
+    }
+
+    /** The key's streams edited: a market removed from the running key (E10-T4). */
+    record RemoveMarket(String epic) implements Event {
+    }
+
     /** Ctrl-C: the shutdown order runs. */
     record Stop() implements Event {
     }

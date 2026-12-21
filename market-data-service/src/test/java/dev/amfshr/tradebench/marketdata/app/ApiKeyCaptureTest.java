@@ -26,6 +26,13 @@ import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.sdk.metrics.SdkMeterProvider;
 import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 
+import dev.amfshr.tradebench.core.streams.KeyAssignment;
+import dev.amfshr.tradebench.core.streams.StreamCatalog;
+import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
+import dev.amfshr.tradebench.marketdata.jobs.DailyJobs;
+import dev.amfshr.tradebench.marketdata.jobs.DayPhase;
+import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
+import dev.amfshr.tradebench.marketdata.metrics.JobMetrics;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
@@ -55,8 +62,8 @@ class ApiKeyCaptureTest {
                 new MarketDay("IX.D.DAX.DAILY.IP", LocalDate.of(2026, 10, 29)),
                 Instant.EPOCH, Instant.EPOCH.plusSeconds(3), true, "{}");
 
-        ApiKeyCapture.countedRuns(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
-                List.of("IX.D.DAX.DAILY.IP"), List.of("archive"), store).record(run);
+        ApiKeyCapture.jobMetrics(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
+                List.of("IX.D.DAX.DAILY.IP"), List.of("archive")).counting(store).record(run);
 
         assertEquals(List.of(run), written);
         var runs = reader.collectAllMetrics().stream().filter(m -> m.getName().equals("tradebench.jobs.runs")).findFirst()
@@ -86,11 +93,12 @@ class ApiKeyCaptureTest {
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> true);
+        ApiKeyCapture.enlist(workers, capture, () -> true, () -> { });
         List<String> log = new ArrayList<>();
 
         assertEquals("FATAL: capture pump died — capture is void from here", workers.check(log::add));
         assertEquals(List.of(LogLine.error("event writer died — service events queue and then drop until a restart"),
+                LogLine.error("streams watcher died — edits to the streams file are not applied until a restart"),
                 LogLine.error("jobs runner died — the daily heal and archive are void until a restart")), log,
                 "the sweep is essential too: never an ERROR line");
     }
@@ -103,7 +111,7 @@ class ApiKeyCaptureTest {
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> false);
+        ApiKeyCapture.enlist(workers, capture, () -> false, () -> { });
         List<String> log = new ArrayList<>();
 
         workers.check(log::add);
@@ -120,9 +128,76 @@ class ApiKeyCaptureTest {
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         capture.pump.die(new IllegalStateException("the sink refused a bar"));
         Workers workers = new Workers();
-        ApiKeyCapture.enlist(workers, capture, () -> false);
+        ApiKeyCapture.enlist(workers, capture, () -> false, () -> { });
 
         assertEquals("FATAL: capture pump died — capture is void from here; cause: java.lang.IllegalStateException:"
                 + " the sink refused a bar", workers.check(line -> { }));
+    }
+
+    // --- the key's markets wired through (E10-T4: the review's finding 4) -----------------------------
+
+    private static CaptureAssembly composeOver(String... epics) {
+        FakeClock clock = new FakeClock();
+        return CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(epics), clock, new FakeSleeper(clock),
+                () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(), new ScriptedCaptureStore(),
+                new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(), message -> { }, () -> { },
+                cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
+    }
+
+    @Test
+    void theReconcilersChangeReachesTheSweep() {
+        CaptureAssembly capture = composeOver("IX.D.DAX.DAILY.IP");
+        List<UncheckedMarketStream> file = List.of(new UncheckedMarketStream(1L, 2L, "platform", "demo", "platform-demo",
+                List.of("IX.D.DAX.DAILY.IP", "IX.D.FTSE.DAILY.IP"), null));
+        KeyAssignment boot = StreamCatalog.from(List.of(new UncheckedMarketStream(1L, 1L, "platform", "demo",
+                "platform-demo", List.of("IX.D.DAX.DAILY.IP"), null))).forKey("platform-demo");
+
+        ApiKeyCapture.reconciler(capture, boot, () -> file, line -> { }, Instant::now).reconcile();
+        capture.supervisor.sweep();
+
+        assertEquals(List.of("IX.D.DAX.DAILY.IP", "IX.D.FTSE.DAILY.IP"), capture.markets.now());
+    }
+
+    @Test
+    void theDailyJobsWorkARemovedMarketsLastDayAndAnAddedMarketsJobSeriesStartAtZero() throws Exception {
+        CaptureAssembly capture = composeOver("IX.D.DAX.DAILY.IP", "IX.D.NASDAQ.CASH.IP");
+        var reader = InMemoryMetricReader.create();
+        JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test"),
+                "platform", "ig-stream-demo", List.of("IX.D.DAX.DAILY.IP"), List.of("heal"));
+        List<MarketDay> worked = new ArrayList<>();
+        DayPhase heal = new DayPhase() {
+            @Override
+            public String name() {
+                return "heal";
+            }
+
+            @Override
+            public com.fasterxml.jackson.databind.node.ObjectNode run(MarketDay day) {
+                worked.add(day);
+                return new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode();
+            }
+        };
+        LocalDate removedOn = LocalDate.of(2026, 12, 21);
+        FakeClock clock = new FakeClock(Instant.parse("2026-12-22T01:00:00Z"));
+        DailyJobs jobs = ApiKeyCapture.dailyJobs(capture, metrics, clock, List.of(heal), new JobRunStore() {
+            @Override
+            public List<JobRun> runs(String job, MarketDay day) {
+                return List.of();
+            }
+
+            @Override
+            public void record(JobRun run) {
+            }
+        }, (day, capturedNow) -> day.equals(removedOn) && capturedNow.contains("IX.D.FTSE.DAILY.IP")
+                ? List.of("IX.D.DAX.DAILY.IP", "IX.D.NASDAQ.CASH.IP") : List.of("IX.D.DAX.DAILY.IP"), line -> { });
+
+        capture.markets.add("IX.D.FTSE.DAILY.IP");
+        jobs.tick();
+
+        assertTrue(worked.contains(new MarketDay("IX.D.NASDAQ.CASH.IP", removedOn)), "the markets owed, day by day, asked with those captured now: " + worked);
+        assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(CollectorMetrics.JOB_RUNS))
+                .flatMap(m -> m.getLongSumData().getPoints().stream())
+                .anyMatch(p -> p.getValue() == 0 && "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market")))),
+                "the added market's job series at 0");
     }
 }

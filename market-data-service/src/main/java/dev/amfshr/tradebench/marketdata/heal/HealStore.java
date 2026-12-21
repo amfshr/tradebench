@@ -28,6 +28,11 @@ public interface HealStore {
     /** The spans the collector was observing that overlap {@code [from, to)}. */
     List<Window> observed(String epic, Instant from, Instant to);
 
+    /** The spans the market was the key's that overlap {@code [from, to)} (E10-T4): a minute outside them is owed
+     * nothing — never a gap, never asked of IG — so a market added at 14:32 is not owed a morning, nor a removed one
+     * the rest of its day. */
+    List<Window> owed(String epic, Instant from, Instant to);
+
     /** Minute starts in {@code [from, to)} that hold a bar from any of this user's sources. */
     Set<Instant> barMinutes(String epic, Instant from, Instant to);
 

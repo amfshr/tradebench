@@ -32,7 +32,12 @@ public record Tuning(
         Duration processFreezeJump,
         /** How long a market may read CLOSED/SUSPEND before one teaching resubscribe re-learns its
          * flag — the bound on the watchdog's stand-down (D29 (1)). */
-        Duration standDownTeach) {
+        Duration standDownTeach,
+        /** A quarantined market's first retry, doubling each time it is quarantined again — a rejection that was IG's
+         * passing word recovers on its own (E10-T4, R7). */
+        Duration readmitAfter,
+        /** The retry's cap: a genuinely bad epic costs one rejected request a day. */
+        Duration readmitCap) {
 
     public Tuning {
         if (willRetryRebuild.compareTo(tryingRecoveryRebuild) > 0) {
@@ -61,7 +66,9 @@ public record Tuning(
                 Duration.ofSeconds(30),
                 Duration.ofSeconds(5),
                 Duration.ofSeconds(10),
-                Duration.ofHours(12));
+                Duration.ofHours(12),
+                Duration.ofHours(1),
+                Duration.ofHours(24));
     }
 
     /** The same policy with a different recovery budget — lets a test pin the rebuild ceiling
@@ -71,6 +78,6 @@ public record Tuning(
                 tryingRecoveryRebuild, watchdogGraceBase, watchdogGraceCap, sessionGraceCap,
                 watchdogMaxResubscribes, backoffBase, backoffCap, rebuildFloor,
                 maxConsecutiveFailures, giveUpAfter, subscriptionStrikes, subscribeConfirmWindow,
-                hostSleepSkew, processFreezeJump, standDownTeach);
+                hostSleepSkew, processFreezeJump, standDownTeach, readmitAfter, readmitCap);
     }
 }
