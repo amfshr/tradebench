@@ -113,6 +113,10 @@ design intent D42 ruled. It leaves the backlog when those tickets merge.
 `StreamSource` there (R8: the collector's jobs are streams), the contract shared in `core` (R7). B1 stays open for E10-T4 (the
 dynamic reload) and E10-T5 (the launcher, the per-key lock).
 
+**2026-12-21 — E10-T4 merged** (PR #42, merge `8133ce7`; ships in `v0.3.0`): the dynamic reload is built — a key's markets
+added and removed in place on the running connection, the others untouched, no restart. B1 stays open for E10-T5 (the launcher,
+the per-key lock).
+
 **Heartbeat fail-fast during a database outage** (captured here 2026-10-05 from the T9 outage drill) → graduated to
 **E1-T10 #22** (the PR #14 review's finding 22: `HealthProbe.publish()` one connection/batch per heartbeat, or
 short-circuit after the first pool-timeout failure); no longer a B1 item.
@@ -358,7 +362,7 @@ Three accounting gaps in the hold's bookkeeping, each verified by trace in the r
 
 Four small gaps, none a belt defect: **(a)** the gold scar fixture (`2026-08-04-silent-while-connected.jsonl`, the T11-era export) carries no `recorded`/`modelled` sections while chapter 10 and ruling 1 say every header carries both, and `Replays.parse` requires neither — the two tests that lean on it hardest anchor on a comment; **(b)** `ReplayAcceptanceTest`'s busy window pins `CONNECTION_STATUS == 1` and the allowed row types but not the `MARKET_STATE_CHANGE` count its comment claims ("the two DEAL flags are the only rows") — derivable as 2 from `Buffers` with all 4,384 ticks DEAL, and absent; **(c)** the E1 plan T12 § and the board's T12 row still say the prototype's `dealflag` column gives "real `DLG_FLAG` transitions" while the replay README and the weekend-drop ruling say every row reads DEAL — the drop's evidence and its premise contradict each other in the record; **(d)** `scripts/export-replay.sh` truncates `$out` before `psql` has succeeded (under `set -euo pipefail` an abort leaves an emptied tracked fixture) and validates nothing about the header; **(e)** PLAUSIBLE, for the curator: the 2026-08-10 header's own arithmetic implies a prototype-side clock reset ~11s into the window that `recorded` does not mention — whether it was a connect/rebuild is unproven, and the test's `connect == [0]` is a claim about our rig's modelled boot, consistent with the nod. Review's fix: add the two sections to the scar header and make `Replays.parse` require them; `assertEquals(2, o.events(MARKET_STATE_CHANGE).size())`; true the plan's premise; write the export to a temp file, validate the header, then `mv`.
 
-## B14 — The session verdict's `≥ 2` is absolute, not relative to the session's size (N > 2 markets) — folded into E10-T4 (2026-12-20)
+## B14 — The session verdict's `≥ 2` is absolute, not relative to the session's size (N > 2 markets) — folded into E10-T4 (2026-12-20) — closed 2026-12-21 (E10-T4, PR #42)
 
 **Captured** 2026-10-11 (the belt's cloud re-review, `.claude/reviews/2026-10-11-belt-re-review.md` — finding 15, low, PLAUSIBLE; a design question, not a defect) · **Likely home** the nod that adds a third market — Dad's NASDAQ, Richard's three to five (Alex, 2026-10-11, at E1-T12's doctrine review: "when there are several users, it will be easy to have sessions with more than two markets") · **Trigger** that nod; not scheduled · **Relates to** IG playbook §3.4 (the two-market argument the rule ports — "at N=1 the ladder always runs") · `StalenessWatchdog` (`stale.size() >= 2` renders the session verdict) · E1-T10 #33 (the one-sweep hold) · E1-T12 ruling 4 and E1-T13 ruling 1 (the session ladder's reset) · B1 (multi-market sessions per user) · Field Manual ch. 08
 
@@ -366,6 +370,11 @@ Four small gaps, none a belt defect: **(a)** the gold scar fixture (`2026-08-04-
 
 **Folded 2026-12-20 into E10-T4** (its design nod, R8; Alex): the session verdict becomes relative — a whole-session rebuild
 needs at least 2 stale markets and at least half of the non-quarantined ones. It leaves the backlog when T4 merges.
+
+**Closed 2026-12-21:** shipped with **E10-T4**, **PR #42** (merged 2026-12-21; merge `8133ce7`; commit `9347e76`) — the session
+verdict relative: a whole-session rebuild needs at least 2 stale markets and at least half of the non-quarantined ones, tested at
+exactly half and at the floor of two; nothing changes for up to four markets (the PR body). **Not deployed:** it ships in `v0.3.0`
+(E10-T8); production runs `v0.2.5`. The entry stays here, closed, for its evidence.
 
 ## B15 — The remaining lows of the belt's re-review: the Tier-2 writer's liveness, small cleanups, the config-shaped lows; the heartbeat's untested lock wiring (E1-T13's doctrine review)
 
@@ -751,7 +760,7 @@ only in Parquet, reloadable.
 **Folded 2026-12-13 into E10-T7** (the design session, D41, D42; Alex): its trigger is NASDAQ landing (E10-T2), so T7 follows T2,
 its own design nod first. It leaves the backlog when T7 merges.
 
-## B34 — B17 fails open when the `market_quarantined` row is lost — folded into E10-T4 (2026-12-20)
+## B34 — B17 fails open when the `market_quarantined` row is lost — folded into E10-T4 (2026-12-20) — closed 2026-12-21 (E10-T4, PR #42)
 
 **Captured** 2026-12-13 (E10-T2's doctrine review, low) · **Likely home** E10-T4 (it touches the quarantine and release rows) or a
 note on D25 · **Trigger** E10-T4's design nod · **Relates to** B17 · E10-T2 (`PostgresHealStore.observed`) · D25 · D27 (Tier-2 writes;
@@ -766,6 +775,12 @@ this row: B17 makes it coverage truth.
 
 **Folded 2026-12-20 into E10-T4** (its design nod, R7 — quarantine re-admission, which writes the release rows beside
 the quarantine rows; Alex): B17's fail-open on a lost `market_quarantined` row fixed there. It leaves the backlog when T4 merges.
+
+**Closed 2026-12-21:** shipped with **E10-T4**, **PR #42** (merged 2026-12-21; merge `8133ce7`; commit `ad9c449`) — the rows the
+heal depends on (market added, removed, quarantined, released) are held by the event writer and retried until they land, a
+coverage-truth row refused by the database landing on a later turn (tested); other events are still dropped on a refusal (D27's
+accepted loss). **Not deployed:** it ships in `v0.3.0` (E10-T8); production runs `v0.2.5`. The entry stays here, closed, for its
+evidence.
 
 ## B35 — A quarantined span's healed minutes get no `bar_gaps` row and no heal-origin missing-minutes count
 
