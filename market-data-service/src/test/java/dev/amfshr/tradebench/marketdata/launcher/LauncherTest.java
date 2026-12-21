@@ -561,4 +561,51 @@ class LauncherTest {
         assertTrue(log.stream().anyMatch(l -> l.contains("cannot be read") && l.contains("uid 10001")), log.toString());
         assertTrue(log.stream().noneMatch(l -> l.contains("has no env file")), "the likely deploy mistake, named as such");
     }
+
+    // --- B48: a key IG refused is parked, never restarted until its key file or its streams change -------------
+
+    @Test
+    void aRefusedKeyIsParkedNeverRestartedAndSaidOnce() throws Exception {
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+
+        advance(Duration.ofHours(1));
+        launcher.reconcile();
+        advance(Duration.ofHours(1));
+        launcher.reconcile();
+
+        assertEquals(2, started.size(), "never restarted — a rejected login retried risks the key (playbook §1.6)");
+        List<String> refusals = log.stream().filter(l -> l.contains(LIVE + " was refused")).toList();
+        assertEquals(1, refusals.size());
+        assertEquals(Severity.ERROR, LogLine.severityOf(refusals.getFirst()));
+        assertFalse(launcher.everyKeyRunning(), "the ping goes quiet: the check alerts");
+        assertFalse(child(DEMO).stopped, "the other key runs on");
+    }
+
+    @Test
+    void aParkedKeyStartsAgainOnceItsKeyFileChanges() throws Exception {
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+
+        keyFile(LIVE, "IG_LIVE_IDENTIFIER=synthetic-live-user\nIG_LIVE_API_KEY=a-corrected-synthetic-api\n");
+        launcher.reconcile();
+
+        assertEquals(3, started.size(), "its credentials corrected: started at the next look");
+        assertEquals("a-corrected-synthetic-api", child(LIVE).env.get("IG_LIVE_API_KEY"));
+    }
+
+    @Test
+    void aParkedKeyStartsAgainOnceItsStreamsChange() throws Exception {
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+
+        streams = List.of(stream(1L, "platform", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                new UncheckedMarketStream(2L, 2L, "platform", "live", LIVE, List.of("IX.D.FTSE.DAILY.IP"), null));
+        launcher.reconcile();
+
+        assertEquals(3, started.size(), "its stream edited: started at the next look");
+    }
 }

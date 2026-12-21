@@ -173,7 +173,11 @@ keys run on, and the next look after the fix starts it. A key's name is plain �
 — or the streams file is refused. To remove a key, take its streams out: `launcher: stopping <key>` and its child drains and stops
 (its last day still healed and archived — E10-T4). A key whose owner or environment changes is restarted; its markets
 change in place. A child that crashes is restarted after 5 s, doubling to 5 minutes (an `ERROR launcher: <key> exited …
-restarted in …` line each time) — the other keys never notice. The heartbeat's `launcher: N running, restarts=R` line says
+restarted in …` line each time) — the other keys never notice. A collector that IG refuses — its credentials or account
+rejected, or a setting it refuses — exits 78 and is **parked**, never retried (a rejected login retried risks the key,
+broker playbook §1.6): one `ERROR launcher: <key> was refused …` line, its collector's `FATAL: the collector could not
+start — …` line above it naming the setting, and the dead-man ping quiet. Fix the key's file or its stream and the next
+look starts it. The heartbeat's `launcher: N running, restarts=R` line says
 the rest. The dead-man ping is the launcher's alone, and it is sent only while every key the streams name has its
 collector running and none has crashed in the last five minutes — so a refused key or a crash loop goes quiet and the
 healthchecks.io check alerts, while one crash does not (its period and grace make six minutes).

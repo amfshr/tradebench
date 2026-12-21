@@ -21,7 +21,9 @@ import dev.amfshr.tradebench.core.streams.KeyAssignment;
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
+import dev.amfshr.tradebench.marketdata.launcher.Launcher;
 import dev.amfshr.tradebench.marketdata.streams.StreamSource;
+import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 import dev.amfshr.tradebench.ig.rest.IgRestClient;
 import dev.amfshr.tradebench.ig.rest.RequestPacer;
@@ -143,7 +145,7 @@ final class ApiKeyCapture {
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
                 new PostgresStore(database.dataSource(), user, config.source()), observability, observability,
                 observability, log,
-                () -> exitLoud("FATAL: recovery exhausted — the feed is dead"),
+                () -> exitLoud("FATAL: recovery exhausted — the feed is dead", exitCodeFor(whyRecoveryEnded())),
                 cause -> exitLoud("FATAL: capture pump died — capture is void from here;"
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
@@ -285,8 +287,34 @@ final class ApiKeyCapture {
     /** Fail loud and leave: the process supervisor restarts us. Off the calling thread, because the shutdown hook joins
      * the worker threads and a thread parked inside Runtime.exit never finishes — the join would time out every time. */
     private void exitLoud(String message) {
-        log.accept(message + "; exiting for the process supervisor to restart");
-        new Thread(() -> System.exit(1), "capture-exit").start();
+        exitLoud(message, 1);
+    }
+
+    private void exitLoud(String message, int code) {
+        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help (B48)"
+                : "; exiting for the process supervisor to restart"));
+        new Thread(() -> System.exit(code), "capture-exit").start();
+    }
+
+    /** Read when recovery has ended — long after the capture is composed. */
+    private @Nullable String whyRecoveryEnded() {
+        return capture.supervisor.gaveUpFor();
+    }
+
+    /** The exit for recovery that ended {@code why}: a configuration IG rejected is refused (B48), anything else a crash. */
+    static int exitCodeFor(@Nullable String why) {
+        return "fatal_config".equals(why) ? Launcher.EXIT_REFUSED : 1;
+    }
+
+    /** The exit for a start that threw: a refused setting or a configuration IG rejected — anywhere in its causes — is
+     * refused (B48), anything else a crash. */
+    static int exitCodeFor(Throwable thrown) {
+        for (Throwable t = thrown; t != null; t = t.getCause()) {
+            if (t instanceof IgFatalConfigException) {
+                return Launcher.EXIT_REFUSED;
+            }
+        }
+        return 1;
     }
 
     private void closeQuietly(AutoCloseable closeable) {

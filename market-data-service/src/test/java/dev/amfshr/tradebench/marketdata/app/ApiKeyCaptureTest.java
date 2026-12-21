@@ -229,4 +229,26 @@ class ApiKeyCaptureTest {
         Thread.sleep(500);
         assertTrue(!heard.get(), "run by hand: no launcher to watch");
     }
+
+    @Test
+    void aConfigurationIgRejectedOrASettingRefusedExitsRefusedAndAnythingElseACrash() {
+        // B48: the launcher parks a key that exits 78, and restarts one that exits 1
+        assertEquals(78, ApiKeyCapture.exitCodeFor("fatal_config"));
+        assertEquals(1, ApiKeyCapture.exitCodeFor("budget"));
+        assertEquals(1, ApiKeyCapture.exitCodeFor((String) null));
+        assertEquals(78, ApiKeyCapture.exitCodeFor(new dev.amfshr.tradebench.ig.error.IgFatalConfigException("a refused setting")));
+        assertEquals(78, ApiKeyCapture.exitCodeFor(new IllegalStateException("boot failed",
+                new dev.amfshr.tradebench.ig.error.IgFatalConfigException("IG rejected the key"))), "anywhere in its causes");
+        assertEquals(1, ApiKeyCapture.exitCodeFor(new IllegalStateException("boot budget exhausted")));
+    }
+
+    @Test
+    void aStartThatThrewIsExportedByItsKindNeverItsMessageUnlessItIsOurOwnRefusal() {
+        // found by the B48 smoke run: a pool's message named the database's host and port — .env values (G1)
+        String line = Main.startFailure(new IllegalStateException("Connection to db.example:5432 refused"));
+        assertTrue(!line.contains("db.example"), line);
+        assertTrue(line.contains("java.lang.IllegalStateException"), line);
+        assertTrue(Main.startFailure(new dev.amfshr.tradebench.ig.error.IgFatalConfigException("Missing required environment"
+                + " variable 'IG_LIVE_IDENTIFIER'")).contains("'IG_LIVE_IDENTIFIER'"), "our refusal names the setting");
+    }
 }

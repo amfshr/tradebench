@@ -41,6 +41,11 @@ public final class Launcher {
      * (a minute's period, five minutes' grace — runbook §1), so one crash passes and a crash loop is heard (P9). */
     public static final Duration PING_QUIET = Duration.ofMinutes(5);
 
+    /** A child's exit when IG rejected its key's credentials or account, or it refused a setting — EX_CONFIG (B48): a
+     * restart cannot help and a rejected login retried risks the key (broker playbook §1.6), so the key is parked — never
+     * restarted until its key file or its streams change. */
+    public static final int EXIT_REFUSED = 78;
+
     /** The launcher's own settings — read by it, never handed to a child. */
     public static final List<String> LAUNCHER_ONLY = List.of("TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
             "TRADEBENCH_CHILD_COMMAND", "TRADEBENCH_PING_URL");
@@ -55,6 +60,8 @@ public final class Launcher {
         // a restart-level change: the old child, still letting go of the key's lock, and when it is killed if it has not
         @Nullable ChildProcess predecessor;
         long predecessorDeadline;
+        // refused (EXIT_REFUSED): what its key file and its streams were then — started again only once either changes
+        @Nullable String parkedOn;
 
         Child(KeyAssignment assignment) {
             this.assignment = assignment;
@@ -140,7 +147,14 @@ public final class Launcher {
                     launch(next);
                 }
             } else {
+                String parkedOn = child.parkedOn;
                 child.assignment = key; // its markets: the child's own to change in place (E10-T4)
+                if (parkedOn != null && !parkedOn.equals(fingerprint(key))) {
+                    log.accept("launcher: " + key.key() + " — its key file or its streams changed; started again");
+                    child.parkedOn = null;
+                    child.crashes = 0;
+                    launch(child);
+                }
             }
         }
     }
@@ -186,8 +200,16 @@ public final class Launcher {
                     log.accept("launcher: " + key + " exited cleanly — not restarted");
                     continue;
                 }
+                if (exit.getAsInt() == EXIT_REFUSED) {
+                    child.parkedOn = fingerprint(child.assignment);
+                    lastCrashAt = now; // the ping stays quiet: a key is not running
+                    log.accept(LogLine.error("launcher: " + key + " was refused — IG rejected its credentials or account, or"
+                            + " it refused a setting (exit " + EXIT_REFUSED + "); not restarted until its key file or its"
+                            + " streams change"));
+                    continue;
+                }
                 crashed(key, child, "exited " + exit.getAsInt(), now);
-            } else if (!child.stoppedCleanly && now - child.restartAt >= 0) {
+            } else if (!child.stoppedCleanly && child.parkedOn == null && now - child.restartAt >= 0) {
                 Optional<Map<String, String>> credentials = credentials(key);
                 if (credentials.isEmpty()) {
                     children.remove(key); // refused, said once; the next look starts it when its file is right
@@ -246,6 +268,11 @@ public final class Launcher {
     static Duration backoff(int crashes) {
         Duration wait = BACKOFF_BASE.multipliedBy(1L << Math.min(crashes, 30));
         return wait.compareTo(BACKOFF_CAP) > 0 ? BACKOFF_CAP : wait;
+    }
+
+    /** What a parked key's start depended on — its streams and its key file's entries — compared, never logged. */
+    private String fingerprint(KeyAssignment key) {
+        return key.hashCode() + ":" + credentials(key.key()).map(Map::hashCode).orElse(0);
     }
 
     private void start(KeyAssignment key) {

@@ -90,6 +90,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private long lastRebuildMono = Long.MIN_VALUE;
     private long firstFailureMono = Long.MIN_VALUE;
     private boolean gaveUp;
+    private volatile @Nullable String gaveUpFor;
     // A terminal disconnect, latched until a rebuild actually runs for it: the client gave up, so no
     // status will ever re-fire — the latch is what re-asks past the pacing floor (E1-T10 #2).
     private @Nullable Instant deadAt;
@@ -611,6 +612,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             return; // once — a second signal of the same end changes nothing (#13)
         }
         gaveUp = true;
+        gaveUpFor = reason;
         running = false;
         ObjectNode detail = MAPPER.createObjectNode().put("reason", reason);
         if (cause != null) {
@@ -635,6 +637,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 + (event.epic() == null ? "" : " " + event.epic())
                 + (event.detail() == null ? "" : " " + event.detail())));
         events.write(event);
+    }
+
+    /** Why recovery ended — {@code budget}, {@code ceiling}, {@code fatal_config} or {@code fatal} — or null while it has
+     * not: the runner's exit says a configuration IG rejected apart from a feed that died (B48). */
+    public @Nullable String gaveUpFor() {
+        return gaveUpFor;
     }
 
     // --- the heartbeat's read-only view --------------------------------------------------------
