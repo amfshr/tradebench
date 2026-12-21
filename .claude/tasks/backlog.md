@@ -1023,3 +1023,14 @@ not a major bump; the project is at `0.x`, and a `1.0.0` is better reserved for 
 **Cost to weigh:** every Field Manual chapter and design doc cites code paths (`docs/field-manual/`, `docs/design/`), so the move
 carries a docs sweep; git history follows the renames with `git log --follow`.
 
+## B47 — Laptop staging: the collector run on the laptop against the demo key, with a short checklist
+
+**Captured** 2026-12-21 (E10-T5's design nod — noted with it, not a ruling; Alex: "i think we can try using the demo key for both") ·
+**Likely home** E10-T8's proving · **Trigger** E10-T5 merged · **Relates to** E10-T5 (R10 — staging and production share the
+demo key) · E10-T8 (`v0.3.0`) · the broker playbook §6 (two concurrent connections on one demo key, the 2026-07-23 drill; never a
+third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
+
+**What:** a `staging` env — local Postgres, the same image, instance `staging-…`, the archive off or a separate staging bucket,
+**never the production lake** — and a short checklist: boot lines, `CONNECTED:WS-STREAMING`, ticks per market, one in-place add
+and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
+R10).

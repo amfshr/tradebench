@@ -21,7 +21,7 @@
 > `control-service` is away; no service reads another's control database, not even through views; market data read
 > directly, D17, D43 — T4's reconcile is its first instance; main `f23ec9e`).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 🔶 started 2026-12-21** (its design nod posed, not yet ruled; the branch not cut). T6–T8 not started; T7 unblocked. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 🔶 started 2026-12-21** (its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; the branch `e10-t5-launcher` to be cut from main once the nod's docs commit lands). T6–T8 not started; T7 unblocked. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -464,12 +464,14 @@ Every DoD item met but **"live at T8"** — moved to §T8's DoD and live check (
 no deploy of its own). **B14 and B34 closed** (backlog); B1's T4 part landed, B1 open for T5. The board's Done history entry is
 tagged E10-T4.
 
-## T5 — The launcher 🔶 (started 2026-12-21 — its design nod posed 2026-12-21, not yet ruled; the branch not cut)
+## T5 — The launcher 🔶 (started 2026-12-21; design nod ruled 2026-12-21, Alex — D13; the branch not yet cut)
 
-**Type** build · **Branch** `—` · **Started** 2026-12-21 · **Blocked by** —
+**Type** build · **Branch** `e10-t5-launcher` (to be cut from main once the nod's docs commit lands) · **Started** 2026-12-21 · **Blocked by** —
 
 *Unblocked 2026-12-21 by T4's merge (PR #42, merge `8133ce7`). Started the same day: its design nod (D13) posed 2026-12-21 and
 being presented to Alex, not ruled; the branch to be cut from main once the nod rules. The nod carries T4's finding 9 (below).*
+*Nod ruled 2026-12-21 (Alex — R1–R11 below, with his amendment on keys and environments, R10; finding 9 answered by R5); the
+branch `e10-t5-launcher` to be cut from main once the nod's docs commit lands.*
 
 **What it is (D42 / R6):** a separate small process in the collector's image — plain Java, no Spring
 (D6 as amended), **no Docker socket** — running **one child process per key**: started when the key gets
@@ -492,7 +494,8 @@ would kill each other (B1's 2026-10-03 finding).
 - **After T9** (the archive bucket layout, ruled at the T3 nod's R6): each key's child archives under
   T9's per-user layout.
 
-**For the nod:** what the lock is keyed on (the key name, or `(user, source)`); the backoff's shape and
+**For the nod** *(held 2026-12-21 — the rulings follow: the lock R1, the backoff R2, the launcher's death R3, the env file R4, the
+compose R4 and R6, finding 9 R5)*: what the lock is keyed on (the key name, or `(user, source)`); the backoff's shape and
 ceiling; what happens to the children when the launcher itself dies; how the launcher passes a child its
 key's env file; the production compose (the launcher replaces the collector as the container's entry);
 *(added 2026-12-20 — E10-T4's doctrine review, finding 9, a constraint)* **each child carries its own `TRADEBENCH_INSTANCE`**, or
@@ -505,6 +508,47 @@ runs: the other's ticks continuous, the crashed child restarted after its backof
 every child on any exit → red); a clean stop not restarted; a second child for one key refused; two keys
 side by side both holding their own lock; *(amended 2026-12-14, the T3 nod)* a key with no env file
 refused.
+
+**Design nod — ruled 2026-12-21** (D13; Alex: "agree with all, go ahead … i think we can try using the demo key for both as ig
+might actually allow it and as long as its not done regularly it should be fine, if it doesnt work on the first time we can temp
+remove it from prod … longer term i will probs only run the live key as there is no point in duplicating streams, although i will
+do it for a short period to see how the live key performs compared to demo and to see how close the data is" — the amendment is
+R10):
+
+- **R1 — The lock is keyed on the key's name:** Postgres's two-int advisory lock — the service's id and a hash of the key name
+  (B1 gap 1; today one global key, `SingleInstanceLock`); a second child for one key refused, two keys side by side.
+- **R2 — A crashed child restarts on a back-off:** 5 s, doubling, capped at 5 minutes, never giving up, reset after 10 minutes
+  healthy; each restart an `ERROR` line (D37; T6 counts them); a child that exits 0 — a clean stop — is never restarted.
+- **R3 — Children never outlive the launcher:** it stops them on its way out, and each child exits when its parent is gone (an
+  orphan would hold the IG connection and the lock, refusing the new launcher's child); Docker restarts the container.
+- **R4 — Least-privilege credentials:** `/etc/tradebench/keys/` mounted read-only — no IG credentials in the container's
+  environment, nor in `docker inspect`; the launcher passes each child only its own key's `IG_*` values, `TRADEBENCH_KEY` and its
+  instance; a key with no env file refused loudly (P9), the others run.
+- **R5 — One instance per child** (E10-T4's doctrine review, finding 9 — above): `TRADEBENCH_INSTANCE` = `<box instance>-<key>`.
+  Key names are non-secret config (they are in `streams.yaml`), so they may appear in log lines and Grafana labels.
+- **R6 — Memory:** each child a fixed heap (~384 MB, `-Xmx`); the container's limit = keys × child + the launcher (a percentage
+  of RAM is wrong with several JVMs in one container); the CPX22 fits ~8 keys.
+- **R7 — Code home:** a `launcher` package in `market-data-service`, reusing the stream contract (`core.streams`) and
+  `StreamSource`; B46 settles its final place.
+- **R8 — The launcher stays small:** no database, no IG — its logs, its own dead-man ping (D42's one healthchecks.io check) and
+  T6's restart metrics. It reconciles keys level-triggered from `streams.yaml` every 30 s (D45's pattern, T4's R10): a key added
+  starts a child, a key removed stops it, its owner or environment changed restarts it (T4's R3 handed here); a key's market
+  changes stay the child's (T4).
+- **R9 — Ships in `v0.3.0`** (the bundle, ruled 2026-12-19 — §Epic shape), no deploy of its own.
+- **R10 — Keys and environments (Alex's amendment):** staging (the laptop) and production share the **demo key** — the broker
+  playbook §6 records two concurrent connections on one demo key working (the 2026-07-23 drill); logins spaced >60 s (§1.2);
+  production's log watched the first time — a `CONNECTION_DEAD` or a rebuild means IG is pushing one off: stop staging, and pause
+  demo in production's streams file. **Never a third connection** (the ToS line, §6). For a short period production runs the
+  **live and demo keys side by side** to compare how close the data is (a new feed, `feed=ig-live`); **longer term production
+  runs the live key only**. The live key is a trading credential (the collector has no order code): mode 600, its own file, only
+  its child sees it.
+- **R11 — Per-service config folders:** `deploy/<service>/` holds a service's Dockerfile, entrypoint and env examples (today's
+  `deploy/env/*.example` split per service) — done with B46, not in T5.
+
+*Noted with the nod, not a ruling:* **laptop staging** — a `staging` env (local Postgres, the same image, instance `staging-…`,
+the archive off or a separate staging bucket — never the production lake) and a short checklist (boot lines,
+`CONNECTED:WS-STREAMING`, ticks per market, one in-place add and remove, clean heartbeats) — a small follow-up, backlog **B47**
+(trigger T5 merged; likely home T8's proving).
 
 **DoD:** the board row.
 
