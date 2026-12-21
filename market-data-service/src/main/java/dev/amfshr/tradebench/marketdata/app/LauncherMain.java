@@ -16,7 +16,8 @@ import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 /**
  * The container's entrypoint (E10-T5, D42): the launcher, one collector process a key. A second a turn, a look at the
  * streams every {@link StreamPoller#INTERVAL}, a heartbeat — the summary line and the one dead-man ping (R8) — every
- * {@link CaptureAssembly#HEARTBEAT}. A stop stops every child, in their own shutdown order, within the grace.
+ * {@link CaptureAssembly#HEARTBEAT}, the ping only while every key the streams name has its collector running (P9). A
+ * stop stops every child, in their own shutdown order, within the grace.
  */
 public final class LauncherMain {
 
@@ -31,7 +32,7 @@ public final class LauncherMain {
                 new YamlStreamSource(Path.of(CollectorConfig.required(env, "TRADEBENCH_STREAMS_FILE"))),
                 new KeyFiles(Path.of(CollectorConfig.required(env, "TRADEBENCH_KEYS_DIR"))),
                 ChildProcess.spawner(CollectorConfig.required(env, "TRADEBENCH_CHILD_COMMAND")), System::nanoTime, log, env,
-                instance, CollectorConfig.required(env, "TRADEBENCH_CHILD_HEAP"));
+                instance, ProcessHandle.current().pid(), CollectorConfig.required(env, "TRADEBENCH_CHILD_HEAP"));
         URI pingTo = CollectorConfig.pingUrl(env);
         DeadManPing ping = pingTo == null ? null : new DeadManPing(pingTo, log);
         log.accept("launcher: one collector a key, from the configured streams file" // never its path: an .env value (G1)
@@ -47,18 +48,20 @@ public final class LauncherMain {
 
         long second = 0;
         while (true) {
-            if (second % StreamPoller.INTERVAL.toSeconds() == 0) {
-                try {
+            try {
+                if (second % StreamPoller.INTERVAL.toSeconds() == 0) {
                     launcher.reconcile();
-                } catch (RuntimeException e) {
-                    log.accept(LogLine.warn("launcher: a look at the streams failed — " + e + "; the next tries again"));
                 }
+                launcher.tick();
+            } catch (RuntimeException e) { // never the loop's end: the keys it runs would all go with it
+                log.accept(LogLine.warn("launcher: a turn failed — " + e + "; the next tries again"));
             }
-            launcher.tick();
             if (second > 0 && second % CaptureAssembly.HEARTBEAT.toSeconds() == 0) {
-                log.accept("launcher: " + launcher.running() + " running, restarts=" + launcher.restarts());
-                if (ping != null) {
-                    ping.ping();
+                boolean healthy = launcher.everyKeyRunning();
+                log.accept("launcher: " + launcher.running() + " running, restarts=" + launcher.restarts()
+                        + (healthy ? "" : " — not every key is running, so no dead-man ping"));
+                if (ping != null && healthy) {
+                    ping.ping(); // the one check (R8) says the launcher is alive and every key's collector with it (P9)
                 }
             }
             Sleeper.SYSTEM.sleep(Duration.ofSeconds(1));

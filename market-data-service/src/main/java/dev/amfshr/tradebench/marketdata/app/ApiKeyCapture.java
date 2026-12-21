@@ -88,14 +88,17 @@ final class ApiKeyCapture {
     private final SystemClock clock;
     private final StreamPoller streams;
     private final @Nullable URI pingUrl;
-    private final boolean launched;
     private final Workers workers = new Workers();
 
     private ApiKeyCapture(CollectorConfig config, Consumer<String> log) {
         this.instance = config.instance();
         this.log = log;
         this.pingUrl = config.pingUrl();
-        this.launched = config.launched();
+        Long launcherPid = config.launcherPid();
+        if (launcherPid != null) { // first, before the database and the lock: an orphan must never come to hold them
+            watchParent(ProcessHandle.of(launcherPid),
+                    () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
+        }
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
@@ -198,10 +201,6 @@ final class ApiKeyCapture {
 
     /** Boot, start the workers, then beat every {@link CaptureAssembly#HEARTBEAT} until a fatal exit. */
     void run() throws IOException, InterruptedException {
-        if (launched) {
-            watchParent(ProcessHandle.current().parent(),
-                    () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
-        }
         capture.boot();
         workers.start();
         jobs.start();

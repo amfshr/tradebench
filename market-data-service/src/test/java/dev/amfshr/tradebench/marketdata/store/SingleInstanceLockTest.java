@@ -34,6 +34,15 @@ class SingleInstanceLockTest extends PostgresTestBase {
     }
 
     @Test
+    void aKeyWhoseNameHashesNegativeIsLockedAndFoundInPgLocksToo() throws Exception {
+        String negative = "platform-demo-z";
+        assertTrue(SingleInstanceLock.keyHalf(negative) < 0, "the case pg_locks reads as an unsigned oid");
+        try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, negative)) {
+            assertThrows(IllegalStateException.class, () -> SingleInstanceLock.acquire(database, negative));
+        }
+    }
+
+    @Test
     void secondInstanceIsRefusedWhileTheFirstHoldsTheLock() {
         // Each acquire opens its own dedicated session, so this is a genuine
         // cross-session exclusivity check, not advisory-lock re-entrancy.

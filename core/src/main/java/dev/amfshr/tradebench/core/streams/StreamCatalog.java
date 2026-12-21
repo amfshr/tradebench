@@ -24,6 +24,10 @@ public final class StreamCatalog {
 
     public static final int MARKETS_A_KEY = 20;
 
+    /** A key's name is a file name (its env file), part of an instance name and a telemetry label (E10-T5): plain, so it can
+     * never reach outside the keys folder nor add a label of its own. */
+    private static final java.util.regex.Pattern KEY_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
+
     private final Map<String, KeyAssignment> byKey;
 
     private StreamCatalog(Map<String, KeyAssignment> byKey) {
@@ -102,6 +106,10 @@ public final class StreamCatalog {
         String user = present(d.user(), which, "user");
         BrokerEnvironment environment = environment(d.environment(), which);
         String key = present(d.key(), which, "key");
+        if (!KEY_NAME.matcher(key).matches()) {
+            throw new InvalidStreamsException(which + "'s key is not a plain name — letters, digits, '.', '_' and '-', starting"
+                    + " with a letter or digit, at most 64 (it names the key's file, its collector and its telemetry)");
+        }
         List<String> markets = d.markets();
         if (markets == null || markets.isEmpty()) {
             throw new InvalidStreamsException(which + " names no market");

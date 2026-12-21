@@ -137,7 +137,7 @@ class CollectorConfigTest {
                         new Database.Credentials(values.get(4), values.get(5))),
                 new CollectorConfig.ArchiveConfig(URI.create(values.get(6)), values.get(7), values.get(8), values.get(9),
                         values.get(10)),
-                URI.create(values.get(11)), true);
+                URI.create(values.get(11)), 4242L);
 
         String text = config.toString();
 
@@ -147,7 +147,7 @@ class CollectorConfigTest {
         assertFalse(text.contains("synthetic-key") || text.contains("a-synthetic-owner"), "nor the key's streams: " + text);
         assertFalse(text.contains("synthetic/streams.yaml"), "nor the streams file's path: " + text);
         assertEquals("CollectorConfig[instance, streamsFile, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
-                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl, launched]", text);
+                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl, launcherPid]", text);
     }
 
     @Test
@@ -170,9 +170,9 @@ class CollectorConfigTest {
     }
 
     @Test
-    void onlyTheLaunchersOwnWordMakesAProcessALaunchedChild() {
-        assertTrue(CollectorConfig.launched(Map.of("TRADEBENCH_LAUNCHED", "true")));
-        assertFalse(CollectorConfig.launched(Map.of()), "a process run by hand never watches a parent");
-        assertFalse(CollectorConfig.launched(Map.of("TRADEBENCH_LAUNCHED", "yes")));
+    void theLaunchersPidMakesAProcessALaunchedChildAndAnythingElseIsRefused() {
+        assertEquals(4242L, CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "4242")));
+        assertEquals(null, CollectorConfig.launcherPid(Map.of()), "a process run by hand watches no launcher");
+        assertThrows(IgFatalConfigException.class, () -> CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "yes")));
     }
 }

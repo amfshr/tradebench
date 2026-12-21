@@ -261,4 +261,17 @@ class StreamCatalogTest {
 
         assertEquals(List.of("platform-demo", "platform-live"), catalog.keys().stream().map(KeyAssignment::key).toList());
     }
+
+    @Test
+    void aKeyNameThatIsNotPlainIsRefusedAndAPlainOneAccepted() {
+        // the review's finding 4: a key name is a file name, an instance and a telemetry label
+        for (String unsafe : List.of("../outside", "a/b", "demo,service.name=x", ".hidden", "-dash", "a".repeat(65))) {
+            InvalidStreamsException thrown = assertThrows(InvalidStreamsException.class, () -> StreamCatalog.from(List.of(
+                    new UncheckedMarketStream(1L, 1L, "platform", "demo", unsafe, List.of("IX.D.DAX.DAILY.IP"), null))), unsafe);
+            assertTrue(thrown.getMessage().contains("not a plain name"), thrown.getMessage());
+            assertFalse(thrown.getMessage().contains(unsafe), "a refusal never names the key");
+        }
+        assertEquals("platform-live_2.b", StreamCatalog.from(List.of(new UncheckedMarketStream(1L, 1L, "platform", "live",
+                "platform-live_2.b", List.of("IX.D.DAX.DAILY.IP"), null))).keys().getFirst().key());
+    }
 }
