@@ -464,7 +464,7 @@ Every DoD item met but **"live at T8"** — moved to §T8's DoD and live check (
 no deploy of its own). **B14 and B34 closed** (backlog); B1's T4 part landed, B1 open for T5. The board's Done history entry is
 tagged E10-T4.
 
-## T5 — The launcher 🔶 (started 2026-12-21; design nod ruled 2026-12-21, Alex — D13; built 2026-12-21; the doctrine review failed → fixed, re-reviewed pass-with-findings → addressed; PR #43 open, awaiting Alex's review)
+## T5 — The launcher 🔶 (started 2026-12-21; design nod ruled 2026-12-21, Alex — D13; built 2026-12-21; the doctrine review failed → fixed, re-reviewed pass-with-findings → addressed; PR #43 open, awaiting Alex's review; B48 built at his word on the PR 2026-12-21 — its review failed → fixed, a re-review running)
 
 **Type** build · **Branch** `e10-t5-launcher` (cut from main `6fac8d5`) · **Started** 2026-12-21 · **Blocked by** —
 
@@ -563,7 +563,9 @@ one unreadable key file stopping the keys after it. Both fixed, with the review'
 never races the loop, an unreadable key file refuses its key alone, stopping never blocks, key names are plain). **The re-review:
 pass-with-findings, all addressed in `ce03eae`** — the shutdown fix, the child's tie to the launcher's pid and the stop paths
 pinned; a removed key keeps its old child's own grace; the dead-man ping quiet 5 minutes after any crash. **PR #43 open**
-(2026-12-21T11:43:41Z), awaiting Alex's review. The deploy steps the build adds are carried in §T8.
+(2026-12-21T11:43:41Z), awaiting Alex's review. The deploy steps the build adds are carried in §T8. **B48 built at Alex's
+word on the PR (2026-12-21)** — `381a0e4` (a key IG refuses is parked, exit 78), its focused review failed (a G1 leak) → fixed
+in `8a8ed0b`; a re-review of `8a8ed0b` running (below).
 
 **Built beyond the nod — for Alex at the PR** (not ruled; each departs from or goes past a ruling above):
 - **R6's heap:** 512m a child, not the nod's ~384 MB — the archive's heap peaked at 322 MB on a NASDAQ weekday (B39). At ~700 MB
@@ -571,9 +573,14 @@ pinned; a removed key keeps its old child's own grace; the dead-man ping quiet 5
 - **The dead-man ping** is sent only while every key the streams name has its child running **and none has crashed in the last
   5 minutes** (P9; `PING_QUIET` — the healthchecks period + grace is 6 minutes, so one crash passes and a crash loop is heard) —
   a launcher alive with a refused or crash-looping key goes silent, where R8 said only "the launcher's one check".
-- **A fatal-config exit is retried forever** on R2's back-off (as Docker did before); the broker playbook §1.6 says stop
-  hammering a rejected login. A distinct exit code for `IgFatalConfigException` that the launcher would not restart is a possible
-  follow-up — Alex's scope call, backlog **B48** (trigger T5 merged).
+- **Ruled at the PR (Alex): parked, not retried (B48, built — `381a0e4`, `8a8ed0b`)**; the daily retry of a parked key is for
+  his veto. Alex, 2026-12-21: "im not sure about this, why is this the case it seems wrong", then "yes add it to the PR". The
+  collector exits 78 (`Launcher.EXIT_REFUSED`) when IG rejects the key's credentials or account, or it refuses a setting — at the
+  start, at boot, or when recovery ends for `fatal_config` mid-run; the launcher parks the key (one `ERROR` line, never on the
+  back-off, the dead-man ping quiet) and starts it again when its key file or its streams change, else once a day
+  (`PARKED_RETRY` — one rejected login a day at most, like R7's quarantine cap; built beyond Alex's words). A streams file a
+  child refuses at its start is a crash (exit 1), never a park; D27 amended. Its focused review failed (a G1 leak:
+  `IgCredentials`' refusal carried the identifier and account id) → fixed in `8a8ed0b`; a re-review of `8a8ed0b` is running.
 - **R4's limit:** every process in the container runs as uid 10001, so the separation between keys is the launcher's code, not
   the OS's (a child could read another key's file); per-child users would need a root launcher — not done.
 

@@ -1035,7 +1035,7 @@ third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
 and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
 R10).
 
-## B48 — A fatal-config exit the launcher does not restart
+## B48 — A fatal-config exit the launcher does not restart — built in E10-T5 (PR #43), 2026-12-21
 
 **Captured** 2026-12-21 (E10-T5's build — built beyond the nod, for Alex at the PR) · **Likely home** — (Alex's scope call) ·
 **Trigger** E10-T5 merged · **Relates to** E10-T5 (R2 — the crash back-off; R8 — the launcher's dead-man ping) · the broker playbook
@@ -1045,3 +1045,16 @@ R10).
 as Docker restarted the collector before the launcher; the broker playbook §1.6 says a rejected login is not to be retried. A
 possible follow-up: a distinct exit code for `IgFatalConfigException` that the launcher does not restart — the key left down,
 loudly (P9). Whether to do it is Alex's call.
+
+**Built 2026-12-21 in E10-T5** (PR #43, open): Alex, reviewing PR #43 — "im not sure about this, why is this the case it seems
+wrong", then "yes add it to the PR". **`381a0e4`** — the collector exits 78 (`Launcher.EXIT_REFUSED`, EX_CONFIG) when IG rejects
+the key's credentials or account, or it refuses a setting — at the start (`Main`), at boot, or when recovery ends for
+`fatal_config` mid-run; the launcher parks the key (one `ERROR` line, never on the back-off, the dead-man ping quiet) and starts
+it again when its key file or its streams change. A smoke run of the real image: a key with no credentials parked; a key whose
+database was missing restarted at 5 s, 10 s. The smoke run also caught the new start-failure line exporting a library's message
+(the database's host and port) — only the exception's kind is exported now. **Its focused doctrine review failed** (a G1 leak:
+`IgCredentials`' refusal carried the identifier and account id) → fixed in **`8a8ed0b`**, with: a parked key tried again once a
+day (`PARKED_RETRY`, in case it was fixed at IG — one rejected login a day at most, like R7's quarantine cap — **built beyond
+Alex's words, for his veto at the PR**); a streams file a child refuses at its start is a crash (exit 1), never a park; the
+mid-run refusal pinned; a parked key whose file goes missing stays parked; **D27 amended** (exit 78). A re-review of `8a8ed0b`
+is running. **Not merged, not deployed:** it ships with E10-T5 in `v0.3.0` (E10-T8). The entry stays here for its evidence.
