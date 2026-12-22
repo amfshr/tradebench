@@ -750,6 +750,22 @@ class LauncherTest {
     }
 
     @Test
+    void aParkedKeyWhoseFileHasGoneReadsRefusedAndParkedOnceItIsBack() throws Exception {
+        // the T6 review's finding 2: the launcher's ERROR names the missing file — the overview must not send the operator to IG
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+        String body = Files.readString(keysDir.resolve(LIVE + ".env"));
+
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.REFUSED, 0), launcher.health().get(LIVE));
+        Files.writeString(keysDir.resolve(LIVE + ".env"), body);
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.PARKED, 0), launcher.health().get(LIVE), "the same credentials: still parked");
+    }
+
+    @Test
     void aChildBeingReplacedIsStoppingUntilItsSuccessorRuns() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);

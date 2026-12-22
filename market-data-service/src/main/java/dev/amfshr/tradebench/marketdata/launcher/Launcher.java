@@ -295,13 +295,15 @@ public final class Launcher {
     }
 
     /** Every key the launcher knows, and where it stands: each key the streams name — a refused one too — and a key gone
-     * from them until its child has stopped. A key it no longer knows is absent, so its series end. */
+     * from them until its child has stopped. A key it no longer knows is absent, so its series end. A parked key whose
+     * file has since gone reads refused: the keys folder is what to fix first, not IG. */
     public synchronized Map<String, KeyHealth> health() {
         Map<String, KeyHealth> health = new LinkedHashMap<>();
         leaving.forEach(gone -> health.put(gone.key(), health(gone.key(), KeyState.STOPPING)));
         refusedKeys.keySet().forEach(key -> health.put(key, health(key, KeyState.REFUSED)));
         children.forEach((key, child) -> health.put(key, health(key, child.process != null ? KeyState.RUNNING
                 : child.predecessor != null ? KeyState.STOPPING
+                : refusedKeys.containsKey(key) ? KeyState.REFUSED
                 : child.parkedOn != null ? KeyState.PARKED
                 : child.stoppedCleanly ? KeyState.STOPPED
                 : KeyState.BACKING_OFF)));

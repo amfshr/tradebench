@@ -87,7 +87,8 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 
 **The quick way (E1-T16, E10-T6):** Grafana's **Tradebench → Collector — overview** shows every key on one screen:
 its state (running, backing off, parked, refused), restarts, its markets' last ticks, each process's heap, and the
-metric series in use against the free tier's 10,000. **Collector — lookup** picks a user, key or market for the
+metric series this service sends against the free tier's 10,000 — past 7,000 (orange), trim the children's runtime
+metrics before adding a key (`deploy/grafana/README.md`). **Collector — lookup** picks a user, key or market for the
 day's ticks, gaps, job runs and the heal; **Collector — operations** is one process's belt, calls and runtime. The five looks below are the long way, and the record of truth.
 
 Five looks, two minutes. Field Manual chapter 11 §8 has the queries; on the box, open SQL with:

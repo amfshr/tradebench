@@ -28,7 +28,7 @@ is shown; in operations, `$instance` picks the processes — the launcher is the
 `<box>-<key>`.
 
 **The series budget (E10-T6, R4).** Grafana Cloud's free tier holds 10,000 active series. A collector costs about 200 for
-its runtime and about 110 a market; the launcher a few a key. The overview's *Metric series in use* is the check: past
+its runtime and about 110 a market; the launcher 7 a key. The overview's *Metric series, this service now* is the check — a proxy for the account's count, close while this is the only service sending metrics: past
 7,000 it turns orange — trim the agent's runtime metrics in the children before adding keys.
 
 **`v0.3.0` (E10-T8).** Push the three after the deploy — the `key` label and the per-key instances exist only from

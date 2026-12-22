@@ -269,6 +269,28 @@ class DashboardsTest {
     }
 
     @Test
+    void aLaunchersStateIsReadByTheNamesItReportsAndTheTableReadsOnlyTheStateAKeyIsIn() throws IOException {
+        // the T6 review's finding 4: the code's side of the state contract is pinned in LauncherMetricsTest; this is the
+        // dashboards' — "runing" would read 0 keys running for ever, and the table without "== 1" six rows a key
+        Set<String> states = Set.of("running", "backing_off", "parked", "refused", "stopped", "stopping");
+        Pattern stateMatcher = Pattern.compile("\\bstate\\s*(=~|!~|!=|=)\\s*\"([^\"]*)\"");
+        int matchers = 0;
+        for (Path f : dashboards()) {
+            for (String expr : expressions(MAPPER.readTree(f.toFile()))) {
+                Matcher m = stateMatcher.matcher(expr);
+                while (m.find()) {
+                    assertTrue(states.contains(m.group(2)), f.getFileName() + ": no state is called " + m.group(2) + ": " + expr);
+                    matchers++;
+                }
+                if (expr.contains("by (key, state)")) {
+                    assertTrue(expr.contains("tradebench_launcher_children == 1"), f.getFileName() + ": " + expr);
+                }
+            }
+        }
+        assertEquals(2, matchers, "keys running, keys not running");
+    }
+
+    @Test
     void anOverviewChartOrTableOverKeysKeepsThemApart() throws IOException {
         // E10-T6, R3: the overview is one row a key — a chart or table summed across keys hides the one that is down.
         // Its stats are the launcher's totals; the heap is a process's, by instance.
