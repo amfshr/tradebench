@@ -282,6 +282,19 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void anotherKeysChildsBootNeverEndsWhatThisOneOwes() {
+        // E10-T5, R5: each child its own instance — another key's boot, which lists none of this key's markets, is its own
+        boot("2026-10-15T08:00:00Z", DAX);
+        new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-live", "another-run").write(
+                ServiceEvent.of(EventType.SERVICE_START, Instant.parse("2026-10-15T12:00:00Z")).withDetail(
+                        MAPPER.createObjectNode().put("instance", "another-run").set("markets",
+                                MAPPER.createArrayNode().add(NASDAQ))));
+
+        assertEquals(List.of(new Window(Instant.EPOCH, FAR)), heal.owed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
+                "owed straight through the other instance's boot");
+    }
+
+    @Test
     void aBootRecordedBeforeBootsNamedTheirMarketsOwesTheMarketsCapturedNow() {
         // the days before v0.3.0's first boot: their rows name no markets, so they owe every market, as before T4
         lifecycle(EventType.SERVICE_START, "2026-10-14T20:00:00Z");

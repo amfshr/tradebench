@@ -7,7 +7,9 @@ import java.sql.SQLException;
 
 /**
  * Advisory single-instance guard (playbook §7), taken BEFORE any IG contact: a double
- * launch would add a Lightstreamer connection on the account's shared key. Held on a
+ * launch would add a Lightstreamer connection on the account's shared key. One lock a key
+ * (E10-T5, R1): the service's half and the key name's, so keys run side by side under the
+ * launcher while a second collector for one key is still refused. Held on a
  * DEDICATED (non-pooled) session — a pooled connection would return to Hikari on close
  * still holding the session-level lock (doctrine-review finding, 2026-09-28); closing the
  * raw session is what releases it, and it also releases automatically if the process dies.
@@ -18,8 +20,8 @@ import java.sql.SQLException;
  */
 public final class SingleInstanceLock implements AutoCloseable {
 
-    /** Stable, documented key for market-data-service — one advisory key per service. */
-    static final long LOCK_KEY = 0x7472_6462_0001L;
+    /** The lock's first half: market-data-service's, stable and documented — one a service. */
+    static final int SERVICE = 0x7472_6462;
 
     /** Opens a raw, dedicated session — {@link Database#dedicatedConnection()} in production. */
     @FunctionalInterface
@@ -40,25 +42,33 @@ public final class SingleInstanceLock implements AutoCloseable {
     }
 
     private final SessionSource sessions;
+    private final String key;
     private Connection connection;
 
-    private SingleInstanceLock(SessionSource sessions, Connection connection) {
+    private SingleInstanceLock(SessionSource sessions, String key, Connection connection) {
         this.sessions = sessions;
+        this.key = key;
         this.connection = connection;
     }
 
-    public static SingleInstanceLock acquire(Database database) {
-        return acquire(database::dedicatedConnection);
+    /** The lock's second half: the key name's hash — two names that collide share a lock, refused loud, never silent. */
+    static int keyHalf(String key) {
+        return key.hashCode();
     }
 
-    static SingleInstanceLock acquire(SessionSource sessions) {
-        return new SingleInstanceLock(sessions, lock(sessions));
+    /** @param key the IG key this collector streams — the thing the lock protects */
+    public static SingleInstanceLock acquire(Database database, String key) {
+        return acquire(database::dedicatedConnection, key);
+    }
+
+    static SingleInstanceLock acquire(SessionSource sessions, String key) {
+        return new SingleInstanceLock(sessions, key, lock(sessions, key));
     }
 
     /** A fresh session holding the lock. Refused (another instance holds it) throws
      * {@link IllegalStateException} with the session closed; a session that cannot be opened or
      * asked throws {@link PersistenceException}. */
-    private static Connection lock(SessionSource sessions) {
+    private static Connection lock(SessionSource sessions, String key) {
         Connection connection;
         try {
             connection = sessions.open();
@@ -66,15 +76,17 @@ public final class SingleInstanceLock implements AutoCloseable {
             throw new PersistenceException("advisory-lock acquisition failed", e);
         }
         try (PreparedStatement statement =
-                connection.prepareStatement("SELECT pg_try_advisory_lock(?)")) {
-            statement.setLong(1, LOCK_KEY);
+                connection.prepareStatement("SELECT pg_try_advisory_lock(?, ?)")) {
+            statement.setInt(1, SERVICE);
+            statement.setInt(2, keyHalf(key));
             try (ResultSet result = statement.executeQuery()) {
                 result.next();
                 if (!result.getBoolean(1)) {
                     connection.close();
                     throw new IllegalStateException(
-                            "another market-data-service instance holds the advisory"
-                                    + " lock — refusing to run (playbook §7)");
+                            "another market-data-service instance holds this key's advisory"
+                                    + " lock — refusing to run (playbook §7); if no other runs this key, another key's"
+                                    + " name hashes the same — rename one");
                 }
             }
         } catch (SQLException e) {
@@ -108,7 +120,7 @@ public final class SingleInstanceLock implements AutoCloseable {
         }
         closeQuietly(connection); // a dead session: the server has already let go, and the lock with it
         try {
-            connection = lock(sessions);
+            connection = lock(sessions, key);
             return Standing.REACQUIRED;
         } catch (PersistenceException databaseDown) {
             return Standing.UNVERIFIABLE;

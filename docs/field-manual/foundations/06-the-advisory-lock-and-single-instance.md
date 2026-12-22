@@ -49,19 +49,21 @@ dedicated, non-pooled session.** The pool is for statements; the lock is for the
 
 ```java
 Connection connection = database.dedicatedConnection();   // raw DriverManager session
-... SELECT pg_try_advisory_lock(?)                        // key 0x7472_6462_0001
+... SELECT pg_try_advisory_lock(?, ?)                     // (0x7472_6462, the key name's hash)
 if (!result.getBoolean(1)) {
     connection.close();
-    throw new IllegalStateException("another market-data-service instance holds the
+    throw new IllegalStateException("another market-data-service instance holds this key's
         advisory lock — refusing to run (playbook §7)");
 }
 ```
 
 `Database.dedicatedConnection()` goes straight to `DriverManager` — deliberately around
 Hikari. The class then holds that raw connection as its session; `close()` closes the
-session, and closing the session *is* the release. `LOCK_KEY` is a stable, documented
-constant (`0x7472_6462_0001` — "trdb", service #1): one advisory key per service, so a
-future second service takes its own key, not a collision.
+session, and closing the session *is* the release. The lock has two halves (E10-T5, R1):
+`SERVICE`, a stable, documented constant (`0x7472_6462` — "trdb") so another service takes
+its own, and the IG key's name, hashed — so the launcher's collectors, one a key, never refuse
+each other, while a second collector for the *same* key still dies before its first byte. The
+thing protected was always the key's one streaming connection; now the lock says so.
 
 **The session can die under you.** A session-scoped lock lives exactly as long as its session —
 and a Postgres restart ends every session, while an idle connection learns nothing until it is

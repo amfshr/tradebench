@@ -25,11 +25,19 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   `SingleInstanceLock` (dedicated non-pooled session); Flyway migrations; the schema drift gate.
 - **`supervise`** (T5): the pure resilience cores (`StalenessWatchdog`, `StuckSubstateEscalator`,
   `BackoffPolicy`, `ReconnectClassifier`, `WitnessQuarantine`, `Tuning`) returning values; the
-  one impure `Supervisor` shell (sweep thread, recovery budget, give-up → `FEED_DEAD` + `exit(1)`);
+  one impure `Supervisor` shell (sweep thread, recovery budget, give-up → `FEED_DEAD` + `exit(1)`, or
+  `exit(78)` for `fatal_config` — parked by the launcher, B48);
   `IgStreamControl` (the real `StreamControl` — session + stream lifecycle, generation-gated
   callbacks) and `StreamObserver` (the single `bind()` back-edge); `MarketFreshness` /
   `MarketTelemetry` (pulled from `Buffers`); `BeltView` + `HealthProbe` (the heartbeat's
   `capture_status` rows); `PacerDiscovery`.
+- **`launcher`** (E10-T5, D42): `Launcher` — one collector process a key the streams name, reconciled
+  level-triggered every 30 s (a key added starts its child, gone stops it, a changed owner or environment
+  restarts it; markets are the child's own), a crashed child restarted at 5 s doubling to 5 minutes (reset
+  after 10 healthy minutes; an exit 0 never restarted); each child's environment the launcher's less every
+  credential and the launcher's own settings, plus its key's file alone (`KeyFiles`), its instance
+  `<box>-<key>` and a fixed heap; `ChildProcess` the seam over a real process. `app.LauncherMain` is the
+  container's entrypoint (`bin/launcher`); a launched child exits when its launcher is gone.
 - **`streams`** (E10-T3, T4): `StreamSource` (the seam — `YamlStreamSource` now, `control-service`'s fetch at E9-T8),
   `CapturedMarkets` (the markets captured now, changed on the sweep thread), `StreamReconciler` (level-triggered: the key's
   whole assignment against what runs, the difference handed to `Supervisor.change`; restart-level changes and markets

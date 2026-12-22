@@ -464,9 +464,9 @@ Every DoD item met but **"live at T8"** — moved to §T8's DoD and live check (
 no deploy of its own). **B14 and B34 closed** (backlog); B1's T4 part landed, B1 open for T5. The board's Done history entry is
 tagged E10-T4.
 
-## T5 — The launcher 🔶 (started 2026-12-21; design nod ruled 2026-12-21, Alex — D13; the branch not yet cut)
+## T5 — The launcher 🔶 (started 2026-12-21; design nod ruled 2026-12-21, Alex — D13; built 2026-12-21; the doctrine review failed → fixed, re-reviewed pass-with-findings → addressed; PR #43 open — the four items beyond the nod accepted by Alex 2026-12-22, awaiting his merge; B48 built at his word on the PR 2026-12-21 — its review failed → fixed, re-reviewed pass-with-findings → addressed `5c60ea4`)
 
-**Type** build · **Branch** `e10-t5-launcher` (to be cut from main once the nod's docs commit lands) · **Started** 2026-12-21 · **Blocked by** —
+**Type** build · **Branch** `e10-t5-launcher` (cut from main `6fac8d5`) · **Started** 2026-12-21 · **Blocked by** —
 
 *Unblocked 2026-12-21 by T4's merge (PR #42, merge `8133ce7`). Started the same day: its design nod (D13) posed 2026-12-21 and
 being presented to Alex, not ruled; the branch to be cut from main once the nod rules. The nod carries T4's finding 9 (below).*
@@ -550,6 +550,42 @@ the archive off or a separate staging bucket — never the production lake) and 
 `CONNECTED:WS-STREAMING`, ticks per market, one in-place add and remove, clean heartbeats) — a small follow-up, backlog **B47**
 (trigger T5 merged; likely home T8's proving).
 
+**Built (2026-12-21)** on `e10-t5-launcher`, cut from main `6fac8d5`, in three increments:
+- **① `05ae068`** — the lock is a key's (R1): keys side by side, one key still refused twice; a launched child never outlives its
+  launcher — the child's parent watch (R3).
+- **② `45bc017`** — the launcher (R2, R4, R5, R7, R8): one collector a key, reconciled from the streams, restarted on a crash's
+  back-off, each child its own key's credentials alone.
+- **③ `cdecc77`** — the deploy (R4, R6): the launcher the container's entrypoint, the keys folder mounted read-only, no IG
+  credential in the container's environment, a fixed heap a child; the runbook.
+
+**The doctrine review failed** — two defects reproduced: a shutdown racing the reconcile loop that had just started a new child;
+one unreadable key file stopping the keys after it. Both fixed, with the review's other findings, in **`02bc1d0`** (the shutdown
+never races the loop, an unreadable key file refuses its key alone, stopping never blocks, key names are plain). **The re-review:
+pass-with-findings, all addressed in `ce03eae`** — the shutdown fix, the child's tie to the launcher's pid and the stop paths
+pinned; a removed key keeps its old child's own grace; the dead-man ping quiet 5 minutes after any crash. **PR #43 open**
+(2026-12-21T11:43:41Z), awaiting Alex's review. The deploy steps the build adds are carried in §T8. **B48 built at Alex's
+word on the PR (2026-12-21)** — `381a0e4` (a key IG refuses is parked, exit 78), its focused review failed (a G1 leak) → fixed
+in `8a8ed0b`; the re-review of `8a8ed0b` pass-with-findings → addressed in **`5c60ea4`** (a key parked on what its child was
+started with; the park time pinned; the texts true); `build`, `web` and GitGuardian green on the head `5c60ea4`.
+
+**Built beyond the nod — all accepted by Alex at PR #43, 2026-12-22** ("i agree on all"; each departs from or goes past a ruling above):
+- **R6's heap:** 512m a child, not the nod's ~384 MB — the archive's heap peaked at 322 MB on a NASDAQ weekday (B39). At ~700 MB
+  a key the CPX22 fits fewer than the nod's ~8 keys (≈4–5 beside Postgres and Redis). Alex, accepting it: the archive streamed to
+  R2 in batches (B39, likely home T7) should keep memory from capping out — what would let the heap come down later.
+- **The dead-man ping** is sent only while every key the streams name has its child running **and none has crashed in the last
+  5 minutes** (P9; `PING_QUIET` — the healthchecks period + grace is 6 minutes, so one crash passes and a crash loop is heard) —
+  a launcher alive with a refused or crash-looping key goes silent, where R8 said only "the launcher's one check".
+- **Ruled at the PR (Alex): parked, not retried (B48, built — `381a0e4`, `8a8ed0b`, `5c60ea4`)**; the daily retry of a parked key
+  accepted (Alex, 2026-12-22). Alex, 2026-12-21: "im not sure about this, why is this the case it seems wrong", then "yes add it to the PR". The
+  collector exits 78 (`Launcher.EXIT_REFUSED`) when IG rejects the key's credentials or account, or it refuses a setting — at the
+  start, at boot, or when recovery ends for `fatal_config` mid-run; the launcher parks the key (one `ERROR` line, never on the
+  back-off, the dead-man ping quiet) and starts it again when its key file or its streams change, else once a day
+  (`PARKED_RETRY` — one rejected login a day at most, like R7's quarantine cap; built beyond Alex's words, accepted 2026-12-22). A streams file a
+  child refuses at its start is a crash (exit 1), never a park; D27 amended. Its focused review failed (a G1 leak:
+  `IgCredentials`' refusal carried the identifier and account id) → fixed in `8a8ed0b`; its re-review pass-with-findings → addressed in `5c60ea4`.
+- **R4's limit:** every process in the container runs as uid 10001, so the separation between keys is the launcher's code, not
+  the OS's (a child could read another key's file); per-child users would need a root launcher — not done.
+
 **DoD:** the board row.
 
 ## T6 — Per-key observability ⬜
@@ -586,6 +622,10 @@ Postgres, older days only in Parquet, reloadable with `reload-ticks`. B33's trig
 **2026-12-14 — the growth estimate was low (a pointer, not a scope change).** T2's nod estimated NASDAQ would roughly double
 tick growth (~1.2 GB a month); on the first night NASDAQ ticked several times the DAX's (≈217,000 against ≈31,000 in the 8 h to
 ~08:00Z). To be re-measured over a full weekday; the figure may bring T7 forward (Alex's call). See §T2's correction.
+
+**2026-12-22 — B39 and the launcher's heap (a pointer, not a scope change).** T5 gives each key's child 512 MB, sized for the
+archive's peak (accepted by Alex at PR #43); Alex: the archive streamed to R2 in batches (B39) should keep memory from capping
+out — what would let that heap come down later.
 
 **Alex, 2026-12-13:** "it seems fine to have the most recent week or two, and cull the rest once it is in the bucket,
 and then it's down to me to duplicate the bucket data sporadically." The shape is standard tiered storage — a hot,
@@ -635,6 +675,24 @@ moved to this ticket — T4 is live when `v0.3.0` is deployed and checked (the b
 **Deploy steps carried here** *(added 2026-12-20 — E10-T4's R2, built in `7dcfe8b`)*: move the box's `streams.yaml` into the
 folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mounted read-only, so live edits arrive) and change
 `TRADEBENCH_STREAMS_FILE` to `/etc/tradebench/streams/streams.yaml` in `/etc/tradebench/market-data.env`, as `v0.3.0` deploys.
+*(added 2026-12-21 — E10-T5's build, §T5)*:
+- **The keys folder readable by the image's user:** `chown -R 10001 /etc/tradebench/keys && chmod 700 /etc/tradebench/keys &&
+  chmod 600 /etc/tradebench/keys/*.env` — the launcher reads the keys folder itself as the image's user; left at root's `0600`
+  it refuses each key ("env file cannot be read").
+- **`TRADEBENCH_KEY` out of `/etc/tradebench/market-data.env`** — the launcher names each child's key; the value is overwritten
+  anyway, but stale.
+- **The instance becomes `<box instance>-<key>` per child (R5):** the old instance's `capture_status` rows stay frozen (each
+  instance deletes only its own) — delete them once after the deploy, as the owner role:
+  `DELETE FROM capture_status WHERE instance = '<old box instance>'`. Grafana panels filtering by instance (T6) follow the new
+  names.
+- **The live key's file checked by eye before it is added:** a trailing comment after a value is now read as the shell reads it
+  (fixed in T5), but look.
+- **Roll-forward after a rollback** reverses the runbook §4 "Across `v0.3.0`" steps: the streams back into the folder,
+  `TRADEBENCH_KEY` out, `TRADEBENCH_STREAMS_FILE` the folder's.
+- **Production's key names checked plain:** letters, digits, `.`, `_` and `-`, starting with a letter or digit, at most 64 —
+  one that is not refuses every stream (the whole streams file is rejected; `02bc1d0`).
+- **The container's memory watched at the first night:** `mem_limit: 2g` is unmeasured for two keys archiving at 00:10 (§T5,
+  R6's heap as built).
 
 **DoD:** the board row.
 

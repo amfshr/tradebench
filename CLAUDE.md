@@ -33,7 +33,8 @@ is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). **E10-
 after Monday 2026-12-21's archive check. **E10-T4** — live market add and remove, quarantine re-admission, B14, B34; the heal's *owed* apart from *observed* — is
 done (PR #42, merged 2026-12-21; ships in `v0.3.0`), and **D45** sets the control-plane pattern (control-service owns desired state; each service is
 nudged, fetches its slice and reconciles; market data read directly); the rest
-of E10 (T4–T7) ships as one release, `v0.3.0` (T8). Next (board): **E10-T5**, the launcher — its design nod posed 2026-12-21.
+of E10 (T4–T7) ships as one release, `v0.3.0` (T8). **E10-T5** — the launcher: one collector process a key, a crash back-off, each child its own key's credentials
+alone (nod R1–R11) — is built, PR #43 awaiting review. Then T7 and T6, and `v0.3.0` (T8).
 
 ## Read-first order
 

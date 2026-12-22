@@ -186,6 +186,7 @@ class SupervisorTest {
         assertEquals(1, stream.rebuilds);
         assertTrue(exhausted.get(), "never climb a ladder against a lockout");
         assertEquals("fatal_config", single(EventType.FEED_DEAD).detail().get("reason").asText());
+        assertEquals("fatal_config", supervisor.gaveUpFor(), "the runner's exit says why (B48)");
 
         clock.advance(Duration.ofSeconds(120));
         supervisor.sweep();

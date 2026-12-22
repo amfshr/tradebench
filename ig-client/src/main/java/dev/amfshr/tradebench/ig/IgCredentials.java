@@ -20,14 +20,13 @@ public record IgCredentials(String identifier, String password, String apiKey, S
     public IgCredentials {
         if (!IDENTIFIER_PATTERN.matcher(identifier).matches()) {
             throw new IgFatalConfigException(
-                    "IG identifier '" + identifier + "' violates IG's pattern "
-                            + IDENTIFIER_PATTERN.pattern()
-                            + " (no dots — 'demo.trader' fails where 'demo-trader' works)");
+                    "the IG identifier violates IG's pattern " + IDENTIFIER_PATTERN.pattern()
+                            + " (no dots — 'demo.trader' fails where 'demo-trader' works); its value is not shown (G1)");
         }
         if (!ACCOUNT_PATTERN.matcher(accountId).matches()) {
             throw new IgFatalConfigException(
-                    "IG account id '" + accountId + "' violates IG's pattern "
-                            + ACCOUNT_PATTERN.pattern() + " (no underscores, no dots)");
+                    "the IG account id violates IG's pattern " + ACCOUNT_PATTERN.pattern()
+                            + " (no underscores, no dots); its value is not shown (G1)");
         }
     }
 

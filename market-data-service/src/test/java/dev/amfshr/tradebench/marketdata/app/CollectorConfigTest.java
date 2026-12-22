@@ -86,8 +86,9 @@ class CollectorConfigTest {
         assertTrue(thrown.getMessage().contains("'TRADEBENCH_KEY'"), thrown.getMessage());
     }
     @Test
-    void refusedStreamsStopTheStartAsAConfigRefusal() {
-        IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
+    void refusedStreamsStopTheStartAsACrashNeverAParkedKey() {
+        // B48: the launcher checked the file before starting the child, so a refusal raced an edit — read it again
+        StreamsRefusedException thrown = assertThrows(StreamsRefusedException.class,
                 () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "another-key"), STREAMS));
 
         assertTrue(thrown.getMessage().contains("no stream names the configured key"), thrown.getMessage());
@@ -137,7 +138,7 @@ class CollectorConfigTest {
                         new Database.Credentials(values.get(4), values.get(5))),
                 new CollectorConfig.ArchiveConfig(URI.create(values.get(6)), values.get(7), values.get(8), values.get(9),
                         values.get(10)),
-                URI.create(values.get(11)));
+                URI.create(values.get(11)), 4242L);
 
         String text = config.toString();
 
@@ -147,7 +148,7 @@ class CollectorConfigTest {
         assertFalse(text.contains("synthetic-key") || text.contains("a-synthetic-owner"), "nor the key's streams: " + text);
         assertFalse(text.contains("synthetic/streams.yaml"), "nor the streams file's path: " + text);
         assertEquals("CollectorConfig[instance, streamsFile, keyAssignment, credentials, DbConfig[url, user, password, migrator],"
-                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl]", text);
+                + " ArchiveConfig[endpoint, region, bucket, accessKeyId, secretAccessKey], pingUrl, launcherPid]", text);
     }
 
     @Test
@@ -167,5 +168,12 @@ class CollectorConfigTest {
         assertTrue(endpoint.getMessage().startsWith("TRADEBENCH_ARCHIVE_ENDPOINT is not a valid URL"), endpoint.getMessage());
         assertFalse(ping.getMessage().contains("synthetic-check") || endpoint.getMessage().contains("synthetic-check"));
         assertEquals(null, ping.getCause(), "nor in a cause's message");
+    }
+
+    @Test
+    void theLaunchersPidMakesAProcessALaunchedChildAndAnythingElseIsRefused() {
+        assertEquals(4242L, CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "4242")));
+        assertEquals(null, CollectorConfig.launcherPid(Map.of()), "a process run by hand watches no launcher");
+        assertThrows(IgFatalConfigException.class, () -> CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "yes")));
     }
 }

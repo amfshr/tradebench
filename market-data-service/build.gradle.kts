@@ -85,7 +85,14 @@ val reloadTicksScripts = tasks.register<CreateStartScripts>("reloadTicksScripts"
     outputDir = layout.buildDirectory.dir("reload-ticks-scripts").get().asFile
     classpath = tasks.startScripts.get().classpath
 }
-distributions.main { contents { from(reloadTicksScripts) { into("bin") } } }
+// The container's entrypoint (E10-T5): bin/launcher, one collector process a key
+val launcherScripts = tasks.register<CreateStartScripts>("launcherScripts") {
+    applicationName = "launcher"
+    mainClass = "dev.amfshr.tradebench.marketdata.app.LauncherMain"
+    outputDir = layout.buildDirectory.dir("launcher-scripts").get().asFile
+    classpath = tasks.startScripts.get().classpath
+}
+distributions.main { contents { from(reloadTicksScripts) { into("bin") }; from(launcherScripts) { into("bin") } } }
 
 tasks.register<Test>("replayAcceptance") {
     group = "verification"

@@ -200,4 +200,87 @@ class ApiKeyCaptureTest {
                 .anyMatch(p -> p.getValue() == 0 && "IX.D.FTSE.DAILY.IP".equals(p.getAttributes().get(AttributeKey.stringKey("market")))),
                 "the added market's job series at 0");
     }
+
+    @Test
+    void aLaunchedChildHearsItsLaunchersEndAndAnAlreadyGoneOneAtOnce() throws Exception {
+        // E10-T5, R3: an orphan would hold the key's IG connection and lock
+        java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
+        Process parent = new ProcessBuilder("sleep", "0.2").start();
+
+        ApiKeyCapture.watchParent(java.util.Optional.of(parent.toHandle()), gone::countDown);
+
+        assertTrue(gone.await(5, java.util.concurrent.TimeUnit.SECONDS), "the child is told when its launcher ends");
+        java.util.concurrent.atomic.AtomicBoolean already = new java.util.concurrent.atomic.AtomicBoolean();
+        ApiKeyCapture.watchParent(java.util.Optional.empty(), () -> already.set(true));
+        assertTrue(already.get(), "no parent at all: gone already");
+    }
+
+    @Test
+    void aChildIsTiedToTheLaunchersPidNotItsParentAndAProcessRunByHandToNothing() throws Exception {
+        // the review's finding 2: production watches a process that is not its parent's — the pid it was given
+        java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
+        Process launcher = new ProcessBuilder("sleep", "0.3").start();
+
+        ApiKeyCapture.tieToLauncher(launcher.pid(), gone::countDown);
+
+        assertTrue(gone.await(10, java.util.concurrent.TimeUnit.SECONDS), "its launcher gone, it hears it");
+        java.util.concurrent.atomic.AtomicBoolean heard = new java.util.concurrent.atomic.AtomicBoolean();
+        ApiKeyCapture.tieToLauncher(null, () -> heard.set(true));
+        Thread.sleep(500);
+        assertTrue(!heard.get(), "run by hand: no launcher to watch");
+    }
+
+    @Test
+    void aConfigurationIgRejectedOrASettingRefusedExitsRefusedAndAnythingElseACrash() {
+        // B48: the launcher parks a key that exits 78, and restarts one that exits 1
+        assertEquals(78, ApiKeyCapture.exitCodeFor("fatal_config"));
+        assertEquals(1, ApiKeyCapture.exitCodeFor("budget"));
+        assertEquals(1, ApiKeyCapture.exitCodeFor((String) null));
+        assertEquals(78, ApiKeyCapture.exitCodeFor(new dev.amfshr.tradebench.ig.error.IgFatalConfigException("a refused setting")));
+        assertEquals(78, ApiKeyCapture.exitCodeFor(new IllegalStateException("boot failed",
+                new dev.amfshr.tradebench.ig.error.IgFatalConfigException("IG rejected the key"))), "anywhere in its causes");
+        assertEquals(1, ApiKeyCapture.exitCodeFor(new IllegalStateException("boot budget exhausted")));
+    }
+
+    @Test
+    void aStartThatThrewIsExportedByItsKindNeverItsMessageUnlessItIsOurOwnRefusal() {
+        // found by the B48 smoke run: a pool's message named the database's host and port — .env values (G1)
+        String line = Main.startFailure(new IllegalStateException("Connection to db.example:5432 refused"));
+        assertTrue(!line.contains("db.example"), line);
+        assertTrue(line.contains("java.lang.IllegalStateException"), line);
+        assertTrue(Main.startFailure(new dev.amfshr.tradebench.ig.error.IgFatalConfigException("Missing required environment"
+                + " variable 'IG_LIVE_IDENTIFIER'")).contains("'IG_LIVE_IDENTIFIER'"), "our refusal names the setting");
+    }
+
+    @Test
+    void anIgCredentialRefusalNeverExportsTheValueItRefused() {
+        // the B48 review's finding 1: IgCredentials refused with the value inside its message
+        dev.amfshr.tradebench.ig.error.IgFatalConfigException refused = org.junit.jupiter.api.Assertions.assertThrows(
+                dev.amfshr.tradebench.ig.error.IgFatalConfigException.class,
+                () -> new dev.amfshr.tradebench.ig.IgCredentials("synthetic.user", "x", "y", "SYNTH-1"));
+        String line = Main.startFailure(refused);
+        assertTrue(!line.contains("synthetic.user"), line);
+        assertTrue(line.contains("identifier"), "it still says which: " + line);
+        dev.amfshr.tradebench.ig.error.IgFatalConfigException account = org.junit.jupiter.api.Assertions.assertThrows(
+                dev.amfshr.tradebench.ig.error.IgFatalConfigException.class,
+                () -> new dev.amfshr.tradebench.ig.IgCredentials("synthetic-user", "x", "y", "SYNTH_1"));
+        assertTrue(!Main.startFailure(account).contains("SYNTH_1"), Main.startFailure(account));
+    }
+
+    @Test
+    void aStreamsRefusalAtTheStartIsACrashAndSaysWhy() {
+        StreamsRefusedException refused = new StreamsRefusedException("the streams file is refused: stream 3 is defined twice");
+        assertEquals(1, ApiKeyCapture.exitCodeFor(refused), "a restart reads the file again — never parked");
+        assertTrue(Main.startFailure(refused).contains("stream 3 is defined twice"));
+    }
+
+    @Test
+    void recoveryEndingForARejectedConfigurationExitsRefusedAndAnyOtherEndACrash() {
+        // the B48 review's finding 4: the mid-run path — a key whose password was rotated under it
+        List<Integer> exits = new ArrayList<>();
+        ApiKeyCapture.onRecoveryEnded(() -> "fatal_config", (message, code) -> exits.add(code)).run();
+        ApiKeyCapture.onRecoveryEnded(() -> "budget", (message, code) -> exits.add(code)).run();
+
+        assertEquals(List.of(78, 1), exits);
+    }
 }

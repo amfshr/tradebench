@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
@@ -20,7 +21,9 @@ import dev.amfshr.tradebench.core.streams.KeyAssignment;
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
+import dev.amfshr.tradebench.marketdata.launcher.Launcher;
 import dev.amfshr.tradebench.marketdata.streams.StreamSource;
+import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 import dev.amfshr.tradebench.ig.rest.IgRestClient;
 import dev.amfshr.tradebench.ig.rest.RequestPacer;
@@ -61,7 +64,8 @@ import dev.amfshr.tradebench.marketdata.supervise.Tuning;
  * archived, and its heartbeat. {@link #open} migrates the database and takes the single-instance lock before any IG
  * contact, then composes the pipeline ({@link CaptureAssembly}) and the daily jobs; {@link #run} boots the stream,
  * starts the workers and beats until a fatal exit; {@link #stop} is the shutdown hook's body. A fatal condition exits the
- * process for its supervisor to restart.
+ * process for its supervisor to restart — or, for a configuration IG rejected, refused (78), for the launcher to park
+ * (B48).
  */
 final class ApiKeyCapture {
 
@@ -93,6 +97,8 @@ final class ApiKeyCapture {
         this.instance = config.instance();
         this.log = log;
         this.pingUrl = config.pingUrl();
+        // first, before the database and the lock: an orphan must never come to hold them
+        tieToLauncher(config.launcherPid(), () -> exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
@@ -106,7 +112,7 @@ final class ApiKeyCapture {
 
         CollectorConfig.DbConfig db = config.db();
         database = Database.connect(db.url(), db.user(), db.password(), db.migrator());
-        lock = SingleInstanceLock.acquire(database);
+        lock = SingleInstanceLock.acquire(database, config.keyAssignment().key());
         observability = new PostgresObservabilityStore(
                 database.dataSource(), user, config.source(), instance);
         log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value (G1)
@@ -140,7 +146,7 @@ final class ApiKeyCapture {
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
                 new PostgresStore(database.dataSource(), user, config.source()), observability, observability,
                 observability, log,
-                () -> exitLoud("FATAL: recovery exhausted — the feed is dead"),
+                onRecoveryEnded(this::whyRecoveryEnded, this::exitLoud),
                 cause -> exitLoud("FATAL: capture pump died — capture is void from here;"
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
@@ -220,6 +226,18 @@ final class ApiKeyCapture {
         }
     }
 
+    /** A launched child's tie to its launcher (E10-T5, R3): when the launcher is gone, so is the child — an orphan
+     * would hold the key's IG connection and its lock, refusing the next launcher's child. Gone already: at once. */
+    static void tieToLauncher(@Nullable Long launcherPid, Runnable onGone) {
+        if (launcherPid != null) {
+            watchParent(ProcessHandle.of(launcherPid), onGone);
+        }
+    }
+
+    static void watchParent(Optional<ProcessHandle> parent, Runnable onGone) {
+        parent.ifPresentOrElse(handle -> handle.onExit().thenRun(onGone), onGone);
+    }
+
     /** The shutdown hook's body, in order: the jobs, then the pipeline ({@link CaptureAssembly#shutdown}), then — only if
      * the pump stopped — the lock and the database. */
     void stop() {
@@ -267,11 +285,43 @@ final class ApiKeyCapture {
         }
     }
 
-    /** Fail loud and leave: the process supervisor restarts us. Off the calling thread, because the shutdown hook joins
+    /** Fail loud and leave: the launcher restarts us, or parks us for a refused exit. Off the calling thread, because the shutdown hook joins
      * the worker threads and a thread parked inside Runtime.exit never finishes — the join would time out every time. */
     private void exitLoud(String message) {
-        log.accept(message + "; exiting for the process supervisor to restart");
-        new Thread(() -> System.exit(1), "capture-exit").start();
+        exitLoud(message, 1);
+    }
+
+    private void exitLoud(String message, int code) {
+        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help (B48)"
+                : "; exiting for the process supervisor to restart"));
+        new Thread(() -> System.exit(code), "capture-exit").start();
+    }
+
+    /** What the supervisor's give-up does: exits loud, refused (78) when IG rejected the configuration mid-run — a key whose
+     * password was rotated under it — else 1, a crash (B48). */
+    static Runnable onRecoveryEnded(java.util.function.Supplier<@Nullable String> why, java.util.function.ObjIntConsumer<String> exit) {
+        return () -> exit.accept("FATAL: recovery exhausted — the feed is dead", exitCodeFor(why.get()));
+    }
+
+    /** Read when recovery has ended — long after the capture is composed. */
+    private @Nullable String whyRecoveryEnded() {
+        return capture.supervisor.gaveUpFor();
+    }
+
+    /** The exit for recovery that ended {@code why}: a configuration IG rejected is refused (B48), anything else a crash. */
+    static int exitCodeFor(@Nullable String why) {
+        return "fatal_config".equals(why) ? Launcher.EXIT_REFUSED : 1;
+    }
+
+    /** The exit for a start that threw: a refused setting or a configuration IG rejected — anywhere in its causes — is
+     * refused (B48), anything else a crash. */
+    static int exitCodeFor(Throwable thrown) {
+        for (Throwable t = thrown; t != null; t = t.getCause()) {
+            if (t instanceof IgFatalConfigException) {
+                return Launcher.EXIT_REFUSED;
+            }
+        }
+        return 1;
     }
 
     private void closeQuietly(AutoCloseable closeable) {

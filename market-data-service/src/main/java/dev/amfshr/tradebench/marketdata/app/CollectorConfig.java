@@ -26,14 +26,14 @@ import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
  * {@link #toString()} names the settings and never shows one (G1).
  */
 record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssignment, IgCredentials credentials,
-        DbConfig db, @Nullable ArchiveConfig archive, @Nullable URI pingUrl) {
+        DbConfig db, @Nullable ArchiveConfig archive, @Nullable URI pingUrl, @Nullable Long launcherPid) {
 
     static CollectorConfig fromEnv(Map<String, String> env) {
         String instance = required(env, "TRADEBENCH_INSTANCE");
         Path streamsFile = Path.of(required(env, "TRADEBENCH_STREAMS_FILE"));
         KeyAssignment keyAssignment = keyAssignment(env, new YamlStreamSource(streamsFile));
         return new CollectorConfig(instance, streamsFile, keyAssignment, credentials(env, keyAssignment),
-                DbConfig.fromEnv(env), archiveConfig(env), pingUrl(env));
+                DbConfig.fromEnv(env), archiveConfig(env), pingUrl(env), launcherPid(env));
     }
 
     /** The stream's capture, as every row it writes names it (P8): {@code ig-stream-demo} or {@code ig-stream-live}. */
@@ -57,7 +57,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
     @Override
     public String toString() {
         return "CollectorConfig[instance, streamsFile, keyAssignment, credentials, " + db + (archive == null ? "" : ", " + archive)
-                + (pingUrl == null ? "" : ", pingUrl") + "]";
+                + (pingUrl == null ? "" : ", pingUrl") + (launcherPid == null ? "" : ", launcherPid") + "]";
     }
 
     /** The database the collector writes to, and the owner's login for migrations when the service itself runs as the
@@ -96,6 +96,22 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
                     + " — set both, or neither to migrate with the service's own login");
         }
         return hasUser ? new Database.Credentials(user, password) : null;
+    }
+
+    /** Set by the launcher on each child it starts (E10-T5): the launcher's pid, so the child never outlives it (R3) —
+     * whoever its parent turns out to be. */
+    static final String LAUNCHER_PID = "TRADEBENCH_LAUNCHER_PID";
+
+    static @Nullable Long launcherPid(Map<String, String> env) {
+        String pid = env.get(LAUNCHER_PID);
+        if (pid == null || pid.isBlank()) {
+            return null;
+        }
+        try {
+            return Long.parseLong(pid.strip());
+        } catch (NumberFormatException e) {
+            throw new IgFatalConfigException(LAUNCHER_PID + " is not a process id");
+        }
     }
 
     static final List<String> ARCHIVE_KEYS = List.of("TRADEBENCH_ARCHIVE_ENDPOINT", "TRADEBENCH_ARCHIVE_REGION",
@@ -140,7 +156,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         try {
             return StreamCatalog.from(source.load()).forKey(key);
         } catch (InvalidStreamsException e) {
-            throw new IgFatalConfigException("the streams file is refused: " + e.getMessage());
+            throw new StreamsRefusedException("the streams file is refused: " + e.getMessage());
         }
     }
 
