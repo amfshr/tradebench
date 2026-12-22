@@ -34,7 +34,8 @@ after Monday 2026-12-21's archive check. **E10-T4** — live market add and remo
 done (PR #42, merged 2026-12-21; ships in `v0.3.0`), and **D45** sets the control-plane pattern (control-service owns desired state; each service is
 nudged, fetches its slice and reconciles; market data read directly); the rest
 of E10 (T4–T7) ships as one release, `v0.3.0` (T8). **E10-T5** — the launcher: one collector process a key, a crash back-off, each child its own key's credentials
-alone (nod R1–R11) — is built, PR #43 awaiting review. Then T7 and T6, and `v0.3.0` (T8).
+alone (nod R1–R11); a key IG refuses parked, not retried on the back-off (B48) — is done (PR #43, merged 2026-12-22; ships in `v0.3.0`).
+**E10-T6** — per-key observability — started 2026-12-22, its design nod posed. Then T7, and `v0.3.0` (T8).
 
 ## Read-first order
 

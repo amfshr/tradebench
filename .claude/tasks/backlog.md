@@ -12,7 +12,7 @@
 
 ---
 
-## B1 — Stream-jobs service (multi-user, multi-market capture) — its remainder folded into E10-T3–T5 (2026-12-13)
+## B1 — Stream-jobs service (multi-user, multi-market capture) — its remainder folded into E10-T3–T5 (2026-12-13) — closed 2026-12-22 (E10-T5, PR #43)
 
 **Captured** 2026-09-30 · **Likely home** a future epic (post-E1 spine) · **Trigger** E9 Operator Console gains save-credentials + save-jobs (Alex, 2026-10-03) · **Relates to** PRD §5.1 (stream-job setup), §2 (tenancy/admin) · D16 (one key per account; multi-user creds as encrypted DB data), D17 (DB topology) · IG playbook §7 (single-instance & single-key discipline) · E1-T5 slice C (the belt), E1-T7 (host ruling), E8 (multi-user goes real), E9 (the trigger) · architecture §3.4 (stream-jobs trajectory)
 
@@ -116,6 +116,12 @@ dynamic reload) and E10-T5 (the launcher, the per-key lock).
 **2026-12-21 — E10-T4 merged** (PR #42, merge `8133ce7`; ships in `v0.3.0`): the dynamic reload is built — a key's markets
 added and removed in place on the running connection, the others untouched, no restart. B1 stays open for E10-T5 (the launcher,
 the per-key lock).
+
+**Closed 2026-12-22:** the last of its remainder shipped with **E10-T5**, **PR #43** (merged by Alex 2026-12-22T10:41:13Z; merge
+`781c9e7`) — N jobs as N processes: one collector child a key under a launcher, restarted only on a crash (`45bc017`); gap 1, the
+lock scoped per key — Postgres's two-int advisory lock on the key's name (`05ae068`); gap 3 answered by one env file a key, each
+child given only its own (R4). The control half stays **E9-T8**'s (folded 2026-10-15). **Not deployed:** E10-T4 and E10-T5 ship in
+`v0.3.0` (E10-T8). The entry stays here, closed, for its evidence.
 
 **Heartbeat fail-fast during a database outage** (captured here 2026-10-05 from the T9 outage drill) → graduated to
 **E1-T10 #22** (the PR #14 review's finding 22: `HealthProbe.publish()` one connection/batch per heartbeat, or
@@ -1039,7 +1045,7 @@ third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
 and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
 R10).
 
-## B48 — A fatal-config exit the launcher does not restart — built in E10-T5 (PR #43), 2026-12-21
+## B48 — A fatal-config exit the launcher does not restart — built in E10-T5 (PR #43), 2026-12-21 — closed 2026-12-22 (E10-T5, PR #43)
 
 **Captured** 2026-12-21 (E10-T5's build — built beyond the nod, for Alex at the PR) · **Likely home** — (Alex's scope call) ·
 **Trigger** E10-T5 merged · **Relates to** E10-T5 (R2 — the crash back-off; R8 — the launcher's dead-man ping) · the broker playbook
@@ -1062,4 +1068,8 @@ day (`PARKED_RETRY`, in case it was fixed at IG — one rejected login a day at 
 Alex's words; accepted by Alex at the PR, 2026-12-22**); a streams file a child refuses at its start is a crash (exit 1), never a park; the
 mid-run refusal pinned; a parked key whose file goes missing stays parked; **D27 amended** (exit 78). The re-review of `8a8ed0b`
 passed with findings → addressed in **`5c60ea4`** (a key parked on what its child was started with; the park time pinned; the texts
-true); CI green. **Not merged, not deployed:** it ships with E10-T5 in `v0.3.0` (E10-T8). The entry stays here for its evidence.
+true); CI green. ~~**Not merged, not deployed:** it ships with E10-T5 in `v0.3.0` (E10-T8).~~ The entry stays here for its evidence.
+
+**Closed 2026-12-22:** shipped with **E10-T5**, **PR #43** (merged by Alex 2026-12-22T10:41:13Z; merge `781c9e7`; commits `381a0e4`,
+`8a8ed0b`, `5c60ea4`) — a key IG refuses parked (exit 78), tried again once a day, D27 amended. **Not deployed:** it ships in
+`v0.3.0` (E10-T8). The entry stays here, closed, for its evidence.
