@@ -31,7 +31,7 @@ class JobMetricsTest {
     private static final MarketDay DAY = new MarketDay(DAX, LocalDate.of(2026, 10, 29));
     private static final Instant T0 = Instant.parse("2026-10-30T00:14:00Z");
     private static final Attributes DAX_DIMS = Attributes.builder().put("user", "platform").put("source", "ig-stream-demo")
-            .put("market", DAX).build();
+            .put("key", "platform-demo").put("market", DAX).build();
 
     private InMemoryMetricReader reader;
     private JobRunStore store;
@@ -42,7 +42,7 @@ class JobMetricsTest {
     void setUp() {
         reader = InMemoryMetricReader.create();
         JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test"),
-                "platform", "ig-stream-demo", List.of(DAX), List.of("heal", "archive"));
+                "platform", "ig-stream-demo", "platform-demo", List.of(DAX), List.of("heal", "archive"));
         store = metrics.counting(new JobRunStore() {
             @Override
             public List<JobRun> runs(String job, MarketDay day) {
@@ -175,7 +175,7 @@ class JobMetricsTest {
     void aMarketAddedOnTheRunningKeyStartsItsJobSeriesAtZero() {
         // E10-T4, B29's rule: the added market's first heal must not be lost to increase()
         JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test-added"),
-                "platform", "ig-stream-demo", List.of(DAX), List.of("heal"));
+                "platform", "ig-stream-demo", "platform-demo", List.of(DAX), List.of("heal"));
 
         metrics.register("IX.D.NASDAQ.CASH.IP");
 

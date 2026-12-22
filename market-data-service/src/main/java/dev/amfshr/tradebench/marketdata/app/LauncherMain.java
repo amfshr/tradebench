@@ -5,19 +5,22 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
 
+import io.opentelemetry.api.GlobalOpenTelemetry;
+
 import dev.amfshr.tradebench.ig.time.Sleeper;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.launcher.ChildProcess;
 import dev.amfshr.tradebench.marketdata.launcher.KeyFiles;
 import dev.amfshr.tradebench.marketdata.launcher.Launcher;
+import dev.amfshr.tradebench.marketdata.metrics.LauncherMetrics;
 import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 
 /**
  * The container's entrypoint (E10-T5, D42): the launcher, one collector process a key. A second a turn, a look at the
  * streams every {@link StreamPoller#INTERVAL}, a heartbeat — the summary line and the one dead-man ping (R8) — every
- * {@link CaptureAssembly#HEARTBEAT}, the ping only while every key the streams name has its collector running (P9). A
- * stop stops every child, in their own shutdown order, within the grace.
+ * {@link CaptureAssembly#HEARTBEAT}, the ping only while every key the streams name has its collector running (P9); each
+ * key's state and restarts as metrics (E10-T6). A stop stops every child, in their own shutdown order, within the grace.
  */
 public final class LauncherMain {
 
@@ -33,6 +36,8 @@ public final class LauncherMain {
                 new KeyFiles(Path.of(CollectorConfig.required(env, "TRADEBENCH_KEYS_DIR"))),
                 ChildProcess.spawner(CollectorConfig.required(env, "TRADEBENCH_CHILD_COMMAND")), System::nanoTime, log, env,
                 instance, ProcessHandle.current().pid(), CollectorConfig.required(env, "TRADEBENCH_CHILD_HEAP"));
+        // the agent's meter when it is attached, as the collector's (E1-T16); a no-op otherwise
+        new LauncherMetrics(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), launcher::health);
         URI pingTo = CollectorConfig.pingUrl(env);
         DeadManPing ping = pingTo == null ? null : new DeadManPing(pingTo, log);
         log.accept("launcher: one collector a key, from the configured streams file" // never its path: an .env value (G1)

@@ -45,7 +45,7 @@ class CollectorMetricsTest {
     private static final String NDX = "IX.D.NASDAQ.CASH.IP";
     private static final Instant T0 = Instant.parse("2026-10-30T08:00:00Z");
     private static final Attributes DAX_DIMS = Attributes.builder().put("market", DAX).put("user", "platform")
-            .put("source", "ig-stream-demo").build();
+            .put("source", "ig-stream-demo").put("key", "platform-demo").build();
 
     private InMemoryMetricReader reader;
     private CollectorMetrics metrics;
@@ -57,7 +57,7 @@ class CollectorMetricsTest {
     void setUp() {
         reader = InMemoryMetricReader.create();
         provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
-        metrics = new CollectorMetrics(provider.get("test"), "platform", "ig-stream-demo", List.of(DAX));
+        metrics = new CollectorMetrics(provider.get("test"), "platform", "ig-stream-demo", "platform-demo", List.of(DAX));
         buffers = new Buffers(10, () -> now, metrics.tickGaps());
         metrics.observe(buffers, () -> now);
     }
@@ -103,7 +103,7 @@ class CollectorMetricsTest {
     void aShedTickIsCountedAsDropped() {
         Buffers small = new Buffers(1, () -> now);
         SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader = InMemoryMetricReader.create()).build();
-        CollectorMetrics metrics = new CollectorMetrics(provider.get("test"), "platform", "ig-stream-demo", List.of(DAX));
+        CollectorMetrics metrics = new CollectorMetrics(provider.get("test"), "platform", "ig-stream-demo", "platform-demo", List.of(DAX));
         metrics.observe(small, () -> now);
         small.onTick(tick(DAX, 0, "1.0"));
         small.onTick(tick(DAX, 1, "2.0")); // the queue holds one: the first is shed
@@ -178,9 +178,9 @@ class CollectorMetricsTest {
         assertEquals(3, points.stream().filter(p -> p.getValue() != 0).count(), "resubscribes on DAX, the rebuild, the reconnect");
         assertEquals(2, value(points, Attributes.builder().putAll(DAX_DIMS).put("type", "WATCHDOG_STALE")
                 .put("severity", "WARN").put("action", "resubscribe").build()));
-        assertEquals(1, value(points, Attributes.builder().put("user", "platform").put("source", "ig-stream-demo")
+        assertEquals(1, value(points, Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo")
                 .put("type", "WATCHDOG_STALE").put("severity", "WARN").put("action", "rebuild").build()));
-        assertEquals(1, value(points, Attributes.builder().put("user", "platform").put("source", "ig-stream-demo")
+        assertEquals(1, value(points, Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo")
                 .put("type", "RECONNECT").put("severity", "WARN").build()));
     }
 
@@ -208,7 +208,7 @@ class CollectorMetricsTest {
         }
 
         assertEquals(1, value(metric(reader.collectAllMetrics(), CollectorMetrics.EVENTS).getLongSumData().getPoints(),
-                Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("type", "SINK_FAILURE")
+                Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo").put("type", "SINK_FAILURE")
                         .put("severity", "ERROR").build()));
     }
 
@@ -272,7 +272,7 @@ class CollectorMetricsTest {
     void everyEventAndGapSeriesTheDashboardsReadStartsAtZero() {
         // B29, seen live 2026-11-02: increase() cannot see a series' first value — a series born at 1 lost that count
         var events = metric(reader.collectAllMetrics(), CollectorMetrics.EVENTS).getLongSumData().getPoints();
-        Attributes platform = Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").build();
+        Attributes platform = Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo").build();
         // the types the operations dashboard names, at the severities they are recorded at
         for (String[] typeAndSeverity : new String[][] {{"RECONNECT", "WARN"}, {"RECONNECT", "INFO"},
                 {"CONNECTION_DEAD", "WARN"}, {"STUCK_SUBSTATE_ESCALATED", "WARN"}, {"FEED_DEAD", "ERROR"},
@@ -296,7 +296,7 @@ class CollectorMetricsTest {
 
     @Test
     void theMetricNamesAreTheDashboardsContract() {
-        JobMetrics jobs = new JobMetrics(provider.get("test"), "platform", "ig-stream-demo", List.of(DAX), List.of("heal"));
+        JobMetrics jobs = new JobMetrics(provider.get("test"), "platform", "ig-stream-demo", "platform-demo", List.of(DAX), List.of("heal"));
         buffers.onTick(tick(DAX, 0, "1.0"));
         buffers.onTick(tick(DAX, 1, "2.0"));
         buffers.onSealedBar(bar(1));
@@ -328,6 +328,15 @@ class CollectorMetricsTest {
                 "tradebench.heal.minutes min LONG_SUM",
                 "tradebench.heal.points_spent {point} LONG_SUM",
                 "tradebench.ig.allowance.remaining {point} LONG_GAUGE")), contract);
+
+        // E10-T6, R1: the lookup filters every panel by user and key — a series without either drops out of it
+        for (MetricData m : reader.collectAllMetrics()) {
+            for (var p : m.getData().getPoints()) {
+                assertEquals(List.of("platform", "ig-stream-demo", "platform-demo"), java.util.Arrays.asList(
+                        p.getAttributes().get(CollectorMetrics.USER), p.getAttributes().get(CollectorMetrics.SOURCE),
+                        p.getAttributes().get(CollectorMetrics.KEY)), m.getName() + " " + p.getAttributes());
+            }
+        }
     }
 
     private static final com.fasterxml.jackson.databind.ObjectMapper MAPPER = new com.fasterxml.jackson.databind.ObjectMapper();
@@ -363,7 +372,7 @@ class CollectorMetricsTest {
     void aMarketAddedOnTheRunningKeyStartsItsSeriesAtZeroAndARemovedOnesAgesStop() {
         // E10-T4, B29's rule: a series born holding 1 loses that count to increase(); a removed market is not a stale one
         metrics.register(NDX);
-        Attributes ndx = Attributes.builder().put("market", NDX).put("user", "platform").put("source", "ig-stream-demo").build();
+        Attributes ndx = Attributes.builder().put("market", NDX).put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo").build();
 
         assertTrue(metric(reader.collectAllMetrics(), CollectorMetrics.EVENTS).getLongSumData().getPoints().stream()
                 .anyMatch(p -> p.getValue() == 0 && "MARKET_ADDED".equals(p.getAttributes().get(AttributeKey.stringKey("type")))

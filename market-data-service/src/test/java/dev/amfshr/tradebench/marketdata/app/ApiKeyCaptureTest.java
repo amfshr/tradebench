@@ -62,7 +62,7 @@ class ApiKeyCaptureTest {
                 new MarketDay("IX.D.DAX.DAILY.IP", LocalDate.of(2026, 10, 29)),
                 Instant.EPOCH, Instant.EPOCH.plusSeconds(3), true, "{}");
 
-        ApiKeyCapture.jobMetrics(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"),
+        ApiKeyCapture.jobMetrics(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo", "platform-demo"),
                 List.of("IX.D.DAX.DAILY.IP"), List.of("archive")).counting(store).record(run);
 
         assertEquals(List.of(run), written);
@@ -71,6 +71,7 @@ class ApiKeyCaptureTest {
                 .filter(p -> "succeeded".equals(p.getAttributes().get(AttributeKey.stringKey("outcome")))).findFirst().orElseThrow();
         assertEquals(1, runs.getValue());
         assertEquals("platform", runs.getAttributes().get(AttributeKey.stringKey("user")));
+        assertEquals("platform-demo", runs.getAttributes().get(AttributeKey.stringKey("key")), "the key's own series (E10-T6)");
         assertEquals("archive", runs.getAttributes().get(AttributeKey.stringKey("job_name")));
     }
     @Test
@@ -163,7 +164,7 @@ class ApiKeyCaptureTest {
         CaptureAssembly capture = composeOver("IX.D.DAX.DAILY.IP", "IX.D.NASDAQ.CASH.IP");
         var reader = InMemoryMetricReader.create();
         JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test"),
-                "platform", "ig-stream-demo", List.of("IX.D.DAX.DAILY.IP"), List.of("heal"));
+                "platform", "ig-stream-demo", "platform-demo", List.of("IX.D.DAX.DAILY.IP"), List.of("heal"));
         List<MarketDay> worked = new ArrayList<>();
         DayPhase heal = new DayPhase() {
             @Override

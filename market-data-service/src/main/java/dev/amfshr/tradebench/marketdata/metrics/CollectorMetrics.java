@@ -34,7 +34,8 @@ import dev.amfshr.tradebench.marketdata.supervise.MarketTelemetry.MarketCounts;
  * with the dashboards in {@code deploy/grafana/} — Grafana sees them translated, {@code .} to {@code _},
  * counters suffixed {@code _total}, seconds {@code _seconds}. Counts and ages are read at export from the
  * ingest buffer's own telemetry, so the hot path gains nothing; the tick-gap histogram alone records on
- * the LS thread, one cheap call per tick that is news. Every series carries market, user and source.
+ * the LS thread, one cheap call per tick that is news. Every series carries user, source and key (E10-T6), and market
+ * where it is a market's.
  */
 public final class CollectorMetrics {
 
@@ -65,6 +66,8 @@ public final class CollectorMetrics {
     public static final AttributeKey<String> MARKET = stringKey("market");
     public static final AttributeKey<String> USER = stringKey("user");
     public static final AttributeKey<String> SOURCE = stringKey("source");
+    /** The IG key whose process this is (E10-T6): one key, one process, so it adds no series — the lookup's handle. */
+    public static final AttributeKey<String> KEY = stringKey("key");
     public static final AttributeKey<String> TYPE = stringKey("type");
     public static final AttributeKey<String> SEVERITY = stringKey("severity");
     public static final AttributeKey<String> ACTION = stringKey("action");
@@ -84,9 +87,9 @@ public final class CollectorMetrics {
     private final List<AutoCloseable> observers = new ArrayList<>();
 
     /** @param epics the markets watched at boot — a market added later is {@linkplain #register registered} */
-    public CollectorMetrics(Meter meter, String user, String source, List<String> epics) {
+    public CollectorMetrics(Meter meter, String user, String source, String key, List<String> epics) {
         this.meter = meter;
-        this.dimensions = Attributes.of(USER, user, SOURCE, source);
+        this.dimensions = Attributes.of(USER, user, SOURCE, source, KEY, key);
         for (String epic : epics) {
             byMarket.put(epic, dimensions.toBuilder().put(MARKET, epic).build());
         }
