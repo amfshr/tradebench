@@ -137,8 +137,9 @@ the code.
   (`LogLine`), one line per meaningful outcome, the libraries' SLF4J routed to JUL, no `.env` value
   in a line beyond the `[instance]` prefix every line carries. A service's `LogLevelsLintTest` keeps the tags from drifting.
 - **Metrics through the OpenTelemetry API only** — no Micrometer, no Spring; the Java agent (D33) supplies
-  the SDK and the export. Names are `tradebench.<area>.<thing>`; `user` and `source` on every series
-  (CLAUDE.md's first-class dimensions), `market` where there is one; the service name and `instance` are
-  the agent's resource labels. A label named `job` collides with Prometheus's own, hence `job_name`.
+  the SDK and the export. Names are `tradebench.<area>.<thing>`; `user`, `source` and `key` on every collector
+  series (CLAUDE.md's first-class dimensions; the key, E10-T6), `market` where there is one; the service name and
+  `instance` are the agent's resource labels. A resource attribute the stack does not promote to a label stays out of
+  the metrics but reaches Loki as structured metadata — so a child's `tradebench.key` filters its log lines. A label named `job` collides with Prometheus's own, hence `job_name`.
 - **A metric's name, unit and kind are a contract** with `deploy/grafana/` (Prometheus derives the stored
   name from all three); a test pins them, and the dashboards are checked-in JSON a test reads against that contract.

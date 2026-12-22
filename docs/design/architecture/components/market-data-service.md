@@ -37,7 +37,9 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   after 10 healthy minutes; an exit 0 never restarted); each child's environment the launcher's less every
   credential and the launcher's own settings, plus its key's file alone (`KeyFiles`), its instance
   `<box>-<key>` and a fixed heap; `ChildProcess` the seam over a real process. `app.LauncherMain` is the
-  container's entrypoint (`bin/launcher`); a launched child exits when its launcher is gone.
+  container's entrypoint (`bin/launcher`); a launched child exits when its launcher is gone. `health()` says where each
+  key stands — running, backing off, parked, refused, stopped or stopping — and its restarts, which
+  `metrics.LauncherMetrics` exports (E10-T6).
 - **`streams`** (E10-T3, T4): `StreamSource` (the seam — `YamlStreamSource` now, `control-service`'s fetch at E9-T8),
   `CapturedMarkets` (the markets captured now, changed on the sweep thread), `StreamReconciler` (level-triggered: the key's
   whole assignment against what runs, the difference handed to `Supervisor.change`; restart-level changes and markets
