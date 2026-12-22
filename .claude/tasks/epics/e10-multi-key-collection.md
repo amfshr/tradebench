@@ -594,12 +594,13 @@ landed; the control half is E9-T8's); B47's trigger met. The board's Done histor
 
 **DoD:** the board row.
 
-## T6 — Per-key observability 🔶 (started 2026-12-22; its design nod (D13) being posed)
+## T6 — Per-key observability 🔶 (started 2026-12-22; design nod ruled 2026-12-22, Alex — D13; built 2026-12-22; the doctrine review running, no PR yet)
 
-**Type** build · **Branch** `—` · **Started** 2026-12-22 · **Blocked by** —
+**Type** build · **Branch** `e10-t6-observability` (cut from main `a2529d9`) · **Started** 2026-12-22 · **Blocked by** —
 
 *Unblocked 2026-12-22 by T5's merge (PR #43, merge `781c9e7`). Started the same day (Alex: "close T5 and start the T6 nod"):
 its design nod (D13) being posed, not ruled; the branch to be cut at the build.* ~~Blocked by T5.~~
+*Nod ruled 2026-12-22 (Alex — R1–R7 below); built the same day on `e10-t6-observability`.*
 
 **What it is (D42 / R10):** Grafana is the admin's. A **per-stream metric** labelled user,
 environment/source, market and instance; **the launcher's health** — children up, restarts per key.
@@ -608,12 +609,50 @@ restarts) and a **lookup** (by user, key or market). **One healthchecks.io check
 (D33's dead-man ping); per-key liveness lives in Grafana. Dashboards as code in `deploy/grafana`,
 `DashboardsTest`'s contract extended to both.
 
-**For the nod:** the labels' cardinality against Grafana Cloud's 10,000-series free tier (591 in use at
-the one-month review); whether the existing operations and domain dashboards fold into the new two or
-stay beside them; the children's own pings (none — R10: one check, for the launcher).
+**For the nod** *(held 2026-12-22 — the rulings follow: the cardinality R1, R2 and R4, the dashboards R3, the pings R5)*: the
+labels' cardinality against Grafana Cloud's 10,000-series free tier (591 in use at the one-month review); whether the existing
+operations and domain dashboards fold into the new two or stay beside them; the children's own pings (none — R10: one check, for
+the launcher).
 
 **Tests:** `DashboardsTest` pins each new dashboard's variables and queries (mutation: drop a label from
 a query → red); every new series pre-registered at zero (B29's rule).
+
+**The nod (ruled 2026-12-22)** (D13; Alex: "agree with all, go ahead" — R1–R7):
+
+- **R1 — A `key` label on every collector series**, beside user, source and market — no new series (one key is one process); the
+  lookup's handle.
+- **R2 — The launcher's health as metrics:** `tradebench.launcher.children` (a gauge per key and state) and
+  `tradebench.launcher.restarts` (a counter per key), both at zero from a key's appearance (B29); a removed key's series end;
+  ~5 series a key.
+- **R3 — Three dashboards:** an **overview** (new — the landing page), a **lookup** (the domain dashboard reworked: user, key,
+  market), and **operations** kept as the per-process drill-down — D42/R10's two dashboards, plus operations.
+- **R4 — The series budget:** 464 of 10,000 today; ~1,100 projected for `v0.3.0`'s two keys; ~460 for each further two-market
+  key. The overview's usage panel is the check, and the runbook and `deploy/grafana/README.md` say so.
+- **R5 — No new alerts in T6:** the healthchecks.io check covers a key not running (T5's ping); a per-key alert is E9's digest
+  (D30).
+- **R6 — Tests:** `DashboardsTest` pins the new dashboards; the launcher's metrics read through an in-memory OTel reader; the
+  `key` label pinned on every series.
+- **R7 — Ships in `v0.3.0`;** the dashboards are pushed at T8's deploy, not before (carried to §T8).
+
+**Built (2026-12-22)** on `e10-t6-observability`, cut from main `a2529d9`, in two commits:
+- **`f7d8855`** — the code, tests and dashboards: the `key` label on the collector's and the jobs' series (R1); `LauncherMetrics`
+  — the launcher's health per key and state, and its restarts (R2); `collector-overview.json` new, `collector-domain.json`
+  reworked into `collector-lookup.json` (uid `tradebench-collector-lookup`), `collector-operations.json` kept (R3);
+  `DashboardsTest`, `LauncherMetricsTest` and the key-label pins (R6).
+- **`6d7fa89`** — the docs: `deploy/grafana/README.md`, the runbook, `docs/design/tech-notes.md` and the market-data-service
+  component page — the three dashboards, the key label, the launcher's health, the series budget (R4), `v0.3.0`'s push (R7).
+
+Mutation-verified (G5): 33 breaks, every one red — five survived at first and got tests (K3, K4, H9, H10, LM4; `f7d8855`'s message says four) (the assembly's and the daily jobs'
+key wiring; a key's restarts reset on unpark or on its removal — they are never reset; the restarts counter made non-monotonic) — the figures from
+`f7d8855`'s message. A smoke run of the real image (the same message): a key with no file `refused`, a crashing one `backing_off`
+then restarted with its restarts counted; a child's resource carrying its instance and its key. **The doctrine review is running**
+— its verdict not yet recorded; no PR yet.
+
+**Built beyond the nod — for Alex's ruling at the PR:**
+- **Six launcher states, not four:** `running`, `backing_off`, `parked`, `refused`, `stopped`, `stopping` (`Launcher.KeyState`) —
+  `refused` and `stopped` added. With the restarts counter that is **7 launcher series a key**, where R2's ~5 counted four states.
+- **Each child's `OTEL_RESOURCE_ATTRIBUTES` gains `tradebench.key=<key>`,** so its Loki lines filter by key.
+- **The operations dashboard's log panels filter by the picked instance.**
 
 **DoD:** the board row.
 
@@ -705,6 +744,11 @@ folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mount
   one that is not refuses every stream (the whole streams file is rejected; `02bc1d0`).
 - **The container's memory watched at the first night:** `mem_limit: 2g` is unmeasured for two keys archiving at 00:10 (§T5,
   R6's heap as built).
+*(added 2026-12-22 — E10-T6's build, §T6, R7)*:
+- **The three dashboards pushed after the deploy** — `deploy/grafana/collector-overview.json`, `collector-lookup.json` and
+  `collector-operations.json` (the `key` label and the per-key instances exist only from then) — and the old *Collector —
+  domain* (`tradebench-collector-domain`) deleted: the lookup replaces it. Watch the overview's *Metric series in use* panel
+  (R4: ~1,100 projected for two keys; orange past 7,000).
 
 **DoD:** the board row.
 
