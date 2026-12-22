@@ -864,6 +864,10 @@ news day (1–1.5 million NASDAQ ticks) could run it out of memory. `reload-tick
 DuckDB. Memory stays flat whatever the day's size; the Parquet output is unchanged. A stopgap, if needed first: a larger container
 memory limit (the box has 4 GB).
 
+**2026-12-22 — a pointer (Alex, at PR #43; no scope change):** E10-T5's launcher gives each key's child a 512 MB heap, sized for
+this peak; Alex: streaming the archive to R2 in batches should keep memory from capping out — B39 is what would let that heap come
+down later.
+
 ## B40 — The lake benchmark: a month of NASDAQ ticks through DuckDB, before E3's engine
 
 **Captured** 2026-12-15 (the tick-store design session, R4; Alex) · **Likely home** a small spike ticket ahead of E3's backtest
@@ -1055,6 +1059,7 @@ database was missing restarted at 5 s, 10 s. The smoke run also caught the new s
 (the database's host and port) — only the exception's kind is exported now. **Its focused doctrine review failed** (a G1 leak:
 `IgCredentials`' refusal carried the identifier and account id) → fixed in **`8a8ed0b`**, with: a parked key tried again once a
 day (`PARKED_RETRY`, in case it was fixed at IG — one rejected login a day at most, like R7's quarantine cap — **built beyond
-Alex's words, for his veto at the PR**); a streams file a child refuses at its start is a crash (exit 1), never a park; the
-mid-run refusal pinned; a parked key whose file goes missing stays parked; **D27 amended** (exit 78). A re-review of `8a8ed0b`
-is running. **Not merged, not deployed:** it ships with E10-T5 in `v0.3.0` (E10-T8). The entry stays here for its evidence.
+Alex's words; accepted by Alex at the PR, 2026-12-22**); a streams file a child refuses at its start is a crash (exit 1), never a park; the
+mid-run refusal pinned; a parked key whose file goes missing stays parked; **D27 amended** (exit 78). The re-review of `8a8ed0b`
+passed with findings → addressed in **`5c60ea4`** (a key parked on what its child was started with; the park time pinned; the texts
+true); CI green. **Not merged, not deployed:** it ships with E10-T5 in `v0.3.0` (E10-T8). The entry stays here for its evidence.

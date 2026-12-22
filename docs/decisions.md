@@ -405,9 +405,9 @@ footers were dropped — the site generates nav from the tree.
 *Amended 2026-12-21 (E10-T5, B48 — Alex at PR #43: retrying a rejected login forever "seems wrong"): a give-up for
 `fatal_config`, and a start IG refuses or whose settings are refused, exits **78** (`Launcher.EXIT_REFUSED`, EX_CONFIG),
 not 1: the launcher parks that key — never on the back-off; started again once its key file or its streams change — since
-a rejected login retried risks the key (broker playbook §1.6). *Proposed with it, awaiting Alex's veto at PR #43 (built
-beyond his words): a parked key also tried again once a day, in case it was fixed at IG — one rejected login a day at
-most, as R7 caps a quarantine's retry.* Every other give-up and crash still
+a rejected login retried risks the key (broker playbook §1.6). A parked key is also tried again once a day, in case it
+was fixed at IG — one rejected login a day at most, as R7 caps a quarantine's retry (built beyond his words; accepted by
+Alex at PR #43, 2026-12-22). Every other give-up and crash still
 exits 1 for the launcher's back-off. A streams file a child refuses at its start is a crash (the launcher had checked it:
 the file changed underneath).*
 
