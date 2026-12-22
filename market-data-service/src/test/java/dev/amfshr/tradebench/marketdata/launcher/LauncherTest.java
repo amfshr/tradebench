@@ -766,6 +766,46 @@ class LauncherTest {
     }
 
     @Test
+    void aKeyReAddedWhileItsOldChildStillLetsGoWaitsForItNeverCountingACrash() throws Exception {
+        // the T6 review's pointer: started at once, the new child met the key's lock still held, exited 1 — a false crash
+        launcher.reconcile();
+        FakeChild old = child(LIVE);
+        old.obeysStop = false; // still draining
+        List<UncheckedMarketStream> both = streams;
+        streams = List.of(both.getFirst());
+        launcher.reconcile();
+        streams = both;
+
+        launcher.reconcile();
+        advance(Duration.ofSeconds(1));
+        assertEquals(2, started.size(), "not while the old one holds the key's lock");
+        assertEquals(at(Launcher.KeyState.STOPPING, 0), launcher.health().get(LIVE));
+        old.exitCode = 143;
+        advance(Duration.ofSeconds(1));
+        assertEquals(3, started.size(), "the moment it let go");
+        assertEquals(at(Launcher.KeyState.RUNNING, 0), launcher.health().get(LIVE), "no crash, no restart");
+    }
+
+    @Test
+    void aKeyReAddedWhileItsOldChildStillLetsGoKeepsThatChildsOwnGrace() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(LIVE);
+        old.obeysStop = false; // never stops
+        List<UncheckedMarketStream> both = streams;
+        streams = List.of(both.getFirst());
+        launcher.reconcile();
+        advance(Launcher.GRACE.minusSeconds(10));
+        streams = both;
+        launcher.reconcile();
+
+        advance(Duration.ofSeconds(10).minusNanos(1));
+        assertFalse(old.killed, "its grace runs from when it was asked to stop, never afresh");
+        advance(Duration.ofNanos(1));
+        assertTrue(old.killed, "killed at its own deadline");
+        assertEquals(3, started.size(), "its successor started then");
+    }
+
+    @Test
     void aChildBeingReplacedIsStoppingUntilItsSuccessorRuns() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);

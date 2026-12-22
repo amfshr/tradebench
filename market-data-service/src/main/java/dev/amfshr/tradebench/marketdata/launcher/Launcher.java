@@ -335,9 +335,19 @@ public final class Launcher {
         launch(child);
     }
 
+    /** A key back in the streams while its old child still lets go of the key's lock waits for it, as a replacement does —
+     * started at once, it would meet the lock held and exit, a crash that never was. */
     private void start(KeyAssignment key) {
         Child child = new Child(key);
         children.put(key.key(), child);
+        for (Leaving gone : List.copyOf(leaving)) {
+            if (gone.key().equals(key.key())) {
+                leaving.remove(gone);
+                child.predecessor = gone.process(); // its grace runs on from when it was asked to stop
+                child.predecessorDeadline = gone.deadline();
+                return;
+            }
+        }
         launch(child);
     }
 
