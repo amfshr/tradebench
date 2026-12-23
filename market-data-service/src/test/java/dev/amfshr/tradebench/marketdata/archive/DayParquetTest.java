@@ -47,6 +47,44 @@ class DayParquetTest {
     }
 
     @Test
+    void aDayStreamedInBatchesIsTheFileOneBatchWouldWrite() throws Exception {
+        // the reference: every row in one batch, then the same COPY — the export as it was before rows were streamed
+        List<ArchivedTick> ticks = new ArrayList<>();
+        for (int i = 0; i < DayParquet.BATCH * 2 + 1; i++) {
+            ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z").plusMillis(i), new BigDecimal("24510.5"),
+                    new BigDecimal(24511 + i % 7), "ig-stream-demo"));
+        }
+        Path reference = dir.resolve("reference.parquet");
+        try (Connection duck = DriverManager.getConnection("jdbc:duckdb:"); Statement s = duck.createStatement()) {
+            s.execute("SET TimeZone = 'UTC'");
+            s.execute(DayParquet.TICKS_TABLE);
+            duck.setAutoCommit(false);
+            try (var insert = duck.prepareStatement("INSERT INTO ticks VALUES (?, ?, ?, ?)")) {
+                for (ArchivedTick t : ticks) {
+                    insert.setObject(1, t.tsUtc().atOffset(java.time.ZoneOffset.UTC));
+                    insert.setBigDecimal(2, DayParquet.exact(t.bid()));
+                    insert.setBigDecimal(3, DayParquet.exact(t.ask()));
+                    insert.setString(4, t.source());
+                    insert.addBatch();
+                }
+                insert.executeBatch();
+            }
+            duck.commit();
+            s.execute("COPY ticks TO '" + reference + "' (FORMAT PARQUET, COMPRESSION ZSTD)");
+        }
+        Path streamed = dir.resolve("streamed.parquet");
+
+        assertEquals(ticks.size(), DayParquet.writeTicks(streamed, ticks::forEach), "every row counted");
+
+        assertTrue(java.util.Arrays.equals(Files.readAllBytes(reference), Files.readAllBytes(streamed)),
+                "byte for byte the file a single batch writes, across two batch boundaries");
+        assertEquals(ticks.size(), DayParquet.countTicks(streamed));
+        List<ArchivedTick> back = new ArrayList<>();
+        assertEquals(ticks.size(), DayParquet.eachTick(streamed, back::add));
+        assertEquals(ticks.getLast().tsUtc(), back.getLast().tsUtc(), "read back in time order");
+    }
+
+    @Test
     void ticksReadBackAsWrittenInTimeOrder() throws Exception {
         // E1-T17: what a restore reloads (D39) — six-decimal prices, microseconds, the source, oldest first
         Path file = dir.resolve("ticks.parquet");

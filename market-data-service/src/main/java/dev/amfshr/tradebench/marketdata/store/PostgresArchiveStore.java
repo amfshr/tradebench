@@ -7,9 +7,14 @@ import java.sql.SQLException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 import javax.sql.DataSource;
 
@@ -17,9 +22,14 @@ import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.marketdata.archive.ArchiveStore;
 import dev.amfshr.tradebench.marketdata.archive.ArchivedBar;
 import dev.amfshr.tradebench.marketdata.archive.ArchivedTick;
+import dev.amfshr.tradebench.marketdata.archive.TickStore;
 
-/** The archive's reads (the day's ticks and bars) and its manifest ({@code archives}), for one user and stream source. */
-public final class PostgresArchiveStore implements ArchiveStore {
+/** The archive's reads (the day's ticks and bars), its manifest ({@code archives}) and the prune's view of the ticks, for
+ * one user and stream source. */
+public final class PostgresArchiveStore implements ArchiveStore, TickStore {
+
+    /** Rows a tick read fetches at a time: the driver streams through a cursor rather than hold the day. */
+    static final int FETCH = 10_000;
 
     private final DataSource dataSource;
     private final short userId;
@@ -42,24 +52,29 @@ public final class PostgresArchiveStore implements ArchiveStore {
     }
 
     @Override
-    public List<ArchivedTick> ticks(String epic, Instant from, Instant to) {
-        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
-                SELECT t.ts_utc, t.bid, t.ask, so.name FROM ticks t JOIN sources so ON so.id = t.source_id
-                WHERE t.user_id = ? AND t.source_id = ? AND t.instrument_id = ? AND t.ts_utc >= ? AND t.ts_utc < ?
-                ORDER BY t.ts_utc, t.id""")) {
-            s.setShort(1, userId);
-            s.setShort(2, streamSourceId);
-            s.setShort(3, instruments.idFor(c, epic));
-            s.setObject(4, Jdbc.utc(from));
-            s.setObject(5, Jdbc.utc(to));
-            List<ArchivedTick> ticks = new ArrayList<>();
-            try (ResultSet r = s.executeQuery()) {
-                while (r.next()) {
-                    ticks.add(new ArchivedTick(r.getObject(1, OffsetDateTime.class).toInstant(), r.getBigDecimal(2),
-                            r.getBigDecimal(3), r.getString(4)));
+    public void eachTick(String epic, Instant from, Instant to, Consumer<ArchivedTick> each) {
+        try (Connection c = dataSource.getConnection()) {
+            short instrumentId = instruments.idFor(c, epic);
+            c.setAutoCommit(false); // the driver keeps a cursor only inside a transaction
+            try (PreparedStatement s = c.prepareStatement("""
+                    SELECT t.ts_utc, t.bid, t.ask, so.name FROM ticks t JOIN sources so ON so.id = t.source_id
+                    WHERE t.user_id = ? AND t.source_id = ? AND t.instrument_id = ? AND t.ts_utc >= ? AND t.ts_utc < ?
+                    ORDER BY t.ts_utc, t.id""")) {
+                s.setFetchSize(FETCH);
+                s.setShort(1, userId);
+                s.setShort(2, streamSourceId);
+                s.setShort(3, instrumentId);
+                s.setObject(4, Jdbc.utc(from));
+                s.setObject(5, Jdbc.utc(to));
+                try (ResultSet r = s.executeQuery()) {
+                    while (r.next()) {
+                        each.accept(new ArchivedTick(r.getObject(1, OffsetDateTime.class).toInstant(), r.getBigDecimal(2),
+                                r.getBigDecimal(3), r.getString(4)));
+                    }
                 }
+            } finally {
+                c.rollback();
             }
-            return ticks;
         } catch (SQLException e) {
             throw new PersistenceException("archive tick read failed", e);
         }
@@ -93,13 +108,37 @@ public final class PostgresArchiveStore implements ArchiveStore {
     }
 
     @Override
-    public void record(String epic, LocalDate day, String kind, String objectKey, long bytes, String sha256) {
+    public Optional<Manifest> manifest(String epic, LocalDate day, String kind) {
         try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
-                INSERT INTO archives (user_id, source_id, instrument_id, kind, covers_date, object_key, bytes, sha256)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+                SELECT object_key, sha256, row_count FROM archives
+                WHERE user_id = ? AND source_id = ? AND instrument_id = ? AND kind = ? AND covers_date = ?""")) {
+            s.setShort(1, userId);
+            s.setShort(2, streamSourceId);
+            s.setShort(3, instruments.idFor(c, epic));
+            s.setString(4, kind);
+            s.setObject(5, day);
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next()) {
+                    return Optional.empty();
+                }
+                long rows = r.getLong(3);
+                Long rowCount = r.wasNull() ? null : rows;
+                return Optional.of(new Manifest(r.getString(1), r.getString(2), rowCount));
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("archives read failed", e);
+        }
+    }
+
+    @Override
+    public void record(String epic, LocalDate day, String kind, String objectKey, long bytes, String sha256, long rowCount) {
+        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
+                INSERT INTO archives (user_id, source_id, instrument_id, kind, covers_date, object_key, bytes, sha256,
+                    row_count)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
                 ON CONFLICT (user_id, source_id, instrument_id, kind, covers_date) DO UPDATE SET
                     object_key = EXCLUDED.object_key, bytes = EXCLUDED.bytes, sha256 = EXCLUDED.sha256,
-                    created_at_utc = now()""")) {
+                    row_count = EXCLUDED.row_count, created_at_utc = now()""")) {
             s.setShort(1, userId);
             s.setShort(2, streamSourceId);
             s.setShort(3, instruments.idFor(c, epic));
@@ -108,9 +147,80 @@ public final class PostgresArchiveStore implements ArchiveStore {
             s.setString(6, objectKey);
             s.setLong(7, bytes);
             s.setString(8, sha256);
+            s.setLong(9, rowCount);
             s.executeUpdate();
         } catch (SQLException e) {
             throw new PersistenceException("archives write failed", e);
         }
+    }
+
+    @Override
+    public Map<String, LocalDate> oldestTickDays() {
+        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
+                SELECT i.epic, (SELECT min(t.ts_utc) FROM ticks t
+                                WHERE t.instrument_id = i.id AND t.source_id = ? AND t.user_id = ?) AS oldest
+                FROM instruments i ORDER BY i.epic""")) {
+            s.setShort(1, streamSourceId);
+            s.setShort(2, userId);
+            Map<String, LocalDate> oldest = new LinkedHashMap<>();
+            try (ResultSet r = s.executeQuery()) {
+                while (r.next()) {
+                    OffsetDateTime at = r.getObject(2, OffsetDateTime.class);
+                    if (at != null) {
+                        oldest.put(r.getString(1), at.withOffsetSameInstant(ZoneOffset.UTC).toLocalDate());
+                    }
+                }
+            }
+            return oldest;
+        } catch (SQLException e) {
+            throw new PersistenceException("the oldest ticks could not be read", e);
+        }
+    }
+
+    @Override
+    public long countTicks(String epic, Instant from, Instant to) {
+        try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
+                SELECT count(*) FROM ticks
+                WHERE user_id = ? AND source_id = ? AND instrument_id = ? AND ts_utc >= ? AND ts_utc < ?""")) {
+            bindRange(s, c, epic, from, to);
+            try (ResultSet r = s.executeQuery()) {
+                r.next();
+                return r.getLong(1);
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("the ticks could not be counted", e);
+        }
+    }
+
+    @Override
+    public void deleteTicks(String epic, Instant from, Instant to, long expected) {
+        try (Connection c = dataSource.getConnection()) {
+            c.setAutoCommit(false);
+            try (PreparedStatement s = c.prepareStatement("""
+                    DELETE FROM ticks
+                    WHERE user_id = ? AND source_id = ? AND instrument_id = ? AND ts_utc >= ? AND ts_utc < ?""")) {
+                bindRange(s, c, epic, from, to);
+                int deleted = s.executeUpdate();
+                if (deleted != expected) {
+                    c.rollback();
+                    throw new IllegalStateException("refused: " + deleted + " ticks would have gone, not the " + expected
+                            + " verified — rolled back");
+                }
+                c.commit();
+            } catch (SQLException | RuntimeException e) {
+                c.rollback();
+                throw e;
+            }
+        } catch (SQLException e) {
+            throw new PersistenceException("the ticks could not be deleted", e);
+        }
+    }
+
+    private void bindRange(PreparedStatement s, Connection c, String epic, Instant from, Instant to) throws SQLException {
+        s.setShort(1, userId);
+        s.setShort(2, streamSourceId);
+        s.setShort(3, instruments.idFor(c, epic));
+        s.setObject(4, Jdbc.utc(from));
+        s.setObject(5, Jdbc.utc(to));
     }
 }

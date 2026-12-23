@@ -41,7 +41,7 @@ class JobsRunnerTest {
             public void record(JobRun run) {
             }
         }, new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
-                log::add), Duration.ofMinutes(5), log::add);
+                log::add)::tick, Duration.ofMinutes(5), log::add);
 
         runner.tick();
 
@@ -75,7 +75,7 @@ class JobsRunnerTest {
             public void record(JobRun run) {
             }
         }, new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1), Duration.ofHours(4)),
-                log::add), Duration.ofMillis(1), log::add);
+                log::add)::tick, Duration.ofMillis(1), log::add);
         assertEquals(false, runner.died(), "not started: nothing has died");
 
         runner.start();

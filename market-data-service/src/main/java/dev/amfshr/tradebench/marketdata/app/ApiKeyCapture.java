@@ -34,7 +34,9 @@ import dev.amfshr.tradebench.ig.stream.LightstreamerTransport;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 import dev.amfshr.tradebench.marketdata.archive.ArchiveLayout;
 import dev.amfshr.tradebench.marketdata.archive.Archiver;
+import dev.amfshr.tradebench.marketdata.archive.Retention;
 import dev.amfshr.tradebench.marketdata.archive.S3ObjectStore;
+import dev.amfshr.tradebench.marketdata.archive.TickPrune;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.heal.Healer;
 import dev.amfshr.tradebench.marketdata.heal.IgHistory;
@@ -131,14 +133,19 @@ final class ApiKeyCapture {
                         Duration.ofSeconds(2)),
                 clock, 720, HEAL_ALLOWANCE_RESERVE));
         CollectorConfig.ArchiveConfig archive = config.archive();
+        PostgresArchiveStore archiveStore = null;
+        S3ObjectStore bucket = null;
         if (archive != null) {
-            PostgresArchiveStore archiveStore = new PostgresArchiveStore(database.dataSource(), user, config.source());
-            phases.add(new Archiver(archiveStore, new S3ObjectStore(archive.endpoint(), archive.region(),
-                    archive.bucket(), archive.accessKeyId(), archive.secretAccessKey()),
-                    new ArchiveLayout(archiveStore.userId(), ArchiveLayout.feedOf(config.source()))));
-            log.accept("daily job: heal, then archive to the configured bucket"); // never its name: an .env value (G1)
+            archiveStore = new PostgresArchiveStore(database.dataSource(), user, config.source());
+            bucket = new S3ObjectStore(archive.endpoint(), archive.region(), archive.bucket(), archive.accessKeyId(),
+                    archive.secretAccessKey());
+            phases.add(new Archiver(archiveStore, bucket,
+                    new ArchiveLayout(archiveStore.userId(), ArchiveLayout.feedOf(config.source())), clock, Retention.PLAYBOOK));
+            log.accept("daily job: heal, then archive to the configured bucket; ticks older than " + Retention.PLAYBOOK.days()
+                    + " days pruned once their archive is read back"); // never the bucket's name: an .env value (G1)
         } else {
-            log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box");
+            log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box and no"
+                    + " tick is pruned");
         }
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
@@ -150,14 +157,34 @@ final class ApiKeyCapture {
                         + " cause: " + cause),
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
-        jobs = new JobsRunner(dailyJobs(capture, jobMetrics(telemetry, epics, phases.stream().map(DayPhase::name).toList()),
-                clock, phases, new PostgresJobRunStore(database.dataSource(), user, config.source(), instance),
-                healStore, log),
-                JobTuning.playbook().wake(), log);
+        JobMetrics jobMetrics = jobMetrics(telemetry, epics, jobNames(phases, archiveStore != null));
+        PostgresJobRunStore runStore = new PostgresJobRunStore(database.dataSource(), user, config.source(), instance);
+        DailyJobs daily = dailyJobs(capture, jobMetrics, clock, phases, runStore, healStore, log);
+        TickPrune prune = archiveStore == null ? null : new TickPrune(archiveStore, archiveStore, bucket,
+                jobMetrics.counting(runStore), clock, JobTuning.playbook(), Retention.PLAYBOOK, log);
+        jobs = new JobsRunner(work(daily::tick, prune == null ? null : prune::tick), JobTuning.playbook().wake(), log);
         // the key's markets kept to its streams file, in place (E10-T4): a look every 30 s, applied on the sweep thread
         streams = new StreamPoller(reconciler(capture, config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
                 log, clock::wallInstant), Sleeper.SYSTEM, log);
         enlist(workers, capture, jobs::died, streams);
+    }
+
+    /** The jobs a key runs — its phases, and the prune when an archive is there to verify against — each one's series
+     * at 0 from the start. */
+    static List<String> jobNames(List<DayPhase> phases, boolean pruning) {
+        List<String> names = new ArrayList<>(phases.stream().map(DayPhase::name).toList());
+        if (pruning) {
+            names.add(TickPrune.NAME);
+        }
+        return names;
+    }
+
+    /** A wake: the daily jobs, then the prune — so a day archived this wake is never pruned unverified. */
+    static JobsRunner.Work work(JobsRunner.Work daily, JobsRunner.@Nullable Work prune) {
+        return prune == null ? daily : () -> {
+            daily.tick();
+            prune.tick();
+        };
     }
 
     /** Opens the key's capture: the database migrated and the lock held before any IG contact, the pipeline composed,

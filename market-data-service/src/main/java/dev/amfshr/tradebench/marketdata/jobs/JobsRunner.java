@@ -18,12 +18,18 @@ public final class JobsRunner {
 
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(
             r -> new Thread(r, "capture-jobs"));
-    private final DailyJobs jobs;
+    /** One wake's work: the daily jobs, then the prune. */
+    @FunctionalInterface
+    public interface Work {
+        void tick() throws InterruptedException;
+    }
+
+    private final Work jobs;
     private final Duration wake;
     private final Consumer<String> log;
     private volatile @Nullable ScheduledFuture<?> schedule;
 
-    public JobsRunner(DailyJobs jobs, Duration wake, Consumer<String> log) {
+    public JobsRunner(Work jobs, Duration wake, Consumer<String> log) {
         this.jobs = jobs;
         this.wake = wake;
         this.log = log;
