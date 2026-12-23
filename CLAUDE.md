@@ -35,7 +35,8 @@ done (PR #42, merged 2026-12-21; ships in `v0.3.0`), and **D45** sets the contro
 nudged, fetches its slice and reconciles; market data read directly); the rest
 of E10 (T4–T7) ships as one release, `v0.3.0` (T8). **E10-T5** — the launcher: one collector process a key, a crash back-off, each child its own key's credentials
 alone (nod R1–R11); a key IG refuses parked, not retried on the back-off (B48) — is done (PR #43, merged 2026-12-22; ships in `v0.3.0`).
-**E10-T6** — per-key observability — started 2026-12-22, its design nod posed. Then T7, and `v0.3.0` (T8).
+**E10-T6** — per-key observability: a `key` label on every collector series, the launcher's health as metrics, three
+Grafana dashboards (overview, lookup, operations) — is done (PR #44, merged 2026-12-23; ships in `v0.3.0`). Then T7, and `v0.3.0` (T8).
 
 ## Read-first order
 

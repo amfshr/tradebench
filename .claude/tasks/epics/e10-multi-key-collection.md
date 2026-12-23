@@ -21,7 +21,7 @@
 > `control-service` is away; no service reads another's control database, not even through views; market data read
 > directly, D17, D43 — T4's reconcile is its first instance; main `f23ec9e`).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 🔶 started 2026-12-22** (unblocked by T5's merge; its design nod ruled 2026-12-22, R1–R7, §T6; built 2026-12-22 on `e10-t6-observability`; the doctrine review passed with findings → addressed; **PR #44 open**, awaiting Alex's review). T7–T8 not started; T7 unblocked. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 ✅ done 2026-12-23** (PR #44, merged by Alex 2026-12-23T10:39:23Z, merge `d7a610e`; its design nod ruled 2026-12-22, R1–R7, §T6; built 2026-12-22 on `e10-t6-observability`; the doctrine review passed with findings → addressed; the five items built beyond the nod accepted by Alex's merge); not deployed — ships in `v0.3.0` (T8), its live check and the dashboards' push T8's. T7–T8 not started; T7 unblocked — its nod next. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -594,7 +594,7 @@ landed; the control half is E9-T8's); B47's trigger met. The board's Done histor
 
 **DoD:** the board row.
 
-## T6 — Per-key observability 🔶 (started 2026-12-22; design nod ruled 2026-12-22, Alex — D13; built 2026-12-22; the doctrine review passed with findings → addressed; PR #44 open, awaiting Alex's review)
+## T6 — Per-key observability ✅ (done 2026-12-23 — PR #44, merged by Alex 2026-12-23T10:39:23Z, merge `d7a610e`; not deployed — ships in `v0.3.0`, T8, its live check and the dashboards' push T8's; started 2026-12-22; design nod ruled 2026-12-22, Alex — D13; built 2026-12-22; the five items beyond the nod accepted by Alex's merge)
 
 **Type** build · **Branch** `e10-t6-observability` (cut from main `a2529d9`) · **Started** 2026-12-22 · **Blocked by** —
 
@@ -659,15 +659,22 @@ After the review:
 **Mutation across T6:** 39 breaks — 38 red on assertions, 1 equivalent (W3). **G1:** the pre-commit value check over every
 commit's content; the messages and diff scanned for the production identifiers seen in the session — none (the build session's
 report). **PR #44** opened 2026-12-22 (https://github.com/amfshr/tradebench/pull/44; head `916c873`) — CI green on that head (`build`, `web`,
-GitGuardian); awaiting Alex's review.
+GitGuardian); ~~awaiting Alex's review.~~ *(merged 2026-12-23 — below)*
 
-**Beyond the nod — five items for Alex's ruling at the PR (#44):**
+**Beyond the nod — five items for Alex's ruling at the PR (#44)** *(accepted by his merge 2026-12-23 — below)*:
 - **R3's one row per key as a table, plus two charts** — status lines from Loki, heap per process.
 - **Six launcher states, not four:** `running`, `backing_off`, `parked`, `refused`, `stopped`, `stopping` (`Launcher.KeyState`) —
   `refused` and `stopped` added. With the restarts counter that is **7 launcher series a key**, where R2's ~5 counted four states.
 - **Each child's `OTEL_RESOURCE_ATTRIBUTES` gains `tradebench.key=<key>`,** so its Loki lines filter by key.
 - **The operations dashboard's log panels filter by the picked instance.**
 - **The re-add fix (`916c873`)** — in T5's code, built at Alex's word, above.
+
+**Merged (2026-12-23).** PR #44 (opened 2026-12-22T20:34:33Z), merged by Alex — GitHub stamps 2026-12-23T10:39:23Z — merge
+`d7a610e`; `build`, `web` and GitGuardian green on the head `dc05fca` (the board commit `dc05fca` on top of `916c873`). Every DoD
+item ticked in the PR body but "pushed to the stack and live at T8" — T8's by the nod's own R7, carried to §T8 with T6's deploy
+steps (the three dashboards pushed, the old *Collector — domain* deleted). **The five items beyond the nod** (above) are accepted
+by Alex's merge ("merged #44", 2026-12-23) — he gave no separate words on them; they stand as built, not as ruled in words. The
+board's Done history entry is tagged E10-T6.
 
 **DoD:** the board row.
 
@@ -720,7 +727,9 @@ culled day refused, never an empty file written over a full one (mutation: drop 
 
 ## T8 — Release `v0.3.0` ⬜
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T6
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T7
+
+*T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19).* ~~Blocked by T6.~~
 
 **What it is:** the epic proven on production. Two keys live — e.g. the platform demo key and a second
 key (which one is Alex's call); a market added mid-session on a running key with the other markets'
@@ -737,6 +746,10 @@ moved to this ticket — T4 is live when `v0.3.0` is deployed and checked (the b
 
 **E10-T5's live check carried here** *(added 2026-12-22 — T5 merged, PR #43, merge `781c9e7`)*: T5 has no deploy of its own
 (its R9) — T5 is live when `v0.3.0` is deployed and checked (the board row's DoD); its deploy steps are below.
+
+**E10-T6's live check carried here** *(added 2026-12-23 — T6 merged, PR #44, merge `d7a610e`)*: T6's DoD item "pushed to the
+stack" moved here by its R7 — T6 is live when `v0.3.0` is deployed, its three dashboards pushed and the old domain dashboard
+deleted (the deploy steps below), and checked (the board row's DoD).
 
 **Deploy steps carried here** *(added 2026-12-20 — E10-T4's R2, built in `7dcfe8b`)*: move the box's `streams.yaml` into the
 folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mounted read-only, so live edits arrive) and change
