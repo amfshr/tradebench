@@ -21,7 +21,7 @@
 > `control-service` is away; no service reads another's control database, not even through views; market data read
 > directly, D17, D43 — T4's reconcile is its first instance; main `f23ec9e`).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 ✅ done 2026-12-23** (PR #44, merged by Alex 2026-12-23T10:39:23Z, merge `d7a610e`; its design nod ruled 2026-12-22, R1–R7, §T6; built 2026-12-22 on `e10-t6-observability`; the doctrine review passed with findings → addressed; the five items built beyond the nod accepted by Alex's merge); not deployed — ships in `v0.3.0` (T8), its live check and the dashboards' push T8's. T7–T8 not started; T7 unblocked — its nod next. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 ✅ done 2026-12-23** (PR #44, merged by Alex 2026-12-23T10:39:23Z, merge `d7a610e`; its design nod ruled 2026-12-22, R1–R7, §T6; built 2026-12-22 on `e10-t6-observability`; the doctrine review passed with findings → addressed; the five items built beyond the nod accepted by Alex's merge); not deployed — ships in `v0.3.0` (T8), its live check and the dashboards' push T8's. **T7 🔶 started 2026-12-23** (tick retention — its design nod ruled 2026-12-23, R1–R8, §T7: 14 days in Postgres, a day pruned only once its archive is verified, row deletes not partitions (the partition model backlog B49), the re-archive guards, B39 folded in; the rule to be recorded as D46; built on `e10-t7-tick-retention`); T8 not started. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -678,9 +678,13 @@ board's Done history entry is tagged E10-T6.
 
 **DoD:** the board row.
 
-## T7 — Tick retention in Postgres ⬜ (unblocked 2026-12-14 — T2 done)
+## T7 — Tick retention in Postgres 🔶 (started 2026-12-23; design nod ruled 2026-12-23, Alex — D13, R1–R8: 14 days in Postgres, row deletes not partitions, B39 folded in; unblocked 2026-12-14 — T2 done)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `e10-t7-tick-retention` (cut from main `801dfbc`) · **Started** 2026-12-23 · **Blocked by** —
+
+*Started 2026-12-23; its design nod (D13) posed and ruled the same day (Alex: "okay i accept the recommendations", then, after
+an explanation of partitions against row deletes, "build it with row deletes, add the partition backlog item" — R1–R8 below).
+The partition model captured as backlog **B49**; **B39** folded in (R5). Built on `e10-t7-tick-retention`.*
 
 **What it is (B33):** decide and build how long ticks stay in Postgres. Measured 2026-12-13 on the box:
 the database 1,192 MB, ticks 1,175 MB (98.6%), about 175 bytes a tick, growing about 0.6 GB a month for
@@ -712,12 +716,40 @@ out at the nod:**
    one holding fewer ticks (fail closed, P9).
 3. **Cull only what is verifiably archived:** the day's `archives` row present, the object in R2 with a matching
    checksum, the day older than the window — otherwise kept, and said so.
-4. **Postgres does not return space after a `DELETE`** (dead rows are reused, never handed back). Partition `ticks` by
-   day or week so a cull drops a partition — instant, the space freed. A migration, so the nod rules it.
+4. **Postgres does not return space after a `DELETE`** (dead rows are reused, never handed back). ~~Partition `ticks` by
+   day or week so a cull drops a partition — instant, the space freed. A migration, so the nod rules it.~~ *Superseded
+   2026-12-23 by R3 (Alex: "build it with row deletes"):* each collector prunes its own key's rows with the rights it already
+   has; partitioning needs owner (DDL) rights, a day's partition is all-or-nothing across keys, and it migrates the biggest
+   table — so retention as one database-level job waits for a home for that job (backlog **B49**). With row deletes the space is
+   reused, not returned: the disk plateaus at ~2–3 GB.
 
-**Its design nod comes first** — it changes what the database holds. **For the nod:** the window (~14 days, above); that a
-day is pruned only once its archive is verified present (fail closed, P9); how the prune runs (the daily
+**Its design nod comes first** — it changes what the database holds. **For the nod** *(held 2026-12-23 — the rulings follow:
+the window R1, the verification and the prune's `job_runs` row R2, partitions R3, the decision entry R8)*: the window (~14 days,
+above); that a day is pruned only once its archive is verified present (fail closed, P9); how the prune runs (the daily
 job, its own `job_runs` row); whether the rule is a decision entry (Alex's call).
+
+**The nod (ruled 2026-12-23)** (D13; Alex: "okay i accept the recommendations", then "build it with row deletes, add the
+partition backlog item" — R1–R8):
+
+- **R1 — 14 days of ticks in Postgres.** A UTC day is pruned once it is more than 14 days old — the edge exact. The archive's
+  last possible re-run is 7 days after a day (the daily jobs' look-back), so the window leaves a week's margin.
+- **R2 — Prune only what is verifiably archived,** per key's market-day: the manifest row present; the ticks file downloaded
+  from the bucket; its SHA-256 equal to the manifest's; its row count equal to Postgres's for that market-day; the market-day's
+  rows deleted in one transaction. Otherwise kept, and loud (P9). Each prune its own `job_runs` row (`prune`). The archive
+  token may need read access — checked at the build and the deploy (§T8).
+- **R3 — Row deletes, not partitions.** Each collector prunes its own key's rows with the rights it has; no migration of the
+  `ticks` table; the disk plateaus at ~2–3 GB (space reused, not returned to the OS). This reverses the lean of fault 4
+  above; the partition model is backlog **B49**.
+- **R4 — The re-archive guards:** the archive refuses a day older than the window, and refuses to replace a ticks file with
+  one holding fewer rows. The manifest gains a row count — a migration, backfilled from past `job_runs` details.
+- **R5 — B39 folded in:** the archive streams rows from Postgres in batches into DuckDB; `reload-ticks` and the prune's count
+  read Parquet the same way; memory flat. The child heap is re-measured at T8 before any change (§T8).
+- **R6 — The second copy:** the R4 guards; a fresh home mirror (`scripts/r2-mirror.sh`) as a T8 deploy step, before the first
+  prune runs (§T8); B41 (the automated mirror) recommended soon after.
+- **R7 — A restore reloads the window's 14 days,** not everything; older days stay in the lake (DuckDB, D43).
+- **R8 — The rule recorded as D46.**
+
+**Out of scope (the nod):** partitioning (B49), B41, lowering the heap.
 
 **Tests:** a day inside the window kept; a day outside it pruned only when its archive is present, kept
 (and loud) when not (failure-mode, mutation: skip the archive check → red); the window's edge exact; a re-archive of a
@@ -729,7 +761,8 @@ culled day refused, never an empty file written over a full one (mutation: drop 
 
 **Type** ops · **Branch** `—` · **Started** — · **Blocked by** T7
 
-*T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19).* ~~Blocked by T6.~~
+*T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19) — started 2026-12-23,
+its nod ruled.* ~~Blocked by T6.~~
 
 **What it is:** the epic proven on production. Two keys live — e.g. the platform demo key and a second
 key (which one is Alex's call); a market added mid-session on a running key with the other markets'
@@ -777,6 +810,13 @@ folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mount
   `collector-operations.json` (the `key` label and the per-key instances exist only from then) — and the old *Collector —
   domain* (`tradebench-collector-domain`) deleted: the lookup replaces it. Watch the overview's *Metric series in use* panel
   (R4: ~1,100 projected for two keys; orange past 7,000).
+*(added 2026-12-23 — E10-T7's nod, §T7)*:
+- **A fresh home mirror before the first prune runs** (R6) — `scripts/r2-mirror.sh` run to the home drive, so the lake has a
+  second copy before Postgres stops holding old days.
+- **The archive token's read access checked** (R2) — the prune downloads each ticks file to verify it; checked at the build
+  and again on the box.
+- **The child heap re-measured before any change** (R5) — the streamed archive should keep it flat; the 512 MB stays until
+  measured.
 
 **DoD:** the board row.
 
