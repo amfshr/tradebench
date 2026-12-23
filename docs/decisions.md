@@ -813,3 +813,20 @@ an API owns its rules in one place. The outbox closes the gap between a save and
 reconciles make the messages safe to lose or repeat. Alex, 2026-12-20: "the putting in the effort to maintain contract
 and client in the controller service and using get requests will be better than allowing other apps to have read
 permissions on other dbs via VIEWs". Extends D31, D32; the endpoints, the outbox and the message format are E9's design.
+
+## D46 — Postgres keeps 14 days of ticks; the lake is the tick record and the only long-term copy; a day is pruned only once its file is read back and checked — **Accepted** (2026-12-23, Alex)
+
+**The window:** 14 UTC days of ticks stay in Postgres; a day older than that is pruned, its bars, gaps and events kept.
+The daily jobs re-archive a day for at most 7 days after it, so a week separates the last possible re-archive from the
+prune. **Pruned only once verified:** each key's collector prunes its own market-days — the manifest's ticks file
+fetched from the bucket, its SHA-256 the manifest's, its tick count the database's, then deleted in one transaction
+that refuses any other count; any failed check keeps the day and says so (P9). **Row deletes, not partitions:** each
+key owns its rows and needs no new rights; the disk stops growing rather than shrinking, at a few GB. Partitioning by
+day, with retention as one database-level job, is the model for many keys (backlog B49). **Guards against an
+overwrite:** the archive refuses a day past the window and a ticks file holding fewer rows than the lake's
+(`archives.row_count`). **A restore** reloads the window, not every day; older days are read from the lake with DuckDB
+(D43). **The second copy** is the home mirror, refreshed before the first prune and kept by habit (B41). **Why:** since
+D39 the Parquet archive is the tick record and `reload-ticks` is proven on production, so Postgres needs only the days
+the jobs still work on; NASDAQ grew the ticks table by ~120 MB a weekday. Alex, 2026-12-13: "it seems fine to have the
+most recent week or two, and cull the rest once it is in the bucket"; 2026-12-23: "build it with row deletes, add the
+partition backlog item". Amends D39. Epic E10, T7.

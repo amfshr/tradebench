@@ -243,7 +243,7 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres \
   rclone copy "lake:$TRADEBENCH_ARCHIVE_BUCKET" /var/backups/tradebench/lake --include 'user=*/**' )
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml run --rm --no-deps -e TRADEBENCH_KEY=platform-demo \
     -e JAVA_OPTS=-Xmx512m -v /var/backups/tradebench/lake:/lake:ro --entrypoint /opt/market-data-service/bin/reload-ticks \
-    market-data /lake IX.D.DAX.DAILY.IP <first archived day> <last archived day>
+    market-data /lake IX.D.DAX.DAILY.IP <14 days before today> <last archived day>
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 
@@ -252,7 +252,9 @@ stream for the key named (`-e TRADEBENCH_KEY=…`, the key whose market it is) n
 given, since the container's own `JAVA_OPTS` is the launcher's (an invalid streams file refuses it
 too); naming its own entrypoint skips
 the OpenTelemetry agent, so a restore's lines never pass for the collector's in Grafana. `reload-ticks` prints a line a day — archived, inserted, now in the database — and exits non-zero naming any day that
-came back short; run it again safely (a tick already there is skipped). One market per run. **What a restore cannot
+came back short; run it again safely (a tick already there is skipped). One market per run. **Reload the window only:**
+Postgres keeps 14 days of ticks (D46) — a day reloaded older than that is pruned again the next wake once it checks
+against its file, so reloading it only costs time; older days are read from the lake with DuckDB. **What a restore cannot
 bring back:** ticks after the last archived day — up to the dump's 02:30 on the dump's day are in neither copy (D39's
 accepted cost), and everything after the dump was taken. The heal refills those minutes as bars, up to seven days
 back (Field Manual chapter 12); ticks have no history at IG.
@@ -277,6 +279,7 @@ collector came back (§2).
 |---|---|---|
 | healthchecks.io alarming, the box unreachable | the box or its network is down | Hetzner's console: status, the server's console, a reboot; the restart policy brings the stack back |
 | alarming, the box up, the container restarting | the collector exits (`FEED_DEAD`, a config refusal) | `logs market-data` — the `FATAL:` line says why; a config refusal names the variable |
+| an `ERROR jobs: prune … failed — its N ticks kept: …` line (a `failed` `prune` row) | a day past the 14-day window could not be checked against its archived file, so its ticks stay | the line says which check: no manifest row (the day was never archived — archive it while it is in the look-back, or leave it), the file could not be fetched (the archive key needs read access as well as write), its digest or its count differs (the lake's file is suspect — compare it with the home mirror before anything else). It retries on the jobs' back-off; nothing is deleted until every check passes |
 | a `job_runs` row `failed` | a heal or an archive failed | its `detail` says why (`error`) and, for a heal that failed part-way, what it had already healed and spent; it retries on its own (1 h, then doubling) — act only if it keeps failing |
 | a `WARN ` or `ERROR ` line — on the console, or in the operations dashboard's *Warnings and errors* panel | the collector said something needs a look (D37) | read the line — it names what failed; an `ERROR ` is work lost or not recoverable on its own, a `WARN ` something degraded that the collector is riding out |
 | no `job_runs` row for yesterday | the daily job never ran | the collector was down past 00:10 UTC, or the jobs thread died (an `ERROR jobs runner died` line, repeated every heartbeat) — restart the collector; the job catches up |

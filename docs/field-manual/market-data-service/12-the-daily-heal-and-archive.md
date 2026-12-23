@@ -5,14 +5,16 @@ collector looks back at what it recorded, fills the 1-minute bars it missed from
 and writes the day off the box as two Parquet files. This chapter is how that works, what it
 decides, and how to read what it did. Everything here is true of the code as built in E1-T6.
 
-## 1. Two jobs, one runner
+## 1. Three jobs, one runner
 
 **The heal** fills missing 1-minute bars from IG's REST history. It cannot fill ticks: IG's REST
 API has no tick history, so ticks are stream-only and the heal never claims otherwise. **The
 archive** writes a market's day as Parquet into a bucket off the box: an offsite copy that
-survives the server, and a backtest-ready file that needs no database to read.
+survives the server, and a backtest-ready file that needs no database to read. **The prune**
+deletes a market-day's ticks from Postgres once the day is older than 14 days and its archived
+file has been read back and checked (§6a): the lake is the tick record (D43, D46).
 
-Both run on one plain scheduled executor inside the collector's own process, the `capture-jobs`
+All three run on one plain scheduled executor inside the collector's own process, the `capture-jobs`
 thread (`jobs.DailyJobs`, `jobs.JobsRunner`). There is no Spring and no extra process (D6 amended
 2026-10-15). Every attempt of every phase writes one `job_runs` row, clean or failed: the row's
 absence is the alarm.
@@ -184,11 +186,44 @@ immutable id, never the name. The feed is the capture that wrote the files (`ig-
 into `archives` — only after the file landed, so a row always names an object that exists. A re-run
 replaces both. A day with nothing recorded archives nothing, and its row says so.
 
+**Never a whole day on the heap.** The ticks are read from Postgres through a cursor, 10,000 rows
+at a time, and handed to DuckDB in batches of 10,000; DuckDB holds the day in its own memory, outside
+Java's. A 1.5-million-tick day archives under a 160 MB heap — the same day ran the old export, which
+built the day as a Java list, out of memory.
+
+**Two refusals guard the lake.** Once a day's ticks are pruned, the database holds none of them, and
+an archive re-run would write a near-empty file over the real one. So the archive refuses a day older
+than the 14-day window, and refuses to replace a ticks file with one holding fewer rows than the
+manifest says the lake's file has (`archives.row_count`, counted for every object written; rows from
+before the count were given the count their run reported). Either refusal is a failed run, and the
+lake's file stays.
+
 **Switching it on:** the archive runs only when all five `TRADEBENCH_ARCHIVE_*` variables are set
 (endpoint, region, bucket, access key, secret). With none, the daily job heals only and says so at
 boot. With some, the collector refuses to start: half a bucket configuration is a mistake. The
 bucket's provider is chosen at E1-T7; the code speaks the S3 protocol, so R2, AWS S3, Google Cloud
 Storage, Backblaze and Hetzner all work.
+
+## 6a. The prune
+
+`archive.TickPrune` runs after the daily jobs each wake. For each of the key's markets it walks the
+UTC days of ticks older than the window (`archive.Retention`: today less 14 days is the oldest day
+kept), and for each day that has ticks:
+
+1. reads the manifest's row for the day's ticks file;
+2. downloads that file from the bucket (a few MB; R2 charges nothing to read);
+3. checks its SHA-256 is the manifest's;
+4. counts its ticks with DuckDB, and checks the count is the database's for that market-day;
+5. deletes the market-day's ticks in one transaction that rolls back unless exactly that many went.
+
+Anything else keeps the day's ticks: a failed `prune` run in `job_runs`, an `ERROR` line naming
+why, and another try on the jobs' back-off (an hour, doubling). Each key prunes its own ticks only,
+so a failing key's days never hold another's. Postgres reuses the space a delete frees rather than
+handing it back, so the database stops growing at about its size when the prune began; partitioning
+the table by day is the model for many keys (backlog B49).
+
+A restore reloads the window's 14 days, not every day (runbook §6); older days are read from the
+lake with DuckDB.
 
 ## 7. Reading what it did
 
@@ -201,12 +236,15 @@ FROM job_runs WHERE covers_date >= current_date - 2 ORDER BY started_utc;
 SELECT gap_from_utc, gap_to_utc, missing_minutes, heal_outcome
 FROM bar_gaps WHERE gap_from_utc >= current_date - 2 ORDER BY gap_from_utc;
 
--- what is off the box
-SELECT kind, covers_date, object_key, bytes FROM archives ORDER BY covers_date DESC, kind;
+-- what is off the box, and how many rows each file holds
+SELECT kind, covers_date, object_key, bytes, row_count FROM archives ORDER BY covers_date DESC, kind;
+
+-- what the prune did, and any day it kept
+SELECT covers_date, status, detail FROM job_runs WHERE job_name = 'prune' ORDER BY started_utc DESC LIMIT 20;
 ```
 
 A heal row's `detail` says how many minutes were expected and missing, how many runs were asked,
 how many minutes IG filled, the points spent and the allowance left. An archive row's says how many
-ticks and bars it wrote and their bytes.
+ticks and bars it wrote and their bytes. A prune row's says how many ticks went, or why they were kept.
 
 Chapter 11 §8 is the evening check that reads these by hand until the operator console (E9) does.
