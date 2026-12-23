@@ -971,14 +971,21 @@ today `market_data.users` is the owner dimension only — `id smallint` identity
 - **Until then, one row.** No second user is inserted by hand before this is ruled, so the ids the session adopts start
   from a single, known row.
 
-## B46 — The code's package structure: grouped by what sits together, domain apart from services
+## B46 — Readable code: the packages, the oversized classes, the comments and the names — a clean-up release of its own
 
 **Captured** 2026-12-19 (Alex, after reading E10-T10's code: "there is not much depth in the structure, it's quite flat and records
 and domains are amidst the services … the code file structure is not that readable in terms of what sits together … to me the
 resilience belt should be a package with the various components as sub packages and domain objects being separated … a rethink
-might be worth it … it's quite invasive") · **Likely home** a design session (D13), then a mechanical move of its own · **Trigger**
-E10-T8 done — open, not on the board · **Relates to** D13 · E10-T4, E10-T5 (they rewrite `supervise` and `app`) · E10-T8 (`v0.3.0`) ·
-E9-T8 (`control-service` consumes `core`'s shared contract) · `docs/field-manual/`, `docs/design/` (they cite code paths)
+might be worth it … it's quite invasive") · **widened** 2026-12-23 from packages to readable code (Alex: "i feel like the code is
+quite messy and hard to understand and i think we need to do a refactor and clean up", then "yes widen B46") · **Likely home** a
+design session (D13), then mechanical moves, in a release of its own — no behaviour change · **Trigger** E10-T8 done and `v0.3.0`
+live and settled a few days; before E9-T8 (ruled 2026-12-23, below) — open, not on the board · **Relates to** D13 · E10-T4, E10-T5
+(they rewrote `supervise` and `app`) · E10-T8 (`v0.3.0`) · E9-T8 (`control-service` consumes `core`'s shared contract; it rewrites
+`StreamSource`, the launcher and `app`) · `docs/field-manual/`, `docs/design/` (they cite code paths)
+
+**What:** readable code, in four parts. **Ask Alex at the session which of the four felt hardest** — he has not said yet.
+
+**1. Packages (as captured 2026-12-19)**
 
 **Today** (counted on E10-T10's branch): `market-data-service`'s `marketdata` is 11 flat packages — `app` 10 files, `archive` 9,
 `coverage` 2, `events` 8, `heal` 12, `ingest` 4, `jobs` 9, `metrics` 3, `store` 18, `streams` 4, `supervise` 16. `supervise` (the
@@ -986,7 +993,7 @@ resilience belt) holds its pure cores, its impure shell, its value types and its
 adapter for every feature plus the lock and the database; value records (`StreamState`, `ServiceEvent`, `JobRun`, `OpenGap`…) sit
 beside the services that use them.
 
-**What:** a design session first (D13) — survey the paradigms (package-by-layer; package-by-feature; hexagonal ports and adapters,
+**The packages' part:** a design session first (D13) — survey the paradigms (package-by-layer; package-by-feature; hexagonal ports and adapters,
 with domain/application/adapter sub-packages; Java modules, `module-info`, as an enforced boundary) and rule a target map for every
 module (`core`, `ig-client`, `market-data-service`); then a mechanical move, no behaviour change, optionally with an ArchUnit-style
 test so the boundaries hold.
@@ -1022,9 +1029,30 @@ marketdata/
   db/         the database, migrations, the lock
 ```
 
-**When** (Claude's recommendation, Alex to rule): after E10 closes (T8, `v0.3.0` — the collector's functionality complete for
-multi-user) and **before E9-T8**, when `control-service` starts consuming `core`'s shared contract. Not mid-E10: T4 and T5 rewrite
-`supervise` and `app`, and the move would collide with them. Interim rule: T4's and T5's new classes take a shape the session can keep.
+**2. Oversized classes**
+
+Counted 2026-12-23 on main `d7a610e` (`market-data-service`'s main code): `supervise/Supervisor` 680 lines,
+`store/PostgresHealStore` 519, `launcher/Launcher` 453 (its state machine, process control and health in one), `ingest/Pump` 426,
+`supervise/IgStreamControl` 384, `app/ApiKeyCapture` 345 (still the wiring for everything). How each splits is the session's, after the
+package map.
+
+**3. Comments that narrate history instead of explaining**
+
+248 lines of `market-data-service`'s main code cite a ticket or decision (E10-T4, B29, R3…) — counted 2026-12-23 on `d7a610e`; the
+exact figure turns on what the count takes as a citation. The history belongs in the commits, the board and the docs; a comment says
+only what the code cannot — Alex's standing preference: sparse comments, contracts in javadoc, inline only for invisible constraints.
+Claude's own writing habit: **to stop in new code now**, not only at the clean-up.
+
+**4. Names written as sentences**
+
+Names that read as sentences — test method names especially — are hard to scan. The convention is the session's to rule.
+
+**When** — **ruled 2026-12-23** (Claude's recommendation, accepted by Alex's "yes widen B46"): **after E10-T8** (`v0.3.0` live and
+settled a few days) and **before E9-T8** (the control-service fetch), as its own release, no behaviour change. Not before `v0.3.0`:
+a structural change under four bundled tickets would make a bad deploy undiagnosable. Not after E9-T8: that ticket rewrites
+`StreamSource`, the launcher and `app` — better written into the new structure — and it needs the `core` boundary this item draws.
+*(Was, 2026-12-19: after E10 closes and before E9-T8; not mid-E10, as T4 and T5 rewrote `supervise` and `app` — interim rule, their
+new classes take a shape the session can keep.)*
 
 **Versioning:** an internal move changes no deployable contract (env, schema, lake layout, wire), so under semantic versioning it is
 not a major bump; the project is at `0.x`, and a `1.0.0` is better reserved for a product milestone (e.g. multi-user collection with
