@@ -74,7 +74,7 @@ public final class TickPrune {
             return new JobRun(NAME, day, started, clock.wallInstant(), true, detail);
         } catch (InterruptedException e) {
             throw e;
-        } catch (Exception e) {
+        } catch (Exception | LinkageError e) { // a DuckDB that will not load is this day's failure, never the runner's end
             if (Thread.currentThread().isInterrupted()) {
                 throw new InterruptedException("stopped during " + NAME);
             }

@@ -79,7 +79,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aDayPastTheWindowIsPrunedOnceItsFileAgreesAndTheEdgeDayIsKept() throws Exception {
+    void prunesPastTheWindowAndKeepsTheEdge() throws Exception {
         day(DAX, PAST, 3, 3);
         day(DAX, EDGE, 4, 4);
 
@@ -91,7 +91,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aDayWithNoArchiveRecordedKeepsItsTicksAndSaysSo() throws Exception {
+    void keepsADayNeverArchived() throws Exception {
         day(DAX, PAST, 3, null);
 
         prune.tick();
@@ -100,7 +100,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aFileWhoseDigestIsNotTheManifestsKeepsTheTicks() throws Exception {
+    void keepsOnADigestMismatch() throws Exception {
         day(DAX, PAST, 3, 3);
         String key = manifests.rows.get(DAX + " " + PAST).objectKey();
         bucket.objects.get(key)[0] ^= 1; // corrupted in the bucket
@@ -111,7 +111,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aFileHoldingFewerTicksThanTheDatabaseKeepsThem() throws Exception {
+    void keepsWhenTheFileHoldsFewer() throws Exception {
         day(DAX, PAST, 3, 2); // a tick written after the day was archived
 
         prune.tick();
@@ -120,7 +120,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aFileHoldingMoreTicksThanTheDatabaseKeepsThemToo() throws Exception {
+    void keepsWhenTheFileHoldsMore() throws Exception {
         day(DAX, PAST, 3, 4);
 
         prune.tick();
@@ -129,7 +129,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aBucketThatCannotBeReadKeepsTheTicks() throws Exception {
+    void keepsWhenTheBucketFails() throws Exception {
         day(DAX, PAST, 3, 3);
         bucket.failing = true;
 
@@ -139,7 +139,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aFailedDayIsTriedAgainOnTheJobsBackOffNotEveryWake() throws Exception {
+    void retriesOnTheJobsBackOff() throws Exception {
         day(DAX, PAST, 3, 3);
         bucket.failing = true;
         prune.tick();
@@ -155,7 +155,7 @@ class TickPruneTest {
     }
 
     @Test
-    void aDayWithNoTicksHasNothingToPruneAndIsNoRun() throws Exception {
+    void skipsADayWithNoTicks() throws Exception {
         day(DAX, LocalDate.of(2026, 12, 6), 2, 2);
         day(DAX, LocalDate.of(2026, 12, 7), 0, null); // a Saturday
         day(DAX, PAST, 3, 3);
@@ -167,7 +167,7 @@ class TickPruneTest {
     }
 
     @Test
-    void eachMarketIsPrunedOnItsOwnAndOnesFailureLeavesTheOther() throws Exception {
+    void marketsPruneApart() throws Exception {
         day(DAX, PAST, 3, null);
         day(NDX, PAST, 5, 5);
 
@@ -176,6 +176,55 @@ class TickPruneTest {
         assertEquals(List.of(NDX + " " + PAST + " 5"), ticks.deleted);
         assertEquals(List.of("prune " + DAX + " " + PAST + " failed", "prune " + NDX + " " + PAST + " succeeded {\"ticks\":5}"),
                 runs.summary());
+    }
+
+    @Test
+    void laterDaysPrunePastAFailedOne() throws Exception {
+        day(DAX, LocalDate.of(2026, 12, 7), 2, null);
+        day(DAX, PAST, 3, 3);
+
+        prune.tick();
+
+        assertEquals(List.of(DAX + " " + PAST + " 3"), ticks.deleted);
+    }
+
+    @Test
+    void aDuckDbThatWillNotLoadFailsTheDayNotTheRunner() throws Exception {
+        day(DAX, PAST, 3, 3);
+        bucket.thrown = new NoClassDefFoundError("org/duckdb/DuckDBNative");
+
+        prune.tick();
+
+        assertKept("DuckDBNative");
+    }
+
+    @Test
+    void aShutdownMidPruneIsNoFailure() throws Exception {
+        day(DAX, PAST, 3, 3);
+        bucket.interrupting = true;
+
+        try {
+            org.junit.jupiter.api.Assertions.assertThrows(InterruptedException.class, prune::tick);
+        } finally {
+            Thread.interrupted();
+        }
+        assertTrue(runs.recorded.isEmpty(), "no failed run: the day is due at the next wake, not an hour on");
+        assertTrue(log.stream().noneMatch(l -> l.contains("prune")), log.toString());
+        assertTrue(ticks.deleted.isEmpty());
+    }
+
+    @Test
+    void leavesNoFileBehind() throws Exception {
+        day(DAX, LocalDate.of(2026, 12, 7), 2, 2);
+        day(DAX, PAST, 3, 4); // kept: its file is fetched and checked all the same
+
+        prune.tick();
+
+        assertEquals(2, bucket.fetched.size());
+        for (Path file : bucket.fetched) {
+            assertFalse(Files.exists(file), "no fetched file left: " + file);
+            assertFalse(Files.exists(file.getParent()), "nor its directory");
+        }
     }
 
     private void assertKept(String why) {
@@ -238,7 +287,10 @@ class TickPruneTest {
 
     private static final class Bucket implements ObjectStore {
         final Map<String, byte[]> objects = new HashMap<>();
+        final List<Path> fetched = new ArrayList<>();
         boolean failing;
+        boolean interrupting;
+        Error thrown;
 
         @Override
         public void put(String key, Path file, String sha256) {
@@ -247,6 +299,14 @@ class TickPruneTest {
 
         @Override
         public void get(String key, Path file) throws IOException {
+            fetched.add(file);
+            if (thrown != null) {
+                throw thrown;
+            }
+            if (interrupting) {
+                Thread.currentThread().interrupt();
+                throw new IOException("interrupted mid-download");
+            }
             if (failing) {
                 throw new IOException("bucket unreachable");
             }

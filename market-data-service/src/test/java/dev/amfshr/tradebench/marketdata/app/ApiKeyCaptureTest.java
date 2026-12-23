@@ -286,7 +286,7 @@ class ApiKeyCaptureTest {
     }
 
     @Test
-    void theJobsPruneOnlyWithAnArchiveAndAlwaysAfterTheDailyJobs() throws Exception {
+    void prunesAfterTheDailyJobsWithAnArchive() throws Exception {
         List<String> ran = new ArrayList<>();
         ApiKeyCapture.work(() -> ran.add("daily"), () -> ran.add("prune")).tick();
         ApiKeyCapture.work(() -> ran.add("daily"), null).tick();

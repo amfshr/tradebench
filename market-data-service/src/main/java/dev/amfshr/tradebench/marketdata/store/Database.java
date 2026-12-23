@@ -23,7 +23,8 @@ import com.zaxxer.hikari.HikariDataSource;
  * connect against a host that drops packets — the lock's heartbeat re-connect, E1-T13 — is bounded by
  * us, not the driver's default) and TCP keep-alive (D29 (2)): a half-open connection must
  * surface as a {@link PersistenceException} the hold can see, never a silent hang in a socket
- * read; our longest statement is a 500-row batch.
+ * read. The longest statements are the prune's delete of one market-day's ticks and the archive's read of them
+ * (a busy day's delete took 0.4 s on a laptop); one that overran would fail and roll back, keeping the day.
  */
 public final class Database implements AutoCloseable {
 

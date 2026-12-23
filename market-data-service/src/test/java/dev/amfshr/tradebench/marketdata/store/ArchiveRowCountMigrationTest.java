@@ -17,7 +17,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 class ArchiveRowCountMigrationTest {
 
     @Test
-    void eachArchivedObjectTakesTheCountOfTheLatestSuccessfulRunOfItsMarketDay() throws Exception {
+    void backfillsFromTheLatestSuccess() throws Exception {
         try (PostgreSQLContainer<?> postgres = new PostgreSQLContainer<>("postgres:16-alpine")) {
             postgres.start();
             Flyway.configure().dataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword())

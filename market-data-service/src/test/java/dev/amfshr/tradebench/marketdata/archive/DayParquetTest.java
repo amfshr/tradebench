@@ -47,8 +47,8 @@ class DayParquetTest {
     }
 
     @Test
-    void aDayStreamedInBatchesIsTheFileOneBatchWouldWrite() throws Exception {
-        // the reference: every row in one batch, then the same COPY — the export as it was before rows were streamed
+    void batchedIsTheSingleBatchFile() throws Exception {
+        // the reference: every row in one batch, then the same COPY
         List<ArchivedTick> ticks = new ArrayList<>();
         for (int i = 0; i < DayParquet.BATCH * 2 + 1; i++) {
             ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z").plusMillis(i), new BigDecimal("24510.5"),

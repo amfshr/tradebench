@@ -3,7 +3,8 @@
 The stream is the collector's main job; this is its second. Every day, for every market, the
 collector looks back at what it recorded, fills the 1-minute bars it missed from IG's REST history,
 and writes the day off the box as two Parquet files. This chapter is how that works, what it
-decides, and how to read what it did. Everything here is true of the code as built in E1-T6.
+decides, and how to read what it did. Everything here is true of the code as built in E1-T6, with the prune and the
+archive's streaming and guards from E10-T7.
 
 ## 1. Three jobs, one runner
 
@@ -211,7 +212,7 @@ UTC days of ticks older than the window (`archive.Retention`: today less 14 days
 kept), and for each day that has ticks:
 
 1. reads the manifest's row for the day's ticks file;
-2. downloads that file from the bucket (a few MB; R2 charges nothing to read);
+2. downloads that file from the bucket (a few MB; R2 charges no egress, and these reads sit well inside its free tier);
 3. checks its SHA-256 is the manifest's;
 4. counts its ticks with DuckDB, and checks the count is the database's for that market-day;
 5. deletes the market-day's ticks in one transaction that rolls back unless exactly that many went.

@@ -811,10 +811,22 @@ folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mount
   domain* (`tradebench-collector-domain`) deleted: the lookup replaces it. Watch the overview's *Metric series in use* panel
   (R4: ~1,100 projected for two keys; orange past 7,000).
 *(added 2026-12-23 — E10-T7's nod, §T7)*:
-- **A fresh home mirror before the first prune runs** (R6) — `scripts/r2-mirror.sh` run to the home drive, so the lake has a
-  second copy before Postgres stops holding old days.
-- **The archive token's read access checked** (R2) — the prune downloads each ticks file to verify it; checked at the build
-  and again on the box.
+- **A fresh home mirror before the deploy** (R6) — `scripts/r2-mirror.sh` run to the home drive, so the lake has a
+  second copy before Postgres stops holding old days. *Before the deploy, not after* (the T7 review's finding 5): the
+  first prune runs on the first wake, ~5 minutes after start, and there is no setting to deploy with it off.
+- **The archive token's read access checked** (R2) — the prune downloads each ticks file to verify it. **Not checked at
+  the build** (no access to the token from the laptop); on the box before the deploy. Without read, every prune fails
+  closed — the day kept, an `ERROR` line a day — so it is safe but does nothing.
+- **Days that can never be pruned, checked before the deploy** — a market-day with ticks past the window and no archived
+  ticks file can no longer be archived (the archive refuses a day past the window), so its ticks stay and its `ERROR`
+  repeats daily. Expected none (every archive since 2026-10-16 succeeded); the query, as the reader role:
+  `SELECT i.epic, t.ts_utc::date, count(*) FROM ticks t JOIN instruments i ON i.id = t.instrument_id WHERE t.ts_utc <
+  current_date - 14 AND NOT EXISTS (SELECT 1 FROM archives a WHERE a.kind = 'parquet_ticks_day' AND a.instrument_id =
+  t.instrument_id AND a.source_id = t.source_id AND a.user_id = t.user_id AND a.covers_date = t.ts_utc::date) GROUP BY 1, 2`.
+  What to do with any it finds is Alex's call (keep them, or a one-off export and delete).
+- **The first wake prunes ~65 market-days in one pass** (2026-10-16 onward, NASDAQ from 2026-12-13): minutes on the jobs
+  thread, a burst of WAL and a long autovacuum of `ticks` after; the disk does not shrink (space is reused). Re-measure a
+  busy day's delete on the box (0.4 s on a laptop).
 - **The child heap re-measured before any change** (R5) — the streamed archive should keep it flat; the 512 MB stays until
   measured.
 

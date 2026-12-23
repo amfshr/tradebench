@@ -88,7 +88,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void theManifestSaysWhereADaysObjectIsItsDigestAndItsRows() {
+    void readsTheManifest() {
         stream.write(bar("2026-10-15T07:00:00Z"));
         LocalDate d = LocalDate.of(2026, 10, 15);
         archive.record(DAX, d, "parquet_ticks_day", "user=1/x/ticks.parquet", 10, "a".repeat(64), 7);
@@ -100,7 +100,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aRowFromBeforeTheCountReadsUnknown() throws Exception {
+    void anOldRowsCountIsUnknown() throws Exception {
         stream.write(bar("2026-10-15T07:00:00Z"));
         LocalDate d = LocalDate.of(2026, 10, 15);
         archive.record(DAX, d, "parquet_ticks_day", "user=1/x/ticks.parquet", 10, "a".repeat(64), 7);
@@ -112,7 +112,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void theOldestTickDayIsEachMarketsOwnAndThisKeysAlone() throws Exception {
+    void oldestTickDayPerMarketForThisKey() throws Exception {
         stream.write(new Tick(DAX, Instant.parse("2026-10-14T23:59:59Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.write(new Tick(DAX, Instant.parse("2026-10-16T08:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.write(new Tick(NDX, Instant.parse("2026-10-15T00:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
@@ -127,7 +127,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aDaysTicksAreCountedAndDeletedAloneAndOnlyAsManyAsVerified() throws Exception {
+    void deletesOnlyTheVerifiedDay() throws Exception {
         stream.write(new Tick(DAX, Instant.parse("2026-10-14T23:59:59.999999Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.write(new Tick(DAX, Instant.parse("2026-10-15T00:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.write(new Tick(DAX, Instant.parse("2026-10-15T23:59:59.999999Z"), BigDecimal.ONE, BigDecimal.TWO));
@@ -148,6 +148,53 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
         archive.deleteTicks(DAX, DAY, to, 2);
         assertEquals(0, archive.countTicks(DAX, DAY, to));
         assertEquals(4, totalTicks(), "the days either side, the other market and the other key's stay");
+    }
+
+    @Test
+    void readsTicksThroughACursor() throws Exception {
+        // the driver streams only inside a transaction with a fetch size: without both it holds the whole day
+        stream.write(new Tick(DAX, Instant.parse("2026-10-15T07:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
+        stream.flush();
+        List<String> seen = new java.util.ArrayList<>();
+        javax.sql.DataSource real = database.dataSource();
+        javax.sql.DataSource watched = proxy(javax.sql.DataSource.class, real, (method, args, result) -> {
+            if (!method.getName().equals("getConnection")) {
+                return result;
+            }
+            java.sql.Connection c = (java.sql.Connection) result;
+            return proxy(java.sql.Connection.class, c, (m, a, r) -> !m.getName().equals("prepareStatement")
+                    || !String.valueOf(a[0]).contains("FROM ticks t") ? r
+                    : proxy(java.sql.PreparedStatement.class, (java.sql.PreparedStatement) r, (sm, sa, sr) -> {
+                        if (sm.getName().equals("executeQuery")) {
+                            seen.add("autocommit " + c.getAutoCommit() + ", fetch "
+                                    + ((java.sql.PreparedStatement) r).getFetchSize());
+                        }
+                        return sr;
+                    }));
+        });
+        List<Object> ticks = new java.util.ArrayList<>();
+
+        new PostgresArchiveStore(watched, "platform", "ig-stream-demo").eachTick(DAX, DAY, DAY.plusSeconds(86_400), ticks::add);
+
+        assertEquals(1, ticks.size());
+        assertEquals(List.of("autocommit false, fetch 10000"), seen);
+    }
+
+    @FunctionalInterface
+    private interface After {
+        Object apply(java.lang.reflect.Method method, Object[] args, Object result) throws Exception;
+    }
+
+    private static <T> T proxy(Class<T> type, T target, After after) {
+        return type.cast(java.lang.reflect.Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type}, (p, method, args) -> {
+            Object result;
+            try {
+                result = method.invoke(target, args);
+            } catch (java.lang.reflect.InvocationTargetException e) {
+                throw e.getCause();
+            }
+            return after.apply(method, args, result);
+        }));
     }
 
     private static long totalTicks() throws Exception {

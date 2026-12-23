@@ -92,7 +92,7 @@ class ArchiverTest {
     }
 
     @Test
-    void eachManifestRowCountsTheRowsItsObjectHolds() throws Exception {
+    void countsEachObjectsRows() throws Exception {
         store.ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z"), BigDecimal.ONE, BigDecimal.TWO, "ig-stream-demo"));
         store.ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:01Z"), BigDecimal.ONE, BigDecimal.TWO, "ig-stream-demo"));
         store.bars.add(bar("2026-10-15T07:00:00Z", "ig-stream-demo"));
@@ -103,7 +103,7 @@ class ArchiverTest {
     }
 
     @Test
-    void aDayPastTheWindowIsRefusedAndTheEdgeDayArchived() throws Exception {
+    void refusesADayPastTheWindow() throws Exception {
         clock.advance(java.time.Duration.ofDays(14)); // 2026-10-30: the oldest day kept is 2026-10-16, by hand
         store.bars.add(bar("2026-10-15T07:00:00Z", "ig-stream-demo"));
 
@@ -115,7 +115,7 @@ class ArchiverTest {
     }
 
     @Test
-    void aTicksFileWithFewerRowsThanTheLakesIsRefusedAndTheLakesKept() throws Exception {
+    void refusesFewerTicksThanTheLake() throws Exception {
         store.rows.add(new Row(Archiver.TICKS, PREFIX + "/ticks.parquet", 10, "a".repeat(64), 2)); // archived before a prune
         store.ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z"), BigDecimal.ONE, BigDecimal.TWO, "ig-stream-demo"));
         store.bars.add(bar("2026-10-15T07:00:00Z", "ig-stream-demo"));
@@ -128,7 +128,7 @@ class ArchiverTest {
     }
 
     @Test
-    void aReRunWithAsManyTicksOrAnUnknownCountReplacesTheFiles() throws Exception {
+    void reArchivesWithAsManyOrAnUnknownCount() throws Exception {
         store.rows.add(new Row(Archiver.TICKS, PREFIX + "/ticks.parquet", 10, "a".repeat(64), 1));
         store.ticks.add(new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z"), BigDecimal.ONE, BigDecimal.TWO, "ig-stream-demo"));
         assertEquals(2, archiver.run(DAX_D).get("archived").asInt(), "the same count: a heal's re-run");
