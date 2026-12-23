@@ -1,11 +1,11 @@
 {
-  "uid": "tradebench-collector-domain",
-  "title": "Collector — domain",
-  "description": "What the collector captured, per market and user, and what the heal did with the gaps (E1-T16). Trends only: the record views live in the platform app (D25 R3).",
+  "uid": "tradebench-collector-lookup",
+  "title": "Collector — lookup",
+  "description": "What each key captured, by user, key and market, and what the heal did with the gaps (E1-T16; E10-T6, R3). Trends only: the record views live in the platform app (D25 R3).",
   "tags": [
     "tradebench",
     "collector",
-    "domain"
+    "lookup"
   ],
   "timezone": "browser",
   "schemaVersion": 39,
@@ -38,16 +38,34 @@
         "regex": "/-logs$/"
       },
       {
-        "name": "instance",
-        "label": "Instance",
+        "name": "user",
+        "label": "User",
         "type": "query",
         "datasource": {
           "type": "prometheus",
           "uid": "${prom}"
         },
         "query": {
-          "query": "label_values(jvm_thread_count{job=\"market-data-service\"}, instance)",
-          "refId": "i"
+          "query": "label_values(tradebench_capture_ticks_total, user)",
+          "refId": "u"
+        },
+        "refresh": 2,
+        "includeAll": true,
+        "multi": true,
+        "current": {},
+        "hide": 0
+      },
+      {
+        "name": "key",
+        "label": "Key",
+        "type": "query",
+        "datasource": {
+          "type": "prometheus",
+          "uid": "${prom}"
+        },
+        "query": {
+          "query": "label_values(tradebench_capture_ticks_total{user=~\"$user\"}, key)",
+          "refId": "k"
         },
         "refresh": 2,
         "includeAll": true,
@@ -64,26 +82,8 @@
           "uid": "${prom}"
         },
         "query": {
-          "query": "label_values(tradebench_capture_ticks_total, market)",
+          "query": "label_values(tradebench_capture_ticks_total{user=~\"$user\",key=~\"$key\"}, market)",
           "refId": "m"
-        },
-        "refresh": 2,
-        "includeAll": true,
-        "multi": true,
-        "current": {},
-        "hide": 0
-      },
-      {
-        "name": "user",
-        "label": "User",
-        "type": "query",
-        "datasource": {
-          "type": "prometheus",
-          "uid": "${prom}"
-        },
-        "query": {
-          "query": "label_values(tradebench_capture_ticks_total, user)",
-          "refId": "u"
         },
         "refresh": 2,
         "includeAll": true,
@@ -113,7 +113,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Ticks per hour, by market and user",
+      "title": "Ticks per hour, by key and market",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -126,8 +126,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (market, user) (increase(tradebench_capture_ticks_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h]))",
-          "legendFormat": "{{market}} · {{user}}"
+          "expr": "sum by (key, market) (increase(tradebench_capture_ticks_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1h]))",
+          "legendFormat": "{{key}} · {{market}}"
         }
       ],
       "fieldConfig": {
@@ -161,7 +161,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Bars per hour, by market and user",
+      "title": "Bars per hour, by key and market",
       "description": "60 an hour when the market trades every minute.",
       "datasource": {
         "type": "prometheus",
@@ -174,8 +174,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (market, user) (increase(tradebench_capture_bars_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h]))",
-          "legendFormat": "{{market}} · {{user}}"
+          "expr": "sum by (key, market) (increase(tradebench_capture_bars_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1h]))",
+          "legendFormat": "{{key}} · {{market}}"
         }
       ],
       "fieldConfig": {
@@ -222,7 +222,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Missing minutes found, by market and origin",
+      "title": "Missing minutes found, by key, market and origin",
       "description": "'stream' is the detector, live; 'heal' is the nightly check. Never add them together — they can be the same minutes.",
       "datasource": {
         "type": "prometheus",
@@ -235,8 +235,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (market, origin) (increase(tradebench_gap_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{market}} {{origin}}"
+          "expr": "sum by (key, market, origin) (increase(tradebench_gap_minutes_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1d]))",
+          "legendFormat": "{{key}} · {{market}} {{origin}}"
         }
       ],
       "fieldConfig": {
@@ -270,7 +270,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Minutes the heal looked for, by market and outcome",
+      "title": "Minutes the heal looked for, by key, market and outcome",
       "description": "'healed' came from IG's history; 'absent_at_source' means IG has no candle either — the market did not trade.",
       "datasource": {
         "type": "prometheus",
@@ -283,8 +283,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (market, outcome) (increase(tradebench_heal_minutes_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{market}} {{outcome}}"
+          "expr": "sum by (key, market, outcome) (increase(tradebench_heal_minutes_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1d]))",
+          "legendFormat": "{{key}} · {{market}} {{outcome}}"
         }
       ],
       "fieldConfig": {
@@ -334,8 +334,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum(increase(tradebench_heal_points_spent_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "spent by the heal (per day)"
+          "expr": "sum by (key) (increase(tradebench_heal_points_spent_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1d]))",
+          "legendFormat": "{{key}} · spent by the heal (per day)"
         },
         {
           "refId": "B",
@@ -343,8 +343,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "max(tradebench_ig_allowance_remaining{instance=~\"$instance\"})",
-          "legendFormat": "account remaining"
+          "expr": "max by (key) (tradebench_ig_allowance_remaining{user=~\"$user\",key=~\"$key\"})",
+          "legendFormat": "{{key}} · account remaining"
         }
       ],
       "fieldConfig": {
@@ -378,7 +378,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Daily job runs, by market, job and outcome",
+      "title": "Daily job runs, by key, market, job and outcome",
       "description": "A missing day of runs is the alarm (D30).",
       "datasource": {
         "type": "prometheus",
@@ -391,8 +391,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (market, job_name, outcome) (increase(tradebench_jobs_runs_total{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1d]))",
-          "legendFormat": "{{market}} {{job_name}} {{outcome}}"
+          "expr": "sum by (key, market, job_name, outcome) (increase(tradebench_jobs_runs_total{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1d]))",
+          "legendFormat": "{{key}} · {{market}} {{job_name}} {{outcome}}"
         }
       ],
       "fieldConfig": {
@@ -442,8 +442,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "histogram_quantile(0.95, sum by (le, job_name) (rate(tradebench_jobs_duration_seconds_bucket{instance=~\"$instance\"}[1d])))",
-          "legendFormat": "{{job_name}}"
+          "expr": "histogram_quantile(0.95, sum by (le, key, job_name) (rate(tradebench_jobs_duration_seconds_bucket{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1d])))",
+          "legendFormat": "{{key}} · {{job_name}}"
         }
       ],
       "fieldConfig": {
@@ -490,7 +490,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=\"market-data-service\"} |= \"jobs: \"",
+          "expr": "{service_name=\"market-data-service\"} |= \"jobs: \" | tradebench_key=~\"$key\"",
           "legendFormat": "",
           "queryType": "range"
         }
@@ -537,7 +537,7 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "sum by (le) (increase(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[$__interval]))",
+          "expr": "sum by (le) (increase(tradebench_capture_tick_gap_seconds_bucket{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[$__interval]))",
           "legendFormat": "{{le}}",
           "format": "heatmap"
         }
@@ -567,7 +567,7 @@
     },
     {
       "type": "timeseries",
-      "title": "Tick gap percentiles, by market",
+      "title": "Tick gap percentiles, by key and market",
       "description": "",
       "datasource": {
         "type": "prometheus",
@@ -580,8 +580,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "histogram_quantile(0.5, sum by (le, market) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
-          "legendFormat": "{{market}} p50"
+          "expr": "histogram_quantile(0.5, sum by (le, key, market) (rate(tradebench_capture_tick_gap_seconds_bucket{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1h])))",
+          "legendFormat": "{{key}} · {{market}} p50"
         },
         {
           "refId": "B",
@@ -589,8 +589,8 @@
             "type": "prometheus",
             "uid": "${prom}"
           },
-          "expr": "histogram_quantile(0.99, sum by (le, market) (rate(tradebench_capture_tick_gap_seconds_bucket{instance=~\"$instance\",market=~\"$market\",user=~\"$user\"}[1h])))",
-          "legendFormat": "{{market}} p99"
+          "expr": "histogram_quantile(0.99, sum by (le, key, market) (rate(tradebench_capture_tick_gap_seconds_bucket{user=~\"$user\",key=~\"$key\",market=~\"$market\"}[1h])))",
+          "legendFormat": "{{key}} · {{market}} p99"
         }
       ],
       "fieldConfig": {

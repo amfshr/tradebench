@@ -106,8 +106,7 @@ final class ApiKeyCapture {
                 + " in " + config.igEnvironment().name().toLowerCase(java.util.Locale.ROOT) + " for " + streamCount
                 + " stream" + (streamCount == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
         // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
-        CaptureAssembly.Telemetry telemetry = new CaptureAssembly.Telemetry(
-                GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), user, config.source());
+        CaptureAssembly.Telemetry telemetry = config.telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"));
         clock = new SystemClock();
 
         CollectorConfig.DbConfig db = config.db();
@@ -335,7 +334,7 @@ final class ApiKeyCapture {
     /** The daily jobs' metrics: the job-run record is counted on its way in (E1-T16) — the jobs panels read what its
      * wrapper sees. */
     static JobMetrics jobMetrics(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs) {
-        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), epics, jobs);
+        return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), telemetry.key(), epics, jobs);
     }
 
     /** The heal's sessions: the current one, or — on a retry — the failure path, which validates the token and logs in

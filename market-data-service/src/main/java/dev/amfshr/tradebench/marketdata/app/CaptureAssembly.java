@@ -70,10 +70,10 @@ public final class CaptureAssembly {
 
     /** Where the collector's metrics go (E1-T16): the OpenTelemetry meter and the dimensions every series
      * carries. {@code Main} passes the agent's global meter; a test passes {@link #none()} or an in-memory SDK. */
-    public record Telemetry(Meter meter, String user, String source) {
+    public record Telemetry(Meter meter, String user, String source, String key) {
 
         public static Telemetry none() {
-            return new Telemetry(OpenTelemetry.noop().getMeter("tradebench.market-data"), "none", "none");
+            return new Telemetry(OpenTelemetry.noop().getMeter("tradebench.market-data"), "none", "none", "none");
         }
     }
 
@@ -106,7 +106,8 @@ public final class CaptureAssembly {
         this.instance = p.instance();
         this.clock = p.clock();
         this.log = p.log();
-        metrics = new CollectorMetrics(p.telemetry().meter(), p.telemetry().user(), p.telemetry().source(), p.epics());
+        metrics = new CollectorMetrics(p.telemetry().meter(), p.telemetry().user(), p.telemetry().source(),
+                p.telemetry().key(), p.epics());
         markets.onAdded(metrics::register);
         markets.onRemoved(metrics::forget);
         queues = new Buffers(p.tickCapacity(), p.clock()::monotonicNanos, metrics.tickGaps());

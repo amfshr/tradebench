@@ -48,6 +48,10 @@ public final class Launcher {
     public static final int EXIT_REFUSED = 78;
     public static final Duration PARKED_RETRY = Duration.ofHours(24);
 
+    /** The resource attribute naming a child's key on everything it exports — Loki's {@code tradebench_key} (E10-T6); a
+     * key's name is plain (letters, digits, {@code . _ -}), so it needs no escaping in {@code OTEL_RESOURCE_ATTRIBUTES}. */
+    public static final String KEY_ATTRIBUTE = "tradebench.key";
+
     /** The launcher's own settings — read by it, never handed to a child. */
     public static final List<String> LAUNCHER_ONLY = List.of("TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
             "TRADEBENCH_CHILD_COMMAND", "TRADEBENCH_PING_URL");
@@ -73,7 +77,19 @@ public final class Launcher {
         }
     }
 
-    private record Leaving(String name, ChildProcess process, long deadline) {
+    private record Leaving(String key, String name, ChildProcess process, long deadline) {
+    }
+
+    /** Where a key stands (E10-T6): its child running; waiting out its back-off after a crash; parked, refused by IG or
+     * refusing a setting (B48); refused here, its env file missing or unreadable; stopped cleanly (exit 0); or stopping —
+     * its key gone from the streams, or its child being replaced. */
+    public enum KeyState {
+        RUNNING, BACKING_OFF, PARKED, REFUSED, STOPPED, STOPPING
+    }
+
+    /** A key's health as the metrics read it: where it stands, and its child's restarts after a crash since the launcher
+     * started — never reset, so a counter. */
+    public record KeyHealth(KeyState state, long restarts) {
     }
 
     private final StreamSource source;
@@ -92,6 +108,7 @@ public final class Launcher {
     private @Nullable String lastRefusal;
     private int keysWanted;
     private long restarts;
+    private final Map<String, Long> restartsByKey = new HashMap<>();
     private long lastCrashAt = Long.MIN_VALUE;
     private volatile boolean stopping;
 
@@ -227,6 +244,7 @@ public final class Launcher {
                     continue;
                 }
                 restarts++;
+                restartsByKey.merge(key, 1L, Long::sum);
                 spawn(child, credentials.get());
             }
         }
@@ -240,10 +258,10 @@ public final class Launcher {
             List<Leaving> running = new java.util.ArrayList<>(leaving);
             children.forEach((key, child) -> {
                 if (child.predecessor != null) {
-                    running.add(new Leaving(key + " (being replaced)", child.predecessor, 0));
+                    running.add(new Leaving(key, key + " (being replaced)", child.predecessor, 0));
                 }
                 if (child.process != null) {
-                    running.add(new Leaving(key, child.process, 0));
+                    running.add(new Leaving(key, key, child.process, 0));
                 }
             });
             running.forEach(gone -> gone.process().stop());
@@ -276,6 +294,26 @@ public final class Launcher {
         return restarts;
     }
 
+    /** Every key the launcher knows, and where it stands: each key the streams name — a refused one too — and a key gone
+     * from them until its child has stopped. A key it no longer knows is absent, so its series end. A parked key whose
+     * file has since gone reads refused: the keys folder is what to fix first, not IG. */
+    public synchronized Map<String, KeyHealth> health() {
+        Map<String, KeyHealth> health = new LinkedHashMap<>();
+        leaving.forEach(gone -> health.put(gone.key(), health(gone.key(), KeyState.STOPPING)));
+        refusedKeys.keySet().forEach(key -> health.put(key, health(key, KeyState.REFUSED)));
+        children.forEach((key, child) -> health.put(key, health(key, child.process != null ? KeyState.RUNNING
+                : child.predecessor != null ? KeyState.STOPPING
+                : refusedKeys.containsKey(key) ? KeyState.REFUSED
+                : child.parkedOn != null ? KeyState.PARKED
+                : child.stoppedCleanly ? KeyState.STOPPED
+                : KeyState.BACKING_OFF)));
+        return health;
+    }
+
+    private KeyHealth health(String key, KeyState state) {
+        return new KeyHealth(state, restartsByKey.getOrDefault(key, 0L));
+    }
+
     static Duration backoff(int crashes) {
         Duration wait = BACKOFF_BASE.multipliedBy(1L << Math.min(crashes, 30));
         return wait.compareTo(BACKOFF_CAP) > 0 ? BACKOFF_CAP : wait;
@@ -297,9 +335,19 @@ public final class Launcher {
         launch(child);
     }
 
+    /** A key back in the streams while its old child still lets go of the key's lock waits for it, as a replacement does —
+     * started at once, it would meet the lock held and exit, a crash that never was. */
     private void start(KeyAssignment key) {
         Child child = new Child(key);
         children.put(key.key(), child);
+        for (Leaving gone : List.copyOf(leaving)) {
+            if (gone.key().equals(key.key())) {
+                leaving.remove(gone);
+                child.predecessor = gone.process(); // its grace runs on from when it was asked to stop
+                child.predecessorDeadline = gone.deadline();
+                return;
+            }
+        }
         launch(child);
     }
 
@@ -366,11 +414,11 @@ public final class Launcher {
         }
         log.accept("launcher: stopping " + key + " — " + why);
         if (child.predecessor != null) { // already asked: its grace runs from then, never afresh
-            leaving.add(new Leaving(key + " (being replaced)", child.predecessor, child.predecessorDeadline));
+            leaving.add(new Leaving(key, key + " (being replaced)", child.predecessor, child.predecessorDeadline));
         }
         if (child.process != null) {
             child.process.stop();
-            leaving.add(new Leaving(key, child.process, monotonicNanos.getAsLong() + GRACE.toNanos()));
+            leaving.add(new Leaving(key, key, child.process, monotonicNanos.getAsLong() + GRACE.toNanos()));
         }
     }
 
@@ -386,10 +434,11 @@ public final class Launcher {
         env.put("TRADEBENCH_LAUNCHER_PID", Long.toString(launcherPid));
         env.put("JAVA_OPTS", "-Xmx" + childHeap);
         String attributes = env.get("OTEL_RESOURCE_ATTRIBUTES");
-        if (attributes != null) { // its own instance, the box's other attributes kept (T6)
-            StringBuilder own = new StringBuilder("service.instance.id=" + instance);
+        if (attributes != null) { // its own instance and key — its log lines filtered by key (E10-T6) — the box's others kept
+            StringBuilder own = new StringBuilder("service.instance.id=" + instance + "," + KEY_ATTRIBUTE + "=" + key);
             for (String attribute : attributes.split(",")) {
-                if (!attribute.isBlank() && !attribute.strip().startsWith("service.instance.id=")) {
+                if (!attribute.isBlank() && !attribute.strip().startsWith("service.instance.id=")
+                        && !attribute.strip().startsWith(KEY_ATTRIBUTE + "=")) {
                     own.append(',').append(attribute.strip());
                 }
             }

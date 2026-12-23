@@ -48,8 +48,12 @@ class DashboardsTest {
             Map.entry("tradebench_jobs_duration_seconds_bucket", CollectorMetrics.JOB_DURATION),
             Map.entry("tradebench_heal_minutes_total", CollectorMetrics.HEAL_MINUTES),
             Map.entry("tradebench_heal_points_spent_total", CollectorMetrics.HEAL_POINTS_SPENT),
-            Map.entry("tradebench_ig_allowance_remaining", CollectorMetrics.IG_ALLOWANCE_REMAINING));
+            Map.entry("tradebench_ig_allowance_remaining", CollectorMetrics.IG_ALLOWANCE_REMAINING),
+            Map.entry("tradebench_launcher_children", LauncherMetrics.CHILDREN),
+            Map.entry("tradebench_launcher_restarts_total", LauncherMetrics.RESTARTS));
     private static final Pattern SERIES_NAME = Pattern.compile("tradebench_[a-z_]+");
+    /** The key's resource attribute on a child's log records, as Loki names it — by hand from {@code tradebench.key}. */
+    private static final String KEY_LOG_LABEL = "tradebench_key";
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     private static List<Path> dashboards() throws IOException {
@@ -74,14 +78,15 @@ class DashboardsTest {
     }
 
     @Test
-    void thereAreTheTwoRuledDashboards() throws IOException {
+    void thereAreTheThreeRuledDashboards() throws IOException {
         List<String> titles = new ArrayList<>();
         for (Path f : dashboards()) {
             JsonNode d = MAPPER.readTree(f.toFile());
             titles.add(d.get("title").asText());
             assertTrue(d.get("uid").asText().startsWith("tradebench-"), f + ": a stable uid, so a push updates it in place");
         }
-        assertEquals(List.of("Collector — domain", "Collector — operations"), titles);
+        // E10-T6, R3: the overview and the lookup (the domain dashboard reworked), operations kept as the drill-down
+        assertEquals(List.of("Collector — lookup", "Collector — operations", "Collector — overview"), titles);
     }
 
     @Test
@@ -92,6 +97,9 @@ class DashboardsTest {
                 Matcher m = SERIES_NAME.matcher(expr);
                 while (m.find()) {
                     String series = m.group();
+                    if (series.equals(KEY_LOG_LABEL) && expr.contains("{service_name=")) {
+                        continue; // a log query's label (Loki's stream selector), not a series
+                    }
                     assertTrue(SERIES.containsKey(series), f.getFileName() + " queries " + series
                             + ", which the collector does not emit: " + expr);
                     used.add(SERIES.get(series));
@@ -103,7 +111,7 @@ class DashboardsTest {
 
     /** The functions the panels may call — PromQL's and LogQL's, as used here. A typo becomes an unknown name. */
     private static final Set<String> FUNCTIONS = Set.of("sum", "max", "avg", "rate", "increase", "histogram_quantile", "vector",
-            "count_over_time", "label_values");
+            "count_over_time", "label_values", "count");
     private static final Pattern CALL = Pattern.compile("([a-zA-Z_][a-zA-Z0-9_.]*)\\s*\\(");
 
     @Test
@@ -138,7 +146,8 @@ class DashboardsTest {
             for (String expr : expressions(d)) {
                 Matcher m = INSTANCE_MATCHER.matcher(expr);
                 while (m.find()) {
-                    assertEquals("instance=~\"$instance\"", m.group(), f + ": an instance only by the variable (G1): " + expr);
+                    assertTrue(Set.of("instance=~\"$instance\"", "service_instance_id=~\"$instance\"").contains(m.group()),
+                            f + ": an instance only by the variable (G1): " + expr);
                 }
             }
             for (JsonNode v : d.path("templating").path("list")) {
@@ -197,25 +206,110 @@ class DashboardsTest {
         }
     }
 
+    private static final Pattern GROUPED_BY_KEY = Pattern.compile("\\bby \\([^)]*\\b(tradebench_)?key\\b[^)]*\\)");
+
     @Test
-    void aDomainTrendOverSeveralMarketsKeepsThemApart() throws IOException {
-        // E10-T2: with NASDAQ beside the DAX, a trend summed across the picked markets mixes them — two markets' tick
-        // gaps make one meaningless distribution. Only the history points stay summed: they are the one key's budget.
-        // The heatmap's buckets are its axis; it reads whichever markets are picked.
+    void aLookupTrendKeepsKeysAndMarketsApart() throws IOException {
+        // E10-T2: two markets' tick gaps summed make one meaningless distribution; E10-T6: so do two keys' — the demo and
+        // the live key may capture the same market. The history points are a key's budget, so kept apart by key alone.
+        // The heatmap's buckets are its axis; it reads whichever keys and markets are picked.
         Pattern byMarket = Pattern.compile("\\bby \\([^)]*\\bmarket\\b[^)]*\\)");
         int checked = 0;
-        for (JsonNode panel : MAPPER.readTree(DIR.resolve("collector-domain.json").toFile()).path("panels")) {
-            if (!panel.path("type").asText().equals("timeseries") || panel.path("title").asText().startsWith("IG history points")) {
+        for (JsonNode panel : MAPPER.readTree(DIR.resolve("collector-lookup.json").toFile()).path("panels")) {
+            if (!panel.path("type").asText().equals("timeseries")) {
                 continue;
             }
+            boolean budget = panel.path("title").asText().startsWith("IG history points");
             for (String expr : expressions(panel)) {
-                if (expr.contains("market=~\"$market\"")) {
+                assertTrue(GROUPED_BY_KEY.matcher(expr).find(), panel.path("title").asText() + ": " + expr);
+                if (!budget && expr.contains("market=~\"$market\"") && !expr.contains("job_name) (")) {
                     assertTrue(byMarket.matcher(expr).find(), panel.path("title").asText() + ": " + expr);
-                    checked++;
+                }
+                checked++;
+            }
+        }
+        assertEquals(10, checked, "ticks, bars, missing minutes, heal outcomes, the two history points, job runs, job run time,"
+                + " and the two tick-gap percentiles");
+    }
+
+    @Test
+    void everyLookupQueryFiltersByItsUserAndKeyAndAMarketsSeriesByItsMarket() throws IOException {
+        // E10-T6, R6: a query that ignores a variable shows every key's data under the one picked
+        int checked = 0;
+        for (String expr : expressions(MAPPER.readTree(DIR.resolve("collector-lookup.json").toFile()))) {
+            if (expr.startsWith("label_values(") || Set.of("prometheus", "loki").contains(expr)) {
+                continue; // a variable's own query, or a data-source variable's type
+            }
+            if (expr.startsWith("{")) {
+                assertTrue(expr.contains("| " + KEY_LOG_LABEL + "=~\"$key\""), "a log query by the key's resource label: " + expr);
+            } else {
+                assertTrue(expr.contains("user=~\"$user\",key=~\"$key\""), expr);
+                assertTrue(expr.contains("market=~\"$market\"") || expr.contains("tradebench_ig_allowance_remaining"),
+                        "every series but the account's allowance is a market's: " + expr);
+            }
+            checked++;
+        }
+        assertEquals(12, checked);
+    }
+
+    @Test
+    void everyOperationsQueryReadsOnlyTheProcessesPicked() throws IOException {
+        // E10-T6: from v0.3.0 the box runs the launcher and a collector a key — a log panel without the instance filter
+        // shows every process's lines under the one picked
+        int checked = 0;
+        for (String expr : expressions(MAPPER.readTree(DIR.resolve("collector-operations.json").toFile()))) {
+            if (expr.startsWith("label_values(") || Set.of("prometheus", "loki").contains(expr)) {
+                continue;
+            }
+            assertTrue(expr.contains("{service_name=") ? expr.contains("service_instance_id=~\"$instance\"")
+                    : expr.contains("instance=~\"$instance\""), expr);
+            checked++;
+        }
+        assertEquals(23, checked, "every panel query on the dashboard");
+    }
+
+    @Test
+    void aLaunchersStateIsReadByTheNamesItReportsAndTheTableReadsOnlyTheStateAKeyIsIn() throws IOException {
+        // the T6 review's finding 4: the code's side of the state contract is pinned in LauncherMetricsTest; this is the
+        // dashboards' — "runing" would read 0 keys running for ever, and the table without "== 1" six rows a key
+        Set<String> states = Set.of("running", "backing_off", "parked", "refused", "stopped", "stopping");
+        Pattern stateMatcher = Pattern.compile("\\bstate\\s*(=~|!~|!=|=)\\s*\"([^\"]*)\"");
+        int matchers = 0;
+        for (Path f : dashboards()) {
+            for (String expr : expressions(MAPPER.readTree(f.toFile()))) {
+                Matcher m = stateMatcher.matcher(expr);
+                while (m.find()) {
+                    assertTrue(states.contains(m.group(2)), f.getFileName() + ": no state is called " + m.group(2) + ": " + expr);
+                    matchers++;
+                }
+                if (expr.contains("by (key, state)")) {
+                    assertTrue(expr.contains("tradebench_launcher_children == 1"), f.getFileName() + ": " + expr);
                 }
             }
         }
-        assertEquals(7, checked, "ticks, bars, missing minutes, heal outcomes, job runs, and the two tick-gap percentiles");
+        assertEquals(2, matchers, "keys running, keys not running");
+    }
+
+    @Test
+    void anOverviewChartOrTableOverKeysKeepsThemApart() throws IOException {
+        // E10-T6, R3: the overview is one row a key — a chart or table summed across keys hides the one that is down.
+        // Its stats are the launcher's totals; the heap is a process's, by instance.
+        int checked = 0;
+        for (JsonNode panel : MAPPER.readTree(DIR.resolve("collector-overview.json").toFile()).path("panels")) {
+            String type = panel.path("type").asText();
+            if (!type.equals("timeseries") && !type.equals("table")) {
+                continue;
+            }
+            for (String expr : expressions(panel)) {
+                if (expr.contains("jvm_memory_used_bytes")) {
+                    assertTrue(expr.contains("by (instance)"), expr);
+                } else {
+                    assertTrue(GROUPED_BY_KEY.matcher(expr).find(), panel.path("title").asText() + ": " + expr);
+                }
+                checked++;
+            }
+        }
+        assertEquals(9, checked, "the table's four, last-tick ages, ticks, status lines, restarts and the heap");
     }
 
     /** Any matcher on an instance label, whatever its operator — the guard does not trust a value it has not seen. */

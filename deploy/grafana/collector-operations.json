@@ -1,7 +1,7 @@
 {
   "uid": "tradebench-collector-operations",
   "title": "Collector — operations",
-  "description": "The evening check on one screen (E1-T16): is the collector alive, is the belt quiet, are its calls and runtime healthy. Domain truth stays in the platform app (D25 R3).",
+  "description": "The evening check on one screen (E1-T16): is the collector alive, is the belt quiet, are its calls and runtime healthy — for the processes picked: each key's collector, and the launcher (E10-T6). Domain truth stays in the platform app (D25 R3).",
   "tags": [
     "tradebench",
     "collector",
@@ -90,7 +90,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "sum(count_over_time({service_name=\"market-data-service\"} |= \"ticks=\" [2m])) or vector(0)",
+          "expr": "sum(count_over_time({service_name=\"market-data-service\", service_instance_id=~\"$instance\"} |= \"ticks=\" [2m])) or vector(0)",
           "legendFormat": "",
           "queryType": "range"
         }
@@ -603,7 +603,7 @@
             "type": "loki",
             "uid": "${logs}"
           },
-          "expr": "{service_name=\"market-data-service\"} | detected_level=~\"(?i)warn|error|severe|fatal|critical\"",
+          "expr": "{service_name=\"market-data-service\", service_instance_id=~\"$instance\"} | detected_level=~\"(?i)warn|error|severe|fatal|critical\"",
           "legendFormat": "",
           "queryType": "range"
         }

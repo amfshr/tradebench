@@ -102,7 +102,7 @@ class CaptureAssemblyTest {
         // E1-T16: each decorator is tested alone in metrics/; this pins that the assembly puts them in the path
         InMemoryMetricReader reader = InMemoryMetricReader.create();
         SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
-        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"));
+        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo", "platform-demo"));
         capture.queues.onTick(new TickUpdate(DAX, Instant.parse("2026-09-28T09:00:00Z"),
                 BigDecimal.ONE, BigDecimal.TWO, "DEAL"));
         capture.queues.onTick(new TickUpdate(DAX, Instant.parse("2026-09-28T09:00:02Z"),
@@ -119,6 +119,8 @@ class CaptureAssemblyTest {
         assertTrue(metric(all, "tradebench.events").getLongSumData().getPoints().stream()
                 .anyMatch(p -> "FEED_DEAD".equals(p.getAttributes().get(AttributeKey.stringKey("type")))),
                 "the belt's event is counted at the queue's door, before the writer runs");
+        assertEquals("platform-demo", metric(all, "tradebench.capture.tick.gap").getHistogramData().getPoints().iterator().next()
+                .getAttributes().get(AttributeKey.stringKey("key")), "the key's own series (E10-T6)");
     }
 
     private static MetricData metric(List<MetricData> all, String name) {
@@ -163,7 +165,7 @@ class CaptureAssemblyTest {
         // the review's finding 4: the listeners are the wiring — an added market's series at 0, a removed one's age gone
         InMemoryMetricReader reader = InMemoryMetricReader.create();
         SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
-        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo"));
+        CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo", "platform-demo"));
         String ftse = "IX.D.FTSE.DAILY.IP";
 
         capture.markets.add(ftse);

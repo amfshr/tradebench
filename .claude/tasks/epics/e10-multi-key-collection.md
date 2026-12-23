@@ -21,7 +21,7 @@
 > `control-service` is away; no service reads another's control database, not even through views; market data read
 > directly, D17, D43 — T4's reconcile is its first instance; main `f23ec9e`).
 
-**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 🔶 started 2026-12-22** (unblocked by T5's merge; its design nod (D13) being posed; no branch yet — cut at the build). T7–T8 not started; T7 unblocked. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
+**Status: ACTIVE** — born 2026-12-13 from the design session; **T1 ✅ done 2026-12-13** (PR #36, merge `32c20bd`); **T2 ✅ done 2026-12-14** (PR #37, merge `35f2230`); **T3 ✅ done 2026-12-15** (PR #38, merge `d920d56`; the job model and its source — streams, R1–R9, §T3); **T9 ✅ done 2026-12-19** (PR #39, merge `40c78bf`; the lake layout `user=<id>/feed=<feed>/market=<epic>/date=<day>/` and its own buckets, D43, §T9; B44's cleanup PR #40, merge `958aa7c`); production runs **`v0.2.5`** (tagged on `40c78bf`, deployed 2026-12-19 09:56Z) — `v0.2.4` before it (tagged on `d920d56`, deployed 2026-12-15 22:15Z, DAX and NASDAQ from `/etc/tradebench/streams.yaml`), `v0.2.2` before that; **`v0.2.3` is a stray tag** (on `ff5aa91`, the same code as `v0.2.2`, never deployed). **T10 🔶 started 2026-12-19** (the collector's entry point — the `Main`/runnables discussion made a ticket, R1–R6, D44, §T10) — **merged 2026-12-19** (PR #41, merge `72e174d`, tagged **`v0.2.6`**; D44 amended the same day, `951b519`), **not deployed**: midweek after 22:00 UTC, after Monday 2026-12-21's archive check (Alex, 2026-12-19) *(the check passed 2026-12-21 — the deploy any weekday evening after 22:00 UTC)*. **T4 ✅ done 2026-12-21** (PR #42, merged by Alex 2026-12-21T10:29:45Z, merge `8133ce7`; started 2026-12-19, its design nod ruled 2026-12-20, R1–R10, §T4 — designed for the database source, R10; built 2026-12-20 on `e10-t4-live-markets`, the doctrine review pass-with-findings all addressed, finding 9 a constraint carried to T5's nod; two additions ruled at the build, Alex, 2026-12-20 — the removed market's last day read from the record; **D45**, the control-plane pattern; B14 and B34 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T5 ✅ done 2026-12-22** (PR #43, merged by Alex 2026-12-22T10:41:13Z, merge `781c9e7`; its design nod ruled 2026-12-21, R1–R11, §T5 — Alex's amendment on keys and environments R10; built 2026-12-21 on `e10-t5-launcher`; the four items built beyond the nod accepted at the PR 2026-12-22; B48 built in it at Alex's word on the PR; B48 and B1 closed with it); not deployed — ships in `v0.3.0` (T8), its live check T8's. **T6 🔶 started 2026-12-22** (unblocked by T5's merge; its design nod ruled 2026-12-22, R1–R7, §T6; built 2026-12-22 on `e10-t6-observability`; the doctrine review passed with findings → addressed; **PR #44 open**, awaiting Alex's review). T7–T8 not started; T7 unblocked. **The rest of E10 ships as one release** (Alex, 2026-12-19): T4–T7 merged as each is done, released together as `v0.3.0` (T8).
 
 ## Epic shape
 
@@ -594,12 +594,13 @@ landed; the control half is E9-T8's); B47's trigger met. The board's Done histor
 
 **DoD:** the board row.
 
-## T6 — Per-key observability 🔶 (started 2026-12-22; its design nod (D13) being posed)
+## T6 — Per-key observability 🔶 (started 2026-12-22; design nod ruled 2026-12-22, Alex — D13; built 2026-12-22; the doctrine review passed with findings → addressed; PR #44 open, awaiting Alex's review)
 
-**Type** build · **Branch** `—` · **Started** 2026-12-22 · **Blocked by** —
+**Type** build · **Branch** `e10-t6-observability` (cut from main `a2529d9`) · **Started** 2026-12-22 · **Blocked by** —
 
 *Unblocked 2026-12-22 by T5's merge (PR #43, merge `781c9e7`). Started the same day (Alex: "close T5 and start the T6 nod"):
 its design nod (D13) being posed, not ruled; the branch to be cut at the build.* ~~Blocked by T5.~~
+*Nod ruled 2026-12-22 (Alex — R1–R7 below); built the same day on `e10-t6-observability`; PR #44 opened 2026-12-22 (20:34:33Z, head `916c873`).*
 
 **What it is (D42 / R10):** Grafana is the admin's. A **per-stream metric** labelled user,
 environment/source, market and instance; **the launcher's health** — children up, restarts per key.
@@ -608,12 +609,65 @@ restarts) and a **lookup** (by user, key or market). **One healthchecks.io check
 (D33's dead-man ping); per-key liveness lives in Grafana. Dashboards as code in `deploy/grafana`,
 `DashboardsTest`'s contract extended to both.
 
-**For the nod:** the labels' cardinality against Grafana Cloud's 10,000-series free tier (591 in use at
-the one-month review); whether the existing operations and domain dashboards fold into the new two or
-stay beside them; the children's own pings (none — R10: one check, for the launcher).
+**For the nod** *(held 2026-12-22 — the rulings follow: the cardinality R1, R2 and R4, the dashboards R3, the pings R5)*: the
+labels' cardinality against Grafana Cloud's 10,000-series free tier (591 in use at the one-month review); whether the existing
+operations and domain dashboards fold into the new two or stay beside them; the children's own pings (none — R10: one check, for
+the launcher).
 
 **Tests:** `DashboardsTest` pins each new dashboard's variables and queries (mutation: drop a label from
 a query → red); every new series pre-registered at zero (B29's rule).
+
+**The nod (ruled 2026-12-22)** (D13; Alex: "agree with all, go ahead" — R1–R7):
+
+- **R1 — A `key` label on every collector series**, beside user, source and market — no new series (one key is one process); the
+  lookup's handle.
+- **R2 — The launcher's health as metrics:** `tradebench.launcher.children` (a gauge per key and state) and
+  `tradebench.launcher.restarts` (a counter per key), both at zero from a key's appearance (B29); a removed key's series end;
+  ~5 series a key.
+- **R3 — Three dashboards:** an **overview** (new — the landing page), a **lookup** (the domain dashboard reworked: user, key,
+  market), and **operations** kept as the per-process drill-down — D42/R10's two dashboards, plus operations.
+- **R4 — The series budget:** 464 of 10,000 today; ~1,100 projected for `v0.3.0`'s two keys; ~460 for each further two-market
+  key. The overview's usage panel is the check, and the runbook and `deploy/grafana/README.md` say so.
+- **R5 — No new alerts in T6:** the healthchecks.io check covers a key not running (T5's ping); a per-key alert is E9's digest
+  (D30).
+- **R6 — Tests:** `DashboardsTest` pins the new dashboards; the launcher's metrics read through an in-memory OTel reader; the
+  `key` label pinned on every series.
+- **R7 — Ships in `v0.3.0`;** the dashboards are pushed at T8's deploy, not before (carried to §T8).
+
+**Built (2026-12-22)** on `e10-t6-observability`, cut from main `a2529d9` — two commits, then the review's (below):
+- **`f7d8855`** — the code, tests and dashboards: the `key` label on the collector's and the jobs' series (R1); `LauncherMetrics`
+  — the launcher's health per key and state, and its restarts (R2); `collector-overview.json` new, `collector-domain.json`
+  reworked into `collector-lookup.json` (uid `tradebench-collector-lookup`), `collector-operations.json` kept (R3);
+  `DashboardsTest`, `LauncherMetricsTest` and the key-label pins (R6).
+- **`6d7fa89`** — the docs: `deploy/grafana/README.md`, the runbook, `docs/design/tech-notes.md` and the market-data-service
+  component page — the three dashboards, the key label, the launcher's health, the series budget (R4), `v0.3.0`'s push (R7).
+
+Mutation-verified (G5): 33 breaks, every one red — five survived at first and got tests (K3, K4, H9, H10, LM4; `f7d8855`'s message says four) (the assembly's and the daily jobs'
+key wiring; a key's restarts reset on unpark or on its removal — they are never reset; the restarts counter made non-monotonic) — the figures from
+`f7d8855`'s message. A smoke run of the real image (the same message): a key with no file `refused`, a crashing one `backing_off`
+then restarted with its restarts counted; a child's resource carrying its instance and its key.
+
+After the review:
+- **The doctrine review passed with findings → addressed in `20aa1fe`:** a parked key whose key file has gone reads `refused`
+  (`parked` again once the file is back); the dashboards' state names pinned; two descriptions made true — 4 more breaks, red.
+- **`916c873` — built at Alex's word ("yes pls", 2026-12-22):** the review's pointer into T5's code. A key removed and re-added
+  while its old child still let go of the key's lock was started at once; the new child met the lock held and exited 1 — a false
+  crash, an `ERROR` line and a restart on T6's own counter. Observed failing first; now it waits as a replacement does — the old
+  child its predecessor, its grace running on from when it was asked to stop. Mutation: W1, W2 red; W3 an equivalent mutant (the
+  same process stopped or killed twice).
+
+**Mutation across T6:** 39 breaks — 38 red on assertions, 1 equivalent (W3). **G1:** the pre-commit value check over every
+commit's content; the messages and diff scanned for the production identifiers seen in the session — none (the build session's
+report). **PR #44** opened 2026-12-22 (https://github.com/amfshr/tradebench/pull/44; head `916c873`) — CI green on that head (`build`, `web`,
+GitGuardian); awaiting Alex's review.
+
+**Beyond the nod — five items for Alex's ruling at the PR (#44):**
+- **R3's one row per key as a table, plus two charts** — status lines from Loki, heap per process.
+- **Six launcher states, not four:** `running`, `backing_off`, `parked`, `refused`, `stopped`, `stopping` (`Launcher.KeyState`) —
+  `refused` and `stopped` added. With the restarts counter that is **7 launcher series a key**, where R2's ~5 counted four states.
+- **Each child's `OTEL_RESOURCE_ATTRIBUTES` gains `tradebench.key=<key>`,** so its Loki lines filter by key.
+- **The operations dashboard's log panels filter by the picked instance.**
+- **The re-add fix (`916c873`)** — in T5's code, built at Alex's word, above.
 
 **DoD:** the board row.
 
@@ -705,6 +759,11 @@ folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mount
   one that is not refuses every stream (the whole streams file is rejected; `02bc1d0`).
 - **The container's memory watched at the first night:** `mem_limit: 2g` is unmeasured for two keys archiving at 00:10 (§T5,
   R6's heap as built).
+*(added 2026-12-22 — E10-T6's build, §T6, R7)*:
+- **The three dashboards pushed after the deploy** — `deploy/grafana/collector-overview.json`, `collector-lookup.json` and
+  `collector-operations.json` (the `key` label and the per-key instances exist only from then) — and the old *Collector —
+  domain* (`tradebench-collector-domain`) deleted: the lookup replaces it. Watch the overview's *Metric series in use* panel
+  (R4: ~1,100 projected for two keys; orange past 7,000).
 
 **DoD:** the board row.
 

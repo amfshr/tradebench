@@ -41,6 +41,11 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         return "ig-stream-" + environmentName();
     }
 
+    /** What every series this key's process exports carries: its user, its source and its key (E1-T16; E10-T6, R1). */
+    CaptureAssembly.Telemetry telemetry(io.opentelemetry.api.metrics.Meter meter) {
+        return new CaptureAssembly.Telemetry(meter, keyAssignment.user(), source(), keyAssignment.key());
+    }
+
     /** The heal's bars, fetched over REST (P8). */
     String restSource() {
         return "ig-rest-" + environmentName();

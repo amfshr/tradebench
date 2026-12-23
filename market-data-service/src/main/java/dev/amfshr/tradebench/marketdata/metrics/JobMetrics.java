@@ -1,6 +1,7 @@
 package dev.amfshr.tradebench.marketdata.metrics;
 
 import static dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics.JOB;
+import static dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics.KEY;
 import static dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics.MARKET;
 import static dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics.ORIGIN;
 import static dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics.OUTCOME;
@@ -43,8 +44,8 @@ public final class JobMetrics {
     private final List<String> jobs;
 
     /** @param epics the markets the daily jobs work; @param jobs the jobs' names — their series start at 0 */
-    public JobMetrics(Meter meter, String user, String source, List<String> epics, List<String> jobs) {
-        this.dimensions = Attributes.of(USER, user, SOURCE, source);
+    public JobMetrics(Meter meter, String user, String source, String key, List<String> epics, List<String> jobs) {
+        this.dimensions = Attributes.of(USER, user, SOURCE, source, KEY, key);
         this.jobs = List.copyOf(jobs);
         this.runs = meter.counterBuilder(CollectorMetrics.JOB_RUNS).setUnit("{run}")
                 .setDescription("Daily job runs recorded, by job and outcome").build();

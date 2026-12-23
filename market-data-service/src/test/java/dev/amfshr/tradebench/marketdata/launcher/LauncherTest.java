@@ -101,7 +101,8 @@ class LauncherTest {
                 "TRADEBENCH_DB_URL", "jdbc:postgresql://db.example:5432/synthetic", "TRADEBENCH_KEYS_DIR", "/synthetic/keys",
                 "TRADEBENCH_PING_URL", "https://ping.example/synthetic", "TRADEBENCH_CHILD_HEAP", "512m",
                 "TRADEBENCH_CHILD_COMMAND", "/synthetic/bin/market-data-service", "IG_DEMO_PASSWORD", "a-stray-credential",
-                "OTEL_RESOURCE_ATTRIBUTES", "service.instance.id=box-01,deployment.environment=production"), "box-01", 4242L,
+                "OTEL_RESOURCE_ATTRIBUTES", "service.instance.id=box-01,tradebench.key=a-stale-key,deployment.environment=production"),
+                "box-01", 4242L,
                 "512m");
     }
 
@@ -126,8 +127,8 @@ class LauncherTest {
         assertEquals("synthetic-live-api", child(LIVE).env.get("IG_LIVE_API_KEY"));
         assertEquals(DEMO, demo.get("TRADEBENCH_KEY"));
         assertEquals("box-01-" + DEMO, demo.get("TRADEBENCH_INSTANCE"), "an instance a child (R5)");
-        assertEquals("service.instance.id=box-01-" + DEMO + ",deployment.environment=production",
-                demo.get("OTEL_RESOURCE_ATTRIBUTES"), "its own instance, the box's other attributes kept");
+        assertEquals("service.instance.id=box-01-" + DEMO + ",tradebench.key=" + DEMO + ",deployment.environment=production",
+                demo.get("OTEL_RESOURCE_ATTRIBUTES"), "its own instance and key (E10-T6), the box's other attributes kept");
         assertEquals("4242", demo.get("TRADEBENCH_LAUNCHER_PID"), "the launcher's pid: it never outlives it (R3)");
         assertEquals("-Xmx512m", demo.get("JAVA_OPTS"), "a fixed heap (R6)");
         assertEquals("/synthetic/streams/streams.yaml", demo.get("TRADEBENCH_STREAMS_FILE"), "the rest of its settings");
@@ -678,5 +679,144 @@ class LauncherTest {
 
         assertEquals(2, started.size(), "the same rejected credentials never tried again");
         assertTrue(log.stream().noneMatch(l -> l.contains("started again")), log.toString());
+    }
+
+    // --- E10-T6: each key's health, as the launcher's metrics read it -----------------------------------------
+
+    private static Launcher.KeyHealth at(Launcher.KeyState state, long restarts) {
+        return new Launcher.KeyHealth(state, restarts);
+    }
+
+    @Test
+    void eachKeyIsWhereItStandsAndItsRestartsAreItsOwn() throws Exception {
+        launcher.reconcile();
+        assertEquals(Map.of(DEMO, at(Launcher.KeyState.RUNNING, 0), LIVE, at(Launcher.KeyState.RUNNING, 0)), launcher.health());
+
+        child(DEMO).exitCode = 1;
+        launcher.tick();
+        assertEquals(at(Launcher.KeyState.BACKING_OFF, 0), launcher.health().get(DEMO), "crashed, its back-off not yet due");
+        advance(Launcher.BACKOFF_BASE);
+        child(DEMO).exitCode = 1;
+        launcher.tick();
+        advance(Launcher.BACKOFF_BASE.multipliedBy(2));
+        assertEquals(Map.of(DEMO, at(Launcher.KeyState.RUNNING, 2), LIVE, at(Launcher.KeyState.RUNNING, 0)), launcher.health(),
+                "two restarts, both the demo key's");
+
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        child(DEMO).exitCode = 0;
+        launcher.tick();
+        assertEquals(Map.of(DEMO, at(Launcher.KeyState.STOPPED, 2), LIVE, at(Launcher.KeyState.PARKED, 0)), launcher.health(),
+                "a clean exit stopped, a refusal parked — and a count never reset");
+    }
+
+    @Test
+    void aKeysRestartsOutliveItsParkingAndItsRemovalSoTheCounterNeverFalls() throws Exception {
+        // a counter that fell would read to Prometheus as a reset — its increase() wrong for that window
+        launcher.reconcile();
+        child(LIVE).exitCode = 1;
+        launcher.tick();
+        advance(Launcher.BACKOFF_BASE);
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+        keyFile(LIVE, "IG_LIVE_API_KEY=synthetic-live-api-rotated\n");
+
+        launcher.reconcile();
+
+        assertEquals(at(Launcher.KeyState.RUNNING, 1), launcher.health().get(LIVE), "started again, its one restart kept");
+
+        List<UncheckedMarketStream> both = streams;
+        streams = List.of(both.getFirst());
+        launcher.reconcile();
+        launcher.tick();
+        assertFalse(launcher.health().containsKey(LIVE), "gone from the streams and stopped: its series end");
+        streams = both;
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.RUNNING, 1), launcher.health().get(LIVE), "back in the streams, its count where it was");
+    }
+
+    @Test
+    void aRefusedKeyIsKnownAndAKeyGoneIsStoppingUntilItsChildHasStopped() throws Exception {
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        launcher.reconcile();
+        assertEquals(Map.of(DEMO, at(Launcher.KeyState.RUNNING, 0), LIVE, at(Launcher.KeyState.REFUSED, 0)), launcher.health(),
+                "a key the streams name with no file is refused, not absent: the overview shows it");
+
+        child(DEMO).obeysStop = false;
+        streams = List.of(stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.STOPPING, 0), launcher.health().get(DEMO), "gone from the streams, still draining");
+        advance(Launcher.GRACE);
+        assertFalse(launcher.health().containsKey(DEMO), "killed past the grace: no longer known, its series end");
+    }
+
+    @Test
+    void aParkedKeyWhoseFileHasGoneReadsRefusedAndParkedOnceItIsBack() throws Exception {
+        // the T6 review's finding 2: the launcher's ERROR names the missing file — the overview must not send the operator to IG
+        launcher.reconcile();
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+        String body = Files.readString(keysDir.resolve(LIVE + ".env"));
+
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.REFUSED, 0), launcher.health().get(LIVE));
+        Files.writeString(keysDir.resolve(LIVE + ".env"), body);
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.PARKED, 0), launcher.health().get(LIVE), "the same credentials: still parked");
+    }
+
+    @Test
+    void aKeyReAddedWhileItsOldChildStillLetsGoWaitsForItNeverCountingACrash() throws Exception {
+        // the T6 review's pointer: started at once, the new child met the key's lock still held, exited 1 — a false crash
+        launcher.reconcile();
+        FakeChild old = child(LIVE);
+        old.obeysStop = false; // still draining
+        List<UncheckedMarketStream> both = streams;
+        streams = List.of(both.getFirst());
+        launcher.reconcile();
+        streams = both;
+
+        launcher.reconcile();
+        advance(Duration.ofSeconds(1));
+        assertEquals(2, started.size(), "not while the old one holds the key's lock");
+        assertEquals(at(Launcher.KeyState.STOPPING, 0), launcher.health().get(LIVE));
+        old.exitCode = 143;
+        advance(Duration.ofSeconds(1));
+        assertEquals(3, started.size(), "the moment it let go");
+        assertEquals(at(Launcher.KeyState.RUNNING, 0), launcher.health().get(LIVE), "no crash, no restart");
+    }
+
+    @Test
+    void aKeyReAddedWhileItsOldChildStillLetsGoKeepsThatChildsOwnGrace() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(LIVE);
+        old.obeysStop = false; // never stops
+        List<UncheckedMarketStream> both = streams;
+        streams = List.of(both.getFirst());
+        launcher.reconcile();
+        advance(Launcher.GRACE.minusSeconds(10));
+        streams = both;
+        launcher.reconcile();
+
+        advance(Duration.ofSeconds(10).minusNanos(1));
+        assertFalse(old.killed, "its grace runs from when it was asked to stop, never afresh");
+        advance(Duration.ofNanos(1));
+        assertTrue(old.killed, "killed at its own deadline");
+        assertEquals(3, started.size(), "its successor started then");
+    }
+
+    @Test
+    void aChildBeingReplacedIsStoppingUntilItsSuccessorRuns() throws Exception {
+        launcher.reconcile();
+        FakeChild old = child(DEMO);
+        old.obeysStop = false;
+        streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"),
+                stream(2L, "platform", "live", LIVE, "IX.D.DAX.DAILY.IP"));
+
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.STOPPING, 0), launcher.health().get(DEMO));
+        old.exitCode = 143;
+        launcher.tick();
+        assertEquals(at(Launcher.KeyState.RUNNING, 0), launcher.health().get(DEMO), "a replacement is not a restart");
     }
 }

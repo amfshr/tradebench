@@ -125,6 +125,23 @@ class CollectorConfigTest {
     }
 
     @Test
+    void theMetricsCarryTheKeysUserSourceAndName() {
+        // E10-T6, R1: the lookup's handle is the key's name — the process's own, from the launcher
+        CollectorConfig config = new CollectorConfig("capture-synthetic-01", java.nio.file.Path.of("/synthetic/streams.yaml"),
+                CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key"), STREAMS),
+                new IgCredentials("synthetic-ig-user", "synthetic-ig-secret", "synthetic-api-key", "SYNTH1"),
+                new CollectorConfig.DbConfig("jdbc:postgresql://db.example:5432/synthetic", "synthetic-app", "synthetic-db-secret",
+                        new Database.Credentials("synthetic-owner", "synthetic-owner-secret")),
+                new CollectorConfig.ArchiveConfig(URI.create("https://bucket.example"), "synthetic-region", "synthetic-bucket",
+                        "synthetic-access-key", "synthetic-archive-secret"), null, null);
+
+        CaptureAssembly.Telemetry telemetry = config.telemetry(io.opentelemetry.api.OpenTelemetry.noop().getMeter("test"));
+
+        assertEquals(List.of("a-synthetic-owner", "ig-stream-demo", "synthetic-key"),
+                List.of(telemetry.user(), telemetry.source(), telemetry.key()));
+    }
+
+    @Test
     void theConfigsTextNamesItsSettingsAndNeverShowsAValue() {
         // every value is an .env value (G1): a config that reaches a log line must not carry one with it
         List<String> values = List.of("capture-synthetic-01", "jdbc:postgresql://db.example:5432/synthetic", "synthetic-app",
