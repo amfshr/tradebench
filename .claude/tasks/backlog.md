@@ -752,7 +752,7 @@ direction above as worded**: the event carries the subscription and the market, 
 64 characters; at most 100 a market a UTC day; the counter counts every one. **Not deployed:** it ships with `v0.3.0`
 (E10-T8); production runs `v0.2.1`. The entry stays here, closed, for its evidence.
 
-## B33 — Tick retention in Postgres — folded into E10-T7 (2026-12-13)
+## B33 — Tick retention in Postgres — folded into E10-T7 (2026-12-13) — closed 2026-12-26 (E10-T7, PR #45)
 
 **Captured** 2026-12-13 (Alex, on the box) · **Likely home** a collector/ops ticket with its own design nod (D13) · **Trigger**
 decide when the disk passes 50% or NASDAQ lands, whichever first (Alex, 2026-12-13) · **Relates to** D39 (the Parquet archive is
@@ -765,6 +765,12 @@ only in Parquet, reloadable.
 
 **Folded 2026-12-13 into E10-T7** (the design session, D41, D42; Alex): its trigger is NASDAQ landing (E10-T2), so T7 follows T2,
 its own design nod first. It leaves the backlog when T7 merges.
+
+**Closed 2026-12-26:** shipped with **E10-T7**, **PR #45** (merged by Alex 2026-12-26T11:32:50Z; merge `ed0ef4f`; commits `a5b58f1`,
+`9f02fc2`) — to its nod's R1–R8, not the ~90 days above: 14 UTC days of ticks in Postgres; a key's market-day past the window
+pruned only once its archive is read back (SHA-256 and row count matched), in one transaction, else kept and loud; row deletes,
+not partitions (B49); the re-archive guards; the rule recorded as **D46**. **Not deployed:** it ships in `v0.3.0` (E10-T8). The
+entry stays here, closed, for its evidence.
 
 **2026-12-23 — T7's nod ruled** (R1–R8, the E10 plan §T7): 14 days in Postgres, not ~90; row deletes, not partitions (the partition
 model is B49).
@@ -855,7 +861,7 @@ instance, upserted or appended — that `lastSignBefore` reads, so a run's end i
 stopped first; optionally compose/systemd ordering so the collector stops before Postgres on a host shutdown (not guaranteed on a
 reboot).
 
-## B39 — The archive streams a day from Postgres to Parquet, instead of holding it in the heap — folded into E10-T7 (2026-12-23)
+## B39 — The archive streams a day from Postgres to Parquet, instead of holding it in the heap — folded into E10-T7 (2026-12-23) — closed 2026-12-26 (E10-T7, PR #45)
 
 **Captured** 2026-12-15 (Alex's dashboard check of two markets; observed) · **Likely home** E10-T7 (it reshapes how ticks leave
 Postgres) or its own small ticket — **before more markets are added** · **Trigger** Alex's call — not cut, not scheduled · **Relates
@@ -880,6 +886,13 @@ down later.
 **Folded 2026-12-23 into E10-T7** (its design nod, R5; Alex: "okay i accept the recommendations"): the archive streams rows from
 Postgres in batches into DuckDB; `reload-ticks` and the prune's row count read Parquet the same way; memory flat. The child heap is
 re-measured at E10-T8 before any change — lowering it is out of T7's scope. It leaves the backlog when T7 merges.
+
+**Closed 2026-12-26:** shipped with **E10-T7**, **PR #45** (merged by Alex 2026-12-26T11:32:50Z; merge `ed0ef4f`; commits `a5b58f1`,
+`9f02fc2`) — the archive reads Postgres through a cursor (autocommit off, a fetch size of 10,000) and writes DuckDB in batches;
+`reload-ticks` and the prune's count read Parquet the same way; a `memoryTest` lane in `check` exports 250,000 ticks under a 40 MB
+heap; the probe (not committed) archived a 1.5M-tick day under a 160 MB heap where main's code ran out of memory. The child heap is
+still 512 MB — re-measured at E10-T8 before any change. **Not deployed:** it ships in `v0.3.0` (E10-T8). The entry stays here,
+closed, for its evidence.
 
 ## B40 — The lake benchmark: a month of NASDAQ ticks through DuckDB, before E3's engine
 

@@ -678,14 +678,14 @@ board's Done history entry is tagged E10-T6.
 
 **DoD:** the board row.
 
-## T7 — Tick retention in Postgres 🔶 (started 2026-12-23; design nod ruled 2026-12-23, Alex — D13, R1–R8: 14 days in Postgres, row deletes not partitions, B39 folded in; built 2026-12-23, D46 recorded; PR #45 open, awaiting Alex's review; unblocked 2026-12-14 — T2 done)
+## T7 — Tick retention in Postgres ✅ (done 2026-12-26 — PR #45, merged by Alex 2026-12-26T11:32:50Z, merge `ed0ef4f`; not deployed — ships in `v0.3.0`, T8, its live check T8's; started 2026-12-23; design nod ruled 2026-12-23, Alex — D13, R1–R8: 14 days in Postgres, row deletes not partitions, B39 folded in; built 2026-12-23, D46 recorded; the three items for the PR accepted by Alex's merge)
 
 **Type** build · **Branch** `e10-t7-tick-retention` (cut from main `801dfbc`) · **Started** 2026-12-23 · **Blocked by** —
 
 *Started 2026-12-23; its design nod (D13) posed and ruled the same day (Alex: "okay i accept the recommendations", then, after
 an explanation of partitions against row deletes, "build it with row deletes, add the partition backlog item" — R1–R8 below).
 The partition model captured as backlog **B49**; **B39** folded in (R5). Built on `e10-t7-tick-retention`.*
-*Built 2026-12-23 (below); PR #45 opened 2026-12-23 (12:26:18Z, head `9f02fc2`), awaiting Alex's review.*
+*Built 2026-12-23 (below); PR #45 opened 2026-12-23 (12:26:18Z, head `9f02fc2`); merged 2026-12-26 (below).*
 
 **What it is (B33):** decide and build how long ticks stay in Postgres. Measured 2026-12-13 on the box:
 the database 1,192 MB, ticks 1,175 MB (98.6%), about 175 bytes a tick, growing about 0.6 GB a month for
@@ -777,9 +777,9 @@ After the review:
 **Mutation across T7:** 32 breaks, all red — 25 in `a5b58f1`, 7 in `9f02fc2` (the figures from the commit messages). **The
 B39 memory proof** is a probe, not committed: a 1.5M-tick day archived under a 160 MB heap, where main's code ran out of
 memory on the same day (`a5b58f1`'s message). **PR #45** opened 2026-12-23 (https://github.com/amfshr/tradebench/pull/45;
-head `9f02fc2`) — CI green on that head (`build`, `web`, GitGuardian); awaiting Alex's review.
+head `9f02fc2`) — CI green on that head (`build`, `web`, GitGuardian); ~~awaiting Alex's review.~~ *(merged 2026-12-26 — below)*
 
-**For Alex's ruling at the PR (#45):**
+**For Alex's ruling at the PR (#45)** *(accepted by his merge 2026-12-26 — below)*:
 1. **A never-archived day past the window** can be neither pruned nor archived — its ticks stay and its `ERROR` repeats
    daily. Expected none (every archive since 2026-10-16 succeeded); T8 has the query to find any. Keep them, or a one-off
    export and delete — Alex's call.
@@ -788,14 +788,22 @@ head `9f02fc2`) — CI green on that head (`build`, `web`, GitGuardian); awaitin
 3. **Beyond the nod:** `JobRetry` extracted (the daily jobs' back-off, shared with the prune); `JobsRunner` takes any work;
    the `memoryTest` lane.
 
+**Merged (2026-12-26).** PR #45 (opened 2026-12-23T12:26:18Z), merged by Alex — GitHub stamps 2026-12-26T11:32:50Z — merge
+`ed0ef4f`; `build`, `web` and GitGuardian green on the head `5011669` (the board commit on top of `9f02fc2`). **The three items
+for his ruling** (above) are accepted by Alex's merge — he gave no separate words on them; they stand as built, not as ruled in
+words: a never-archived day past the window is kept, its `ERROR` daily (expected none; T8 has the query); the first wake prunes
+~65 market-days in one pass, with no setting to deploy the prune off; `JobRetry` extracted, `JobsRunner` taking any work, the
+`memoryTest` lane. **Not deployed:** it ships in `v0.3.0` (T8); its live check is T8's, with its deploy steps (§T8). **B33** and
+**B39** closed with it. The board's Done history entry is tagged E10-T7.
+
 **DoD:** the board row.
 
 ## T8 — Release `v0.3.0` ⬜
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T7
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** —
 
-*T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19) — started 2026-12-23,
-its nod ruled; built, PR #45 open 2026-12-23.* ~~Blocked by T6.~~
+*T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19) — merged 2026-12-26
+(PR #45, merge `ed0ef4f`). Unblocked 2026-12-26; its design nod next.* ~~Blocked by T6.~~ ~~Blocked by T7.~~
 
 **What it is:** the epic proven on production. Two keys live — e.g. the platform demo key and a second
 key (which one is Alex's call); a market added mid-session on a running key with the other markets'
@@ -816,6 +824,10 @@ moved to this ticket — T4 is live when `v0.3.0` is deployed and checked (the b
 **E10-T6's live check carried here** *(added 2026-12-23 — T6 merged, PR #44, merge `d7a610e`)*: T6's DoD item "pushed to the
 stack" moved here by its R7 — T6 is live when `v0.3.0` is deployed, its three dashboards pushed and the old domain dashboard
 deleted (the deploy steps below), and checked (the board row's DoD).
+
+**E10-T7's live check carried here** *(added 2026-12-26 — T7 merged, PR #45, merge `ed0ef4f`)*: T7 has no deploy of its own —
+T7 is live when `v0.3.0` is deployed with its deploy steps (below — the home mirror before the first prune, the token's read
+access, the never-prunable days' query, the first wake's pass, the heap re-measured) and checked (the board row's DoD).
 
 **Deploy steps carried here** *(added 2026-12-20 — E10-T4's R2, built in `7dcfe8b`)*: move the box's `streams.yaml` into the
 folder `/etc/tradebench/streams/` (the folder 0755, the file 0644 — bind-mounted read-only, so live edits arrive) and change
