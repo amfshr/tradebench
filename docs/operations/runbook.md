@@ -148,7 +148,9 @@ key from `TRADEBENCH_KEY` and its credentials from `keys/platform-demo.env` as a
 first copy `streams/streams.yaml` back to `/etc/tradebench/streams.yaml`, set `TRADEBENCH_STREAMS_FILE` to it and put
 `TRADEBENCH_KEY='platform-demo'` back in `market-data.env`. **Across `v0.2.6`** (E10-T10, D44): from `v0.2.6` the collector refuses `TRADEBENCH_SINK`, and
 `v0.2.5` requires it — rolling back from `v0.2.6` to `v0.2.5`, put `TRADEBENCH_SINK='db'` back in
-`/etc/tradebench/market-data.env` first.
+`/etc/tradebench/market-data.env` first. **From `v0.3.0` straight to `v0.2.5`** (the box skipped `v0.2.6`): both of the
+above — the `.pre-v030` copy of `market-data.env` kept at that deploy holds them all
+(`docs/operations/2026-12-27-v0.3.0-deploy.md`, the way back).
 
 ## 5. Rotating a secret
 

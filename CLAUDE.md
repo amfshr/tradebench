@@ -38,7 +38,8 @@ alone (nod R1–R11); a key IG refuses parked, not retried on the back-off (B48)
 **E10-T6** — per-key observability: a `key` label on every collector series, the launcher's health as metrics, three
 Grafana dashboards (overview, lookup, operations) — is done (PR #44, merged 2026-12-23; ships in `v0.3.0`). **E10-T7** — 14 days of
 ticks in Postgres, a day past the window pruned only once its archived file is read back (D46); the archive streamed — is
-done (PR #45, merged 2026-12-26; ships in `v0.3.0`). Next: `v0.3.0` itself (T8), its nod posed.
+done (PR #45, merged 2026-12-26; ships in `v0.3.0`). **E10-T8** — `v0.3.0` — started 2026-12-26, its nod ruled: straight from `v0.2.5`, the IG live
+key beside the demo key, deployed Sunday 2026-12-27 (`docs/operations/2026-12-27-v0.3.0-deploy.md`). After a week's watch: B46.
 
 ## Read-first order
 
