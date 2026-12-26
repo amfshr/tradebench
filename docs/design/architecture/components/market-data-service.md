@@ -1,9 +1,9 @@
 # market-data-service — the capture service
 
 **What it is.** Tradebench's first deployed artifact (D2): a standalone service that streams
-IG ticks + sealed 1m bars into Postgres, losslessly and self-reportingly (the daily heal +
-Parquet archive is **T6-era, planned**). The entry point is plain `Main` — no Spring, ever (D33). *Built through E1-T5 and T9 — the resilience belt (PR #12, 2026-10-04) and the sink's
-hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
+IG ticks + sealed 1m bars into Postgres, losslessly and self-reportingly, heals the bars it missed from IG's history,
+archives each market-day as Parquet off the box, and keeps 14 days of ticks in Postgres — the lake is the tick record
+(D43, D46). The entry point is plain `Main` — no Spring, ever (D33); the container's is the launcher, one collector a key.
 
 ## Package map
 
@@ -47,6 +47,15 @@ hold-and-retry (PR #13, 2026-10-05) are merged; the daily heal is T6.*
   30 s trigger — E9-T8's nudge replaces it, the reconcile stays).
 - **`coverage`** (T5): `GapDetector` — a watermark grid over sealed bars, fed on the pump
   thread; gaps persist to `bar_gaps` and announce as `BAR_GAP` events.
+- **`jobs`**: `DailyJobs` — which market-days are due and their phases in order (the heal, then the archive), each
+  attempt a `job_runs` row, a failure retried on `JobRetry`'s back-off; `JobsRunner` the `capture-jobs` thread, a wake
+  every 5 minutes running the daily jobs, then the prune.
+- **`heal`**: `Healer` — a market-day's missing bars from IG's REST history, paced inside the account's allowance.
+- **`archive`**: `Archiver` — a market-day as `ticks.parquet` and `bars_1m.parquet` (`DayParquet`, through DuckDB,
+  rows streamed in batches) in the lake's layout (`ArchiveLayout`), then a manifest row each with its digest and row
+  count; refuses a day past the window and a ticks file smaller than the lake's. `TickPrune` — a market-day's ticks
+  past `Retention`'s 14 days deleted once its file is fetched back and its digest and count agree. `ObjectStore`
+  (`S3ObjectStore`), `ArchiveStore` and `TickStore` the seams; `store.PostgresArchiveStore` implements both stores.
 
 ## Boundaries & data
 

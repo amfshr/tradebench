@@ -766,6 +766,9 @@ only in Parquet, reloadable.
 **Folded 2026-12-13 into E10-T7** (the design session, D41, D42; Alex): its trigger is NASDAQ landing (E10-T2), so T7 follows T2,
 its own design nod first. It leaves the backlog when T7 merges.
 
+**2026-12-23 — T7's nod ruled** (R1–R8, the E10 plan §T7): 14 days in Postgres, not ~90; row deletes, not partitions (the partition
+model is B49).
+
 ## B34 — B17 fails open when the `market_quarantined` row is lost — folded into E10-T4 (2026-12-20) — closed 2026-12-21 (E10-T4, PR #42)
 
 **Captured** 2026-12-13 (E10-T2's doctrine review, low) · **Likely home** E10-T4 (it touches the quarantine and release rows) or a
@@ -852,7 +855,7 @@ instance, upserted or appended — that `lastSignBefore` reads, so a run's end i
 stopped first; optionally compose/systemd ordering so the collector stops before Postgres on a host shutdown (not guaranteed on a
 reboot).
 
-## B39 — The archive streams a day from Postgres to Parquet, instead of holding it in the heap
+## B39 — The archive streams a day from Postgres to Parquet, instead of holding it in the heap — folded into E10-T7 (2026-12-23)
 
 **Captured** 2026-12-15 (Alex's dashboard check of two markets; observed) · **Likely home** E10-T7 (it reshapes how ticks leave
 Postgres) or its own small ticket — **before more markets are added** · **Trigger** Alex's call — not cut, not scheduled · **Relates
@@ -873,6 +876,10 @@ memory limit (the box has 4 GB).
 **2026-12-22 — a pointer (Alex, at PR #43; no scope change):** E10-T5's launcher gives each key's child a 512 MB heap, sized for
 this peak; Alex: streaming the archive to R2 in batches should keep memory from capping out — B39 is what would let that heap come
 down later.
+
+**Folded 2026-12-23 into E10-T7** (its design nod, R5; Alex: "okay i accept the recommendations"): the archive streams rows from
+Postgres in batches into DuckDB; `reload-ticks` and the prune's row count read Parquet the same way; memory flat. The child heap is
+re-measured at E10-T8 before any change — lowering it is out of T7's scope. It leaves the backlog when T7 merges.
 
 ## B40 — The lake benchmark: a month of NASDAQ ticks through DuckDB, before E3's engine
 
@@ -1101,3 +1108,20 @@ true); CI green. ~~**Not merged, not deployed:** it ships with E10-T5 in `v0.3.0
 **Closed 2026-12-22:** shipped with **E10-T5**, **PR #43** (merged by Alex 2026-12-22T10:41:13Z; merge `781c9e7`; commits `381a0e4`,
 `8a8ed0b`, `5c60ea4`) — a key IG refuses parked (exit 78), tried again once a day, D27 amended. **Not deployed:** it ships in
 `v0.3.0` (E10-T8). The entry stays here, closed, for its evidence.
+
+## B49 — Partition `ticks` by UTC day, retention as one database-level job
+
+**Captured** 2026-12-23 (E10-T7's design nod; Alex: "build it with row deletes, add the partition backlog item") · **Likely home** —
+(Alex's call; the trigger names E9's operations side) · **Trigger** nightly deletes becoming noticeable (many keys), or a home for
+the job existing (E9's operations side) · **Relates to** E10-T7 (R3 — row deletes chosen; R2 — the verification) · D46 · D43 · E9
+
+**What:** the textbook model for time-series retention (TimescaleDB's chunks, pg_partman): `ticks` partitioned by UTC day — a few days
+created ahead, a default partition so a tick is never refused — and retention dropping a day's partition once every key's
+market-days for it are verified (E10-T7's R2 check), run as **one database-level job outside the collectors** (DDL rights in one
+place, one actor). Instant, no per-row WAL, no bloat, the space returned to the OS, and partition pruning for range queries.
+
+**Costs:** owner rights for the job; partitions kept ahead; unique constraints must include `ts_utc` (the `id` primary key goes);
+all-or-nothing per day across keys; a migration of the biggest table (rehearse on a restored copy).
+
+**What carries over from E10-T7:** the verification, the re-archive guards and the streamed archive are identical; only "delete this
+market-day" becomes "drop this day once every key passes".

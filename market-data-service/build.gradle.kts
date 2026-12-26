@@ -67,7 +67,7 @@ dependencies {
 // Postgres — minutes — so it is excluded from `test`/CI's default run and has its own task and lane.
 tasks.test {
     useJUnitPlatform {
-        excludeTags("acceptance")
+        excludeTags("acceptance", "memory")
     }
     // DashboardsTest reads the dashboards: an edit to them must rerun it, not leave it up to date
     inputs.dir(rootProject.layout.projectDirectory.dir("deploy/grafana"))
@@ -93,6 +93,20 @@ val launcherScripts = tasks.register<CreateStartScripts>("launcherScripts") {
     classpath = tasks.startScripts.get().classpath
 }
 distributions.main { contents { from(reloadTicksScripts) { into("bin") }; from(launcherScripts) { into("bin") } } }
+
+// The archive's export under a heap too small for a busy day held whole: rows must pass through in batches
+val memoryTest = tasks.register<Test>("memoryTest") {
+    group = "verification"
+    description = "A busy day's ticks exported under a small heap (tag \"memory\")."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform {
+        includeTags("memory")
+    }
+    maxHeapSize = "40m"
+    failOnNoDiscoveredTests = true
+}
+tasks.check { dependsOn(memoryTest) }
 
 tasks.register<Test>("replayAcceptance") {
     group = "verification"

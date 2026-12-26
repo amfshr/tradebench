@@ -57,8 +57,8 @@ class TickReloadTest extends PostgresTestBase {
         stream.write(new Tick(DAX, Instant.parse("2026-10-16T00:00:00Z"), BigDecimal.ONE, BigDecimal.TWO)); // the next day
         stream.flush();
         Path file = dir.resolve("ticks.parquet");
-        DayParquet.writeTicks(file, new PostgresArchiveStore(database.dataSource(), "platform", "ig-stream-demo")
-                .ticks(DAX, MIDNIGHT, MIDNIGHT.plusSeconds(86_400)));
+        DayParquet.writeTicks(file, each -> new PostgresArchiveStore(database.dataSource(), "platform", "ig-stream-demo")
+                .eachTick(DAX, MIDNIGHT, MIDNIGHT.plusSeconds(86_400), each));
         try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement()) {
             s.execute("DELETE FROM ticks WHERE ts_utc >= '2026-10-15T00:00:00Z' AND ts_utc < '2026-10-16T00:00:00Z'");
         }

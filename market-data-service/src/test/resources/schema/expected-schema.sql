@@ -9,9 +9,11 @@ CREATE TABLE public.archives (
     bytes bigint NOT NULL,
     sha256 text NOT NULL,
     created_at_utc timestamp with time zone DEFAULT now() NOT NULL,
+    row_count bigint,
     CONSTRAINT archives_bytes CHECK ((bytes >= 0)),
     CONSTRAINT archives_day_shape CHECK ((((kind = 'pg_dump'::text) AND (instrument_id IS NULL) AND (source_id IS NULL)) OR ((kind <> 'pg_dump'::text) AND (instrument_id IS NOT NULL) AND (source_id IS NOT NULL) AND (covers_date IS NOT NULL)))),
     CONSTRAINT archives_kind CHECK ((kind = ANY (ARRAY['parquet_ticks_day'::text, 'parquet_bars_day'::text, 'pg_dump'::text]))),
+    CONSTRAINT archives_row_count CHECK ((row_count >= 0)),
     CONSTRAINT archives_sha256 CHECK ((sha256 ~ '^[0-9a-f]{64}$'::text))
 );
 ALTER TABLE public.archives ALTER COLUMN id ADD GENERATED ALWAYS AS IDENTITY (

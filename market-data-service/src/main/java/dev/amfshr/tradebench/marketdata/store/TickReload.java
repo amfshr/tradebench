@@ -14,6 +14,7 @@ import java.util.Map;
 import javax.sql.DataSource;
 
 import dev.amfshr.tradebench.marketdata.archive.ArchivedTick;
+import dev.amfshr.tradebench.marketdata.archive.DayParquet;
 
 /**
  * A restore's second step (D39, E1-T17): an archived market-day's ticks put back into {@code ticks}. The dump
@@ -24,7 +25,7 @@ import dev.amfshr.tradebench.marketdata.archive.ArchivedTick;
 public final class TickReload {
 
     /** One archived day, reloaded: how many ticks its file held, how many were new, how many the database now holds. */
-    public record Day(LocalDate day, int inFile, int inserted, long inDatabase) {
+    public record Day(LocalDate day, long inFile, int inserted, long inDatabase) {
 
         /** Every archived tick is in the database: an archived day holds no tick the database lacks. */
         public boolean whole() {
@@ -54,42 +55,53 @@ public final class TickReload {
         }
     }
 
-    /** Puts one UTC day's archived ticks back; the day's bounds are the archiver's, [00:00, 24:00). */
     public Day reload(LocalDate day, List<ArchivedTick> ticks) {
+        return reload(day, ticks::forEach);
+    }
+
+    /** Puts one UTC day's archived ticks back, inserted in batches as they are read; the day's bounds are the
+     * archiver's, [00:00, 24:00). */
+    public Day reload(LocalDate day, DayParquet.Feed<ArchivedTick> ticks) {
         try (Connection c = db.getConnection()) {
             short userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
             short instrumentId = new InstrumentIds(new HashMap<>()).idFor(c, epic);
             Map<String, Short> sources = new HashMap<>();
             c.setAutoCommit(false);
-            int inserted = 0;
+            int[] inserted = {0};
+            long[] read = {0};
             try (PreparedStatement s = c.prepareStatement("""
                     INSERT INTO ticks (user_id, source_id, instrument_id, ts_utc, bid, ask) VALUES (?, ?, ?, ?, ?, ?)
                     ON CONFLICT ON CONSTRAINT ticks_dedupe DO NOTHING""")) {
-                int pending = 0;
-                for (ArchivedTick t : ticks) {
-                    Short sourceId = sources.get(t.source());
-                    if (sourceId == null) {
-                        sourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", t.source(), "source");
-                        sources.put(t.source(), sourceId);
-                    }
-                    s.setShort(1, userId);
-                    s.setShort(2, sourceId);
-                    s.setShort(3, instrumentId);
-                    s.setObject(4, Jdbc.utc(t.tsUtc()));
-                    s.setBigDecimal(5, t.bid());
-                    s.setBigDecimal(6, t.ask());
-                    s.addBatch();
-                    if (++pending == BATCH) {
-                        inserted += sum(s.executeBatch());
-                        pending = 0;
-                    }
+                try {
+                    ticks.into(t -> {
+                        try {
+                            Short sourceId = sources.get(t.source());
+                            if (sourceId == null) {
+                                sourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", t.source(), "source");
+                                sources.put(t.source(), sourceId);
+                            }
+                            s.setShort(1, userId);
+                            s.setShort(2, sourceId);
+                            s.setShort(3, instrumentId);
+                            s.setObject(4, Jdbc.utc(t.tsUtc()));
+                            s.setBigDecimal(5, t.bid());
+                            s.setBigDecimal(6, t.ask());
+                            s.addBatch();
+                            if (++read[0] % BATCH == 0) {
+                                inserted[0] += sum(s.executeBatch());
+                            }
+                        } catch (SQLException e) {
+                            throw new PersistenceException("reloading the ticks of " + epic + " " + day + " failed", e);
+                        }
+                    });
+                } catch (RuntimeException e) {
+                    c.rollback();
+                    throw e;
                 }
-                if (pending > 0) {
-                    inserted += sum(s.executeBatch());
-                }
+                inserted[0] += sum(s.executeBatch());
             }
             c.commit();
-            return new Day(day, ticks.size(), inserted, count(c, userId, sources, instrumentId, day));
+            return new Day(day, read[0], inserted[0], count(c, userId, sources, instrumentId, day));
         } catch (SQLException e) {
             throw new PersistenceException("reloading the ticks of " + epic + " " + day + " failed", e);
         }

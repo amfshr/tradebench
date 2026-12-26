@@ -284,4 +284,26 @@ class ApiKeyCaptureTest {
 
         assertEquals(List.of(78, 1), exits);
     }
+
+    @Test
+    void prunesAfterTheDailyJobsWithAnArchive() throws Exception {
+        List<String> ran = new ArrayList<>();
+        ApiKeyCapture.work(() -> ran.add("daily"), () -> ran.add("prune")).tick();
+        ApiKeyCapture.work(() -> ran.add("daily"), null).tick();
+
+        assertEquals(List.of("daily", "prune", "daily"), ran);
+        DayPhase heal = new DayPhase() {
+            @Override
+            public String name() {
+                return "heal";
+            }
+
+            @Override
+            public com.fasterxml.jackson.databind.node.ObjectNode run(MarketDay day) {
+                throw new AssertionError();
+            }
+        };
+        assertEquals(List.of("heal", "prune"), ApiKeyCapture.jobNames(List.of(heal), true), "its series at 0 from the start");
+        assertEquals(List.of("heal"), ApiKeyCapture.jobNames(List.of(heal), false));
+    }
 }

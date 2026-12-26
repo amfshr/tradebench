@@ -1,6 +1,7 @@
 package dev.amfshr.tradebench.marketdata.app;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
@@ -71,7 +72,13 @@ public final class ReloadTicks {
                 days.add(day);
                 TickReload.Day result;
                 try {
-                    result = reload.reload(day, DayParquet.readTicks(file));
+                    result = reload.reload(day, each -> {
+                        try {
+                            DayParquet.eachTick(file, each);
+                        } catch (IOException e) {
+                            throw new UncheckedIOException(e);
+                        }
+                    });
                 } catch (RuntimeException e) { // refused — the day's transaction rolled back; the other days go on
                     whole = false;
                     out.accept(LogLine.error(what + " — refused, nothing written: " + e.getMessage()));
