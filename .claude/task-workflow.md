@@ -24,6 +24,8 @@
   catches → red). Independent anchors over self-referential ones. Fail-closed paths get
   failure-mode tests. (Engineering playbook §2 — it exists because a green AI-written suite
   once survived 14 of 19 planted bugs.)
+- **Every epic closes with its docs true (D47):** its last ticket audits every doc citing its code or behaviour and makes
+  it true; the epic does not close until that ticket is done.
 - **Ideation is not ticketed.** Ideas mature through docs (`docs/`, or a design session with
   Alex) and earn tickets only at the build-start boundary.
 - **Session close-out, every session:** board statuses current, records/decisions filed, work

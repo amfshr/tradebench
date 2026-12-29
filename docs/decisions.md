@@ -830,3 +830,14 @@ D39 the Parquet archive is the tick record and `reload-ticks` is proven on produ
 the jobs still work on; NASDAQ grew the ticks table by ~120 MB a weekday. Alex, 2026-12-13: "it seems fine to have the
 most recent week or two, and cull the rest once it is in the bucket"; 2026-12-23: "build it with row deletes, add the
 partition backlog item". Amends D39. Epic E10, T7.
+
+## D47 — Every epic closes with its docs true — **Accepted** (2026-12-29, Alex)
+
+Every epic's DoD ends with **the docs true**: every document that cites the epic's code or describes its behaviour — the
+Field Manual, the runbook, the component and design specs, the product overview, CLAUDE.md, the READMEs, the docs site —
+is audited against the code as shipped and made true before the epic closes. A ticket still keeps the docs it touches true
+as it goes; the epic's last ticket is the audit, so what a ticket missed is caught while the change is fresh. **Why:** the
+docs drifted ticket by ticket — E10 left the retired jsonl sink, `TRADEBENCH_KEY` and one-market wording in several
+places — and drift found late costs more to fix than drift found at the epic's close. Alex, 2026-12-29: "the docs should
+have to be updated as a part of every epic as a dod to make sure they dont become stale, and the amount of work becomes
+larger to fix". The epic template in `docs/reference/board-format.md` carries it; E10's is T11.
