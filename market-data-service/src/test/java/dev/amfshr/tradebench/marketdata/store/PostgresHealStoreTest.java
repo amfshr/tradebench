@@ -210,11 +210,11 @@ class PostgresHealStoreTest extends PostgresTestBase {
         membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
         Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
 
-        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("14:32:00"), FAR)),
-                heal.owed(FTSE, at("00:00:00"), dayEnd), "left out of the boot, owed again from its add's own instant");
-        assertEquals(List.of(new Window(Instant.EPOCH, at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
-                "owed through the boot that lists it, to the removal's own instant");
-        assertEquals(List.of(new Window(Instant.EPOCH, FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
+        assertEquals(List.of(new Window(at("14:32:00"), FAR)),
+                heal.owed(FTSE, at("00:00:00"), dayEnd), "left out of the boot, owed from its add's own instant");
+        assertEquals(List.of(new Window(at("08:00:00"), at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
+                "owed from the boot that lists it to the removal's own instant");
+        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
         assertEquals(List.of(new Window(at("08:00:05"), FAR)), heal.observed(NASDAQ, at("00:00:00"), dayEnd),
                 "what was observed is the connection's word still — owed is apart from it");
     }
@@ -227,9 +227,9 @@ class PostgresHealStoreTest extends PostgresTestBase {
         boot("2026-10-15T13:00:00Z", DAX, NASDAQ); // put back in the file, picked up by a restart
         Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
 
-        assertEquals(List.of(new Window(Instant.EPOCH, at("09:00:00")), new Window(at("13:00:00"), FAR)),
+        assertEquals(List.of(new Window(at("07:00:00"), at("09:00:00")), new Window(at("13:00:00"), FAR)),
                 heal.owed(DAX, at("00:00:00"), dayEnd), "a downtime the market was the key's is owed — the heal is for it");
-        assertEquals(List.of(new Window(Instant.EPOCH, at("08:00:00")), new Window(at("13:00:00"), FAR)),
+        assertEquals(List.of(new Window(at("07:00:00"), at("08:00:00")), new Window(at("13:00:00"), FAR)),
                 heal.owed(NASDAQ, at("00:00:00"), dayEnd));
     }
 
@@ -290,8 +290,46 @@ class PostgresHealStoreTest extends PostgresTestBase {
                         MAPPER.createObjectNode().put("instance", "another-run").set("markets",
                                 MAPPER.createArrayNode().add(NASDAQ))));
 
-        assertEquals(List.of(new Window(Instant.EPOCH, FAR)), heal.owed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
+        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
                 "owed straight through the other instance's boot");
+    }
+
+    @Test
+    void aNewKeyOwesNothingBeforeItsFirstBoot() {
+        boot("2026-10-15T22:13:00Z", DAX);
+
+        assertEquals(List.of(new Window(at("22:13:00"), FAR)), heal.owed(DAX, Instant.parse("2026-10-08T00:00:00Z"), FAR));
+        assertEquals(List.of(), heal.on(LocalDate.of(2026, 10, 14), List.of(DAX)), "the day before it existed is no one's");
+        assertEquals(List.of(DAX), heal.on(LocalDate.of(2026, 10, 15), List.of(DAX)));
+    }
+
+    @Test
+    void aKeysHistoryUnderAnEarlierInstanceIsOwedFromItsFirstRecord() {
+        stream.write(new Tick(DAX, Instant.parse("2026-10-10T09:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
+        stream.flush();
+        boot("2026-10-15T08:00:00Z", DAX); // this instance's first row: the earlier instance's rows are not its
+
+        assertEquals(List.of(new Window(Instant.parse("2026-10-10T09:00:00Z"), FAR)),
+                heal.owed(DAX, Instant.parse("2026-10-08T00:00:00Z"), FAR));
+        assertEquals(List.of(), heal.owed(NASDAQ, Instant.parse("2026-10-08T00:00:00Z"), FAR), "a market it never recorded");
+    }
+
+    @Test
+    void aMarketIsOwedFromTheBootThatListsItThoughItsFirstTickCameAfter() {
+        boot("2026-10-15T08:00:00Z", DAX);
+        stream.write(new Tick(DAX, Instant.parse("2026-10-15T08:00:13Z"), BigDecimal.ONE, BigDecimal.TWO));
+        stream.flush();
+
+        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), FAR));
+    }
+
+    @Test
+    void aFirstRecordAfterABootThatLeftTheMarketOutOwesNoBackwardSpan() {
+        boot("2026-10-15T08:00:00Z", NASDAQ);
+        stream.write(new Tick(DAX, Instant.parse("2026-10-15T10:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
+        stream.flush();
+
+        assertEquals(List.of(), heal.owed(DAX, at("00:00:00"), FAR));
     }
 
     @Test
