@@ -167,7 +167,7 @@ allowance). ig-client stays framework-free: Resilience4j is a plain library. **N
 domain logic no library knows; the login inside a rebuild is just a REST call through the same limiter
 and retry. **Timing:** after E1-T7's first deploy, not before — the pacer and the gate are IG-specific,
 tested and proven live, and replacing working code the week of a first deploy is risk for no data benefit.
-## B3 — Component-reference docs: full per-jar coverage (the pages are too thin)
+## B3 — Component-reference docs: full per-jar coverage (the pages are too thin) — folded into E12 (2026-12-30)
 
 **Captured** 2026-10-02 · **Likely home** an Architecture docs pass (D22; docs-only → main, G4), per component as it matures · **Relates to** E2-T6 (component reference born), D22
 
@@ -182,7 +182,9 @@ module. **ig-client is the first to deepen** (stable + about to be heavily used)
 (D22) — complements, never duplicates, the Field Manual's narrative teaching; can ride the epic that
 grows each component or a dedicated docs pass.
 
-## B4 — ig-client: a default-assembly convenience (composition-root ergonomics)
+**Folded 2026-12-30 into E12** (the docs overhaul — PLANNED, not ruled; Alex, 2026-12-30: "essentially the docs need a major rehaul"): placed at its design session, E12-T1. Closed here when the ticket it lands in merges; the text above is kept.
+
+## B4 — ig-client: a default-assembly convenience (composition-root ergonomics) — folded into E11 (2026-12-30)
 
 **Captured** 2026-10-02 · **Trigger** a 2nd composition root (today only `Main`) · **Relates to** B2, P6, config discipline (G1)
 
@@ -197,7 +199,9 @@ behavioural defaults only (`SystemClock`, `Sleeper.SYSTEM`, the pacer rate polic
 machine-specific config** (env + credentials stay caller-supplied from env, G1). Not now (one
 consumer); lands with the 2nd.
 
-## B5 — ig-client REST: segregate by category as the surface grows
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled; Alex: "we could pull some relevant backlog items off the board"): proposed home **E11-T5**; its trigger — a second composition root — judged met by the launcher (E10-T5) at the planning, E11-T1 confirms. Closed here when that ticket merges; the text above is kept.
+
+## B5 — ig-client REST: segregate by category as the surface grows — folded into E11 (2026-12-30)
 
 **Captured** 2026-10-02 · **Trigger** the REST surface + consumers multiply (E6 OMS, backtester, charts) · **Relates to** B2, D22, ISP
 
@@ -210,7 +214,9 @@ depends only on its slice (**ISP**) and can fake it in tests — mirroring the s
 role-named-interface / vendor-named-impl pattern. The value is the *category* split (a single giant
 interface is no better than the god-class); deferred to multi-consumer, not built speculatively.
 
-## B6 — Field Manual: clean per-part renumbering + name-based cross-references (the merge pass)
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T5**, placed at its design session (E11-T1). Closed here when that ticket merges; the text above is kept.
+
+## B6 — Field Manual: clean per-part renumbering + name-based cross-references (the merge pass) — folded into E12 (2026-12-30)
 
 **Captured** 2026-10-02 · **Trigger** the "bigger chapters" merge pass · **Relates to** D26, D22
 
@@ -224,7 +230,9 @@ pass** (making chapters bigger — the other organic Field Manual job) since tha
 rewrites prose anyway; doing it standalone would be pure churn. Also covers the matching heading
 cleanup (drop `Chapter N —` from H1s, or renumber them).
 
-## B7 — AI operating framework (E0): legible board state, a "how we build" (SDLC) guide on the docs site, and a retrospective practice
+**Folded 2026-12-30 into E12** (the docs overhaul — PLANNED, not ruled): placed at its design session, E12-T1 — the overhaul is the "bigger chapters" pass this entry waits for. Closed here when the ticket it lands in merges; the text above is kept.
+
+## B7 — AI operating framework (E0): legible board state, a "how we build" (SDLC) guide on the docs site, and a retrospective practice — its "how we build" guide folded into E12 (2026-12-30)
 
 **Captured** 2026-10-03 · **Likely home** E0 — extend it with tickets, or close it and open a successor (Alex's call; framework §5 records new agents/skills on the E0 family, §6 already schedules a contract review "when E1 ships … and at every epic boundary") + a Build-track docs pass (docs-only → main, G4) · **Trigger** Alex (2026-10-03): "after this epic" — a retrospective session once E1 closes (nearest checkpoint: E1-T5's close — reached 2026-10-04, PR #12) · **Relates to** PRD §9 (AI-workable NFR) · E0 (T1 the contract, T2 agents v1, T3 skills v1, T5 `board-steward` — all done; T4 guardrail enforcement — queued) · `.claude/ai-framework.md` (§1 roles, §2 G1–G8, §3 session protocols, §4 directory standard, §5 agents & skills inventory, §6 evolution) · `.claude/task-workflow.md` · `docs/reference/board-format.md` · D10, D13 (the framework's own decisions) · D20 (lean template; new fields proposed, never invented) · D21/D22 (docs split: Build track = Field Manual + Architecture + Decisions; Use track = Product + User Guide + DSL reference) · D26 (Field Manual parts) · E1 plan T5 § (slices A/B/C + numbered steps — the worked precedent) · E1-T9 (born from a step review)
 
@@ -274,6 +282,8 @@ maybe creating an agent/skill for this and adding that to the AI pipeline and SD
 random/spontaneous or after each epic — strengthen the skills and AI to do retrospectives,
 multiple-workflow sessions, support, docs updates, end-to-end tasks and validation tickets,
 structuring the tickets into slices and build steps more formally, etc."
+
+**Its "how we build" guide folded 2026-12-30 into E12** (the docs overhaul — PLANNED, not ruled): the first scope bullet above only, placed at E12-T1. The board-hygiene and retrospective-practice parts stay open here. The text above is kept.
 
 ## B8 — Tick-queue overflow during a prolonged sink hold: spill-to-disk (jsonl) vs simply raising `Buffers.DEFAULT_TICK_CAPACITY`
 
@@ -382,7 +392,7 @@ verdict relative: a whole-session rebuild needs at least 2 stale markets and at 
 exactly half and at the floor of two; nothing changes for up to four markets (the PR body). **Not deployed:** it ships in `v0.3.0`
 (E10-T8); production runs `v0.2.5`. The entry stays here, closed, for its evidence.
 
-## B15 — The remaining lows of the belt's re-review: the Tier-2 writer's liveness, small cleanups, the config-shaped lows; the heartbeat's untested lock wiring (E1-T13's doctrine review)
+## B15 — The remaining lows of the belt's re-review: the Tier-2 writer's liveness, small cleanups, the config-shaped lows; the heartbeat's untested lock wiring (E1-T13's doctrine review) — folded into E11 (2026-12-30)
 
 **Captured** 2026-10-11 (the belt's cloud re-review, `.claude/reviews/2026-10-11-belt-re-review.md` — findings 18, 19, 20 (a)–(h), and 16; each verified by trace, none gates E1-T6) · **Likely home** a hygiene slice after E1-T6, or the cloud review of T6 — Alex's call · **Trigger** either; not scheduled · **Relates to** D29 (3) (the Tier-2 writer) · D29 (1) (the stand-down bound rests on the snapshot re-teaching the flag — 20 (d)) · D29 (5) as E1-T13 amends it (16) · D27 (2) · `QueuedEventLog`, `Main`'s heartbeat loop, `Supervisor`, `IgStreamControl`, `Database`, `PostgresStore`/`PostgresObservabilityStore`, `FakeClock`/`FakeSleeper` · config discipline (CLAUDE.md: every CLI/job names its instance before acting) · Field Manual ch. 10 · E1-T13 (`SingleInstanceLock.verify()`, `Main.verifyLock`, `CaptureAssembly`) · E1-T7 (the deploy ticket, where the heartbeat/exit contract is next touched)
 
@@ -391,6 +401,8 @@ exactly half and at the floor of two; nothing changes for up to four markets (th
 - **Review 19 — small cleanups the range leaves.** (a) `streamDown` ≡ `downReason != null` everywhere — one fact checked twice; (b) the re-arm sequence spelled at two live sites in two orders (inert) and half again on the rebuild path — one `rearm(epic, mono)` would fold the two live sites; (c) `PostgresStore` and `PostgresObservabilityStore` spell the same two user/source SQL literals (the two `InstrumentIds` caches are deliberate, #10; the lookups are not); (d) the watchdog's session verdict is four coupled fields, `fed()`'s `isEmpty()` arm setting the flag on every tick in steady state; (e) `FakeClock`/`FakeSleeper` beside ig-client's `FakeTime` (constrained by ig-client's "depends on nothing of ours"; `PumpTest`'s `NO_SLEEP` lambda could be a `FakeSleeper`); (f) `Database` renders `socketTimeout` with `toSeconds()`, so a sub-second value becomes "0" = disabled — only the package-private test overload can pass one.
 - **Review 20 (a)–(h) — the remaining lows**, each verified; (g) is the `rebuild()` "returns false" javadoc nit E1-T13's docs increment takes as 12 (j). **(h) is the one with a data consequence:** `TRADEBENCH_EPICS` is split, stripped and filtered but never de-duplicated or checked for emptiness — a repeated epic makes `IgStreamControl.connect()` subscribe two PRICE+CHART pairs and keep only the second's handles (a `HashMap.put` overwrite), so every tick is delivered twice into `Buffers` and a later RESUBSCRIBE or quarantine drops only the owned pair while the orphan streams until the next `closeStream()`; and `TRADEBENCH_EPICS=','` passes `required()` (non-blank) → `epics=[]` → a service that connects, subscribes nothing and heartbeats healthy with `ticks=0`. The empty case is pre-belt; the orphan-handle consequence is new to the per-market bookkeeping. Fix: `.distinct()` the stream and throw `IgFatalConfigException` on an empty list (config discipline: the runner names its outputs before acting). The others: (a) PLAUSIBLE — the rebuild path stamps `flagClearedMono` after the subscribes went out, so a PRICE snapshot landing in the microseconds before the stamp reads a CLOSED market as open and tick-silent, one extra rebuild if the race is ever won (run `reasking(survivor)` before the rebuild); (b) PLAUSIBLE — `Observation.Subscribed` carries no stamp, so a confirm from a pair a Retry replaced is credited to the new attempt — harmful only under a leg-alternating flap; fix (a) and (b) together by stamping before the subscribes; (c) CONFIRMED — the FAILED re-ask `rebuild(downReason, now)` drops the epic and detail the first attempt carried, so re-asked `SUBSCRIPTION_REJECTED`/`CONNECTION_DEAD` rows name nothing (keep `downEpic`/`downDetail` beside `downReason`); (d) PLAUSIBLE — the weekend stand-down bound rests on a CLOSED item's snapshot parsing as a full tick (`parseTick` needs TIMESTAMP, BID, ASK and DLG_FLAG all present); if IG sends the flag with blank prices the flag is never re-taught and the closed pair is judged dead from Saturday 10:00 — teach the flag independently of a full tick parse, and capture one real weekend snapshot before T6 leans on the bound; (e) PLAUSIBLE — the 1,000-slot refuse-newest queue has no severity-aware admission, so a backlog of INFO `connection_status` rows could refuse a later `FEED_DEAD` — no paced belt path sustains the rate it would take, and `FEED_DEAD`'s console line always precedes the write; belt-and-braces only; (f) PLAUSIBLE — the `synchronized setPerMinute` can wait up to a window behind an `acquire()` sleeping under the monitor (pre-range code), practically unreachable at boot. 20 (i), the G1 note on PR #24's own diff page (pre-redaction values at `-` lines, inherent to the pinned base), is closed by the PR's closure and its branches' deletion.
 - **Review 16 — a subscribe snapshot counts as "data" and closes the D29 (5) ladder (PLAUSIBLE).** `fed()` closes the session ladder on any `lastTickMono` advance, `Buffers.onTick` stamps receipt time regardless of the update's own TIMESTAMP, and the MERGE default (no `isSnapshot()` filter, no `setRequestedSnapshot`) delivers each item's last known values on every (re)subscribe — the very snapshot D29 (1) relies on to re-teach the flag — so a zombie that answers every subscribe with a snapshot and then sends nothing would be rebuilt every ~90s plus the handshake, not every 10 minutes; the 2026-08-04 scar cannot settle it (the prototype never asked the zombie) and the harness's `serverAnswers` never delivers a snapshot. **Moot: E1-T13 ruling 1 merged 2026-10-11 (PR #25)** (`319b52c`, merge `287e14e` — the session ladder is time-decayed; data no longer resets it at all, so there is no data door for the snapshot to open) — noted here so the record shows why no fix was made. If that change were ever reverted the review's fix stands: close the ladder on data-time advance (`lastTickAt` newer than at the verdict), or carry `ItemUpdate.isSnapshot()` through `TickUpdate` and skip only the ladder reset for snapshots.
+
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**; each item re-checked against E10's code first (e.g. 20 (h) names `TRADEBENCH_EPICS`, retired at E10-T3) and fixed or recorded moot with its reason. Closed here when that ticket merges; the text above is kept.
 
 ## B16 — A session that streams but confirms no subscription should give up
 
@@ -426,7 +438,7 @@ ends a market's observation, within each process run, at its first `market_quara
 in `v0.2.2` (2026-12-13 21:26Z); no quarantine occurred at the live check (2026-12-14), so the rule has not yet run on production.
 Two lows from T2's doctrine review follow it: B34, B35. The entry stays here, closed, for its evidence.
 
-## B18 — CI keeps no test reports; an intermittent store test
+## B18 — CI keeps no test reports; an intermittent store test — folded into E11 (2026-12-30)
 
 **Captured** 2026-10-17 (E1-T6's merge — a CI `build` attempt on PR #27's head `19bfebc` failed, then passed on re-run) · **Likely home** a small ops/test ticket in E1, or folded into E1-T7 (the CI lane is next touched there) — Alex's call · **Trigger** now (small), or the next CI failure · **Relates to** `.github/workflows/ci.yml` (the `build` job runs `./gradlew build` and uploads nothing; `replay-acceptance.yml` already uploads its test results — the pattern to copy) · `market-data-service/src/test/java/dev/amfshr/tradebench/marketdata/store/PostgresStoreTest.java` (`aTickHeldBeforeItsBindFailsIsStillRecovered`) · E1-T9 / D28 (the sink's hold-and-retry the test pins) · G5 (a test that can fail or pass for the wrong reason)
 
@@ -435,6 +447,8 @@ local runs failed. The error was at line 236 — `sink.recover()` — a `PSQLExc
 cause is **unknown**. Two steps, in order: **(1)** make the CI workflow upload the test reports (JUnit XML,
 `**/build/test-results/**`) when a build fails (`actions/upload-artifact`, `if: failure()`); **(2)** fix the test (or the
 store) from that evidence the next time it fails — not before, since nothing on record says why it failed.
+
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T2**, CI first — a safe base for the large mechanical change. Closed here when that ticket merges; the text above is kept.
 
 ## B19 — A CHART snapshot may heal a bar-silent episode
 
@@ -601,7 +615,7 @@ hours are recorded, not coded — `docs/reference/ig-dax-hours.md` (IG runs the 
 becomes **B24**'s evidence. The backup work goes into the "Collector follow-ups after the first month" ticket (cut 2026-11-22 as
 **E1-T17**). The entry stays here, closed, for its evidence.
 
-## B27 — Bump the GitHub Actions to their Node-24 majors
+## B27 — Bump the GitHub Actions to their Node-24 majors — superseded by B42; folded with it into E11 (2026-12-30)
 
 **Captured** 2026-10-31 (the E1 close-out — deprecation warnings only today) · **Likely home** a small CI chore, its own PR (workflows are not docs-only) · **Trigger** Alex's call — before GitHub stops running Node-20 actions, or at the next CI change · **Relates to** E1-T1 (CI) · E2-T3 (the Pages and `web` lanes) · E1-T7 (the release workflow) · E1-T12 (the replay-acceptance lane)
 
@@ -611,6 +625,8 @@ The runs warn that the pinned actions run on Node 20. Pinned today across `ci.ym
 `gradle/actions/setup-gradle@v4`, `docker/build-push-action@v6`, `docker/login-action@v3`, `docker/setup-buildx-action@v3`.
 Which major of each runs on Node 24 (e.g. `checkout@v5`, `setup-java@v5`) is checked per action at the time, with its
 breaking changes read; the release lane is proven by a dry run before the next tag.
+
+**Superseded by B42 and folded with it 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T2**. Closed here when that ticket merges; the text above is kept.
 
 ## B28 — Capture the two authored IG wire fixtures at the gated demo smoke — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
@@ -828,7 +844,7 @@ minutes. **It must not become a calendar:** the learned time only schedules an e
 D35; the one-month review's R5, "the hours recorded, not coded"; `docs/reference/ig-dax-hours.md`). Bars in such a window are
 healed already; only ticks are at stake.
 
-## B37 — Log the teaching resubscribe at INFO, not WARN
+## B37 — Log the teaching resubscribe at INFO, not WARN — folded into E11 (2026-12-30)
 
 **Captured** 2026-12-13 (Alex: "yes add both to the backlog") · **Likely home** — (small; not placed) · **Trigger** Alex's call —
 not cut, not scheduled · **Relates to** D29 · D37 · E1-T16 (the dashboards) · B29 · B36
@@ -838,6 +854,8 @@ STAND_DOWN_TEACHING`, seen 2026-12-13 ~10:00 UTC on the DAX over the weekend) la
 errors* panel as if something went wrong — it is routine housekeeping. Record it at INFO (the event's severity for that signal,
 as RECONNECT's replayed INFO already does — keep its series pre-registered at zero, B29's rule) or give it its own event type;
 the nod chooses. D37's log convention applies. Small.
+
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before `v0.4.0` — it changes an event's severity, so E11-T1 rules which. Closed here when the ticket it lands in merges; the text above is kept.
 
 ## B38 — A process's end is lost when its database stops first — a quiet weekend reads as the collector down
 
@@ -913,7 +931,7 @@ ops ticket · **Trigger** Alex's call — not cut, not scheduled · **Relates to
 weekly, via launchd on the Mac — onto the 8 TB drive, with a line in its log per run and a failure that says so; `copy`, never
 `sync`, as now. The home copy is D43's local lake.
 
-## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4`
+## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4` — folded into E11 (2026-12-30)
 
 **Captured** 2026-12-15 (the `v0.2.4` release run's annotations; Alex) · **Likely home** a small CI PR · **Trigger** Alex's call — not
 urgent: the actions still run (GitHub forces them onto Node 24) · **Relates to** `.github/workflows/` (ci, release, pages, web-ci) ·
@@ -923,6 +941,8 @@ The release run warned: "Node.js 20 is deprecated … actions/checkout@v4, actio
 docker/login-action@v3, docker/setup-buildx-action@v3, gradle/actions/setup-gradle@v4 [are] forced to run on Node.js 24", and
 "setup-java v4 is deprecated … migrate to actions/setup-java@v5". Bump each to its current major (read each release's notes for
 breaking changes), keep any SHA pins, and let CI prove it on the PR — the release workflow on a throwaway tag or a manual run.
+
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled), with **B27** (superseded by this entry): proposed home **E11-T2**, CI first. Closed here when that ticket merges; the text above is kept.
 
 ## B43 — The user identity model: an immutable id, a handle, a changeable email
 
@@ -991,7 +1011,7 @@ today `market_data.users` is the owner dimension only — `id smallint` identity
 - **Until then, one row.** No second user is inserted by hand before this is ruled, so the ids the session adopts start
   from a single, known row.
 
-## B46 — Readable code: the packages, the oversized classes, the comments and the names — a clean-up release of its own
+## B46 — Readable code: the packages, the oversized classes, the comments and the names — a clean-up release of its own — folded into E11 (2026-12-30)
 
 **Captured** 2026-12-19 (Alex, after reading E10-T10's code: "there is not much depth in the structure, it's quite flat and records
 and domains are amidst the services … the code file structure is not that readable in terms of what sits together … to me the
@@ -1081,6 +1101,8 @@ not a major bump; the project is at `0.x`, and a `1.0.0` is better reserved for 
 **Cost to weigh:** every Field Manual chapter and design doc cites code paths (`docs/field-manual/`, `docs/design/`), so the move
 carries a docs sweep; git history follows the renames with `git log --follow`.
 
+**Folded 2026-12-30 into E11** — the readable collector, this entry made an epic (PLANNED, not ruled; Alex: "can we also plan the epic where we restructure and clean up the collector"): its design session **E11-T1** (the four parts, the package map, the cautions above), then T3 the packages, T4 the classes, T6 the comments and names; `v0.4.0`, no behaviour change, its *When* as ruled above. Closed here when E11 closes; the text above is kept.
+
 ## B47 — Laptop staging: the collector run on the laptop against the demo key, with a short checklist
 
 **Captured** 2026-12-21 (E10-T5's design nod — noted with it, not a ruling; Alex: "i think we can try using the demo key for both") ·
@@ -1138,3 +1160,19 @@ all-or-nothing per day across keys; a migration of the biggest table (rehearse o
 
 **What carries over from E10-T7:** the verification, the re-archive guards and the streamed archive are identical; only "delete this
 market-day" becomes "drop this day once every key passes".
+
+
+## B50 — The heal's `expected` counts minutes a key did not owe — folded into E11 (2026-12-30)
+
+**Captured** 2026-12-30 (the first night of `v0.3.0` — the deploy document's `v0.3.1` section, step E) · **Likely home** E11-T6,
+or a small fix before `v0.4.0` — E11-T1 rules which · **Trigger** — (folded at capture) · **Relates to** E10-T4 (the heal's
+*owed* apart from *observed*) · E10-T8 (`v0.3.1` — a key owes a market from its first record of it) · D25 ·
+`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/heal/Healer.java`
+
+**What:** a key's heal reports `expected` in its `job_runs` detail as every minute of the day the market was not closed, owed or
+not (`Healer`, the `expected` count — line 137 on main `0065a0f`), so the live key's first day read 1,440 for ~107 minutes
+streamed. `missing` and `healedMinutes` are right (owed-limited). Cosmetic, but misleading in the record: count `expected` over
+the owed minutes only, or name the field for what it counts. Small.
+
+**Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before it.
+Closed here when the ticket it lands in merges.
