@@ -335,6 +335,26 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void anotherKeysBarsAndGapsOnTheSameMarketAreNotThisKeys() throws Exception {
+        stream.write(bar("2026-10-15T10:00:00Z"));
+        heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
+        PostgresStore live = new PostgresStore(database.dataSource(), "platform", "ig-stream-live");
+        live.write(bar("2026-10-15T10:02:00Z"));
+        live.close();
+        PostgresHealStore liveHeal = new PostgresHealStore(database.dataSource(), "platform", "ig-stream-live", "ig-rest-live",
+                "test-run-live");
+        liveHeal.writeHealed(List.of(bar("2026-10-15T10:03:00Z")));
+        new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-live", "test-run-live")
+                .record(new GapDetector.Gap(DAX, at("11:00:00"), at("11:02:00"), 3));
+
+        assertEquals(Set.of(at("10:00:00"), at("10:01:00")), heal.barMinutes(DAX, at("00:00:00"), at("23:59:00")));
+        assertEquals(Set.of(at("10:02:00"), at("10:03:00")), liveHeal.barMinutes(DAX, at("00:00:00"), at("23:59:00")));
+        assertTrue(heal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")).isEmpty(),
+                "the live key's gap is never the demo heal's to close");
+        assertEquals(1, liveHeal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")).size());
+    }
+
+    @Test
     void anOpenGapIsClosedWithItsOutcomeAndAHealFoundGapIsRecordedOnce() throws Exception {
         events.record(new GapDetector.Gap(DAX, at("10:00:00"), at("10:02:00"), 3));
         List<OpenGap> open = heal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));

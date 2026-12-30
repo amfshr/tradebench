@@ -25,7 +25,8 @@ import dev.amfshr.tradebench.marketdata.archive.ArchivedTick;
 import dev.amfshr.tradebench.marketdata.archive.TickStore;
 
 /** The archive's reads (the day's ticks and bars), its manifest ({@code archives}) and the prune's view of the ticks, for
- * one user and stream source. */
+ * one key: its user, its stream source and the source its heal writes. Another key of the same user on the same market
+ * keeps its own rows. */
 public final class PostgresArchiveStore implements ArchiveStore, TickStore {
 
     /** Rows a tick read fetches at a time: the driver streams through a cursor rather than hold the day. */
@@ -34,13 +35,15 @@ public final class PostgresArchiveStore implements ArchiveStore, TickStore {
     private final DataSource dataSource;
     private final short userId;
     private final short streamSourceId;
+    private final short restSourceId;
     private final InstrumentIds instruments = new InstrumentIds(new ConcurrentHashMap<>());
 
-    public PostgresArchiveStore(DataSource dataSource, String userName, String streamSourceName) {
+    public PostgresArchiveStore(DataSource dataSource, String userName, String streamSourceName, String restSourceName) {
         this.dataSource = dataSource;
         try (Connection c = dataSource.getConnection()) {
             this.userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
             this.streamSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", streamSourceName, "source");
+            this.restSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", restSourceName, "source");
         } catch (SQLException e) {
             throw new PersistenceException("archive store initialisation failed", e);
         }
@@ -85,12 +88,14 @@ public final class PostgresArchiveStore implements ArchiveStore, TickStore {
         try (Connection c = dataSource.getConnection(); PreparedStatement s = c.prepareStatement("""
                 SELECT b.start_utc, b.bid_o, b.bid_h, b.bid_l, b.bid_c, b.ask_o, b.ask_h, b.ask_l, b.ask_c, b.ltv, so.name
                 FROM bars_1m b JOIN sources so ON so.id = b.source_id
-                WHERE b.user_id = ? AND b.instrument_id = ? AND b.start_utc >= ? AND b.start_utc < ?
+                WHERE b.user_id = ? AND b.source_id IN (?, ?) AND b.instrument_id = ? AND b.start_utc >= ? AND b.start_utc < ?
                 ORDER BY b.start_utc, so.name""")) {
             s.setShort(1, userId);
-            s.setShort(2, instruments.idFor(c, epic));
-            s.setObject(3, Jdbc.utc(from));
-            s.setObject(4, Jdbc.utc(to));
+            s.setShort(2, streamSourceId);
+            s.setShort(3, restSourceId);
+            s.setShort(4, instruments.idFor(c, epic));
+            s.setObject(5, Jdbc.utc(from));
+            s.setObject(6, Jdbc.utc(to));
             List<ArchivedBar> bars = new ArrayList<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
