@@ -269,15 +269,22 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
                     }
                     return null;
                 });
-        // before any row the history is owed — a boot recorded before boots named their markets owes all of them
+        // before this instance's first row the market is owed from the key's first record of it — its history under an
+        // earlier instance, or from before boots named their markets — and not at all if the key never recorded it
+        @Nullable Instant first = firstRecord(epic);
         List<Window> spans = new ArrayList<>();
-        boolean owing = true;
-        Instant since = Instant.EPOCH;
+        boolean owing = first != null;
+        Instant since = first != null ? first : Instant.EPOCH;
         for (int i = 0; i < at.size(); i++) {
+            Instant t = at.get(i);
             if (owing && !owes.get(i)) {
-                spans.add(new Window(since, at.get(i)));
+                if (since.isBefore(t)) {
+                    spans.add(new Window(since, t));
+                }
             } else if (!owing && owes.get(i)) {
-                since = at.get(i);
+                since = t;
+            } else if (owing && t.isBefore(since)) {
+                since = t; // owed from a boot that lists it before its first tick or bar
             }
             owing = owes.get(i);
         }
