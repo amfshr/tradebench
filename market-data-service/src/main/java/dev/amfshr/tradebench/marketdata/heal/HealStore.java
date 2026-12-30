@@ -33,7 +33,7 @@ public interface HealStore {
      * the rest of its day. */
     List<Window> owed(String epic, Instant from, Instant to);
 
-    /** Minute starts in {@code [from, to)} that hold a bar from any of this user's sources. */
+    /** Minute starts in {@code [from, to)} that hold a bar of this key's — streamed or healed; another key's never counts. */
     Set<Instant> barMinutes(String epic, Instant from, Instant to);
 
     /** Minute starts in {@code [from, to)} already healed — a bar under the REST source, from this

@@ -336,8 +336,6 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void anotherKeysBarsAndGapsOnTheSameMarketAreNotThisKeys() throws Exception {
-        // the platform's demo and live keys both stream the DAX: one key's heal must neither count the other's bars as
-        // present nor close the other's gaps
         stream.write(bar("2026-10-15T10:00:00Z"));
         heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
         PostgresStore live = new PostgresStore(database.dataSource(), "platform", "ig-stream-live");

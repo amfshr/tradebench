@@ -96,7 +96,7 @@ Holidays need no list: IG never flags them `DEAL`.
 `heal.Healer` runs once per market-day:
 
 1. **Classify** every minute of the day (§3).
-2. **Find the missing minutes**: open or unknown, with no bar from any source.
+2. **Find the missing minutes**: open or unknown, with no bar of this key's — streamed or healed; another key on the same market keeps its own bars.
 3. **Group them into runs** of contiguous minutes, at most 720 each.
 4. **Ask IG** for each run with a dated history request
    (`IgRestClient.minuteCandlesBetween`). IG reads the window's `from` and `to` in the **account's

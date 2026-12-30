@@ -19,7 +19,7 @@ public interface ArchiveStore {
     /** Each streamed tick in {@code [from, to)}, oldest first, handed over as it is read. */
     void eachTick(String epic, Instant from, Instant to, Consumer<ArchivedTick> each);
 
-    /** The bars in {@code [from, to)} from every source — streamed and healed — oldest first. */
+    /** This key's bars in {@code [from, to)}, streamed and healed, oldest first; another key's are never in its day. */
     List<ArchivedBar> bars(String epic, Instant from, Instant to);
 
     /** The manifest's row for a market-day's object of this kind, if one was recorded. */
