@@ -284,7 +284,7 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
             } else if (!owing && owes.get(i)) {
                 since = t;
             } else if (owing && t.isBefore(since)) {
-                since = t; // owed from a boot that lists it before its first tick arrived
+                since = t; // owed from a boot that lists it before its first tick or bar
             }
             owing = owes.get(i);
         }
