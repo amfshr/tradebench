@@ -1176,3 +1176,33 @@ the owed minutes only, or name the field for what it counts. Small.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before it.
 Closed here when the ticket it lands in merges.
+
+## B51 — The AI framework extended: a virtual dev team — component-specialist agents, an epic orchestrator, a testing agent
+
+**Captured** 2026-12-30 (Alex) · **Likely home** an epic of its own — a successor to E0 (the AI operating framework, complete
+2026-11-22), its design session first (D13) · **Trigger** Alex's call — after E11's design session, or alongside E11 with E11 (a
+multi-component refactor) as its first trial · **Relates to** E0 · D38 · B7 (its board-legibility and retrospective parts) ·
+`.claude/ai-framework.md` (§1 roles, §5 the agents and skills inventory, §6 the contract review at epic boundaries)
+
+**Why** (Alex): "i would also like to add a ticket to the backlog which extends the ai framework, and way of working … we could
+define agents that are component specialists, and that can fetch info like its release, version, deploy state, and functional
+capabilities, etc, known bugs, or fixes … an ai workflow that includes an epic orchestrator, that calls and sets sub agents to make
+the PRs for their respective components, or have it do multiple epics at a time, like a virtual dev team, to increase the speed of
+delivery … we could have a testing agent etc … i do like to oversee the work and not be pushing too much but … the point of paying
+for claude code top tier amounts is to use it".
+
+**What:**
+- **Component specialists** — one per deployable or library (`market-data-service`, `ig-client`, `core`, `web/docs`; later
+  `control-service`, `web/platform`). Each knows its component's current release and version, its deploy state (what runs on the
+  box — from Loki/Grafana and the release record), its functional capabilities (the component spec, the Field Manual), its open bugs
+  and backlog items, and its recent fixes; it answers questions about the component and prepares that component's PRs.
+- **An epic orchestrator** — plans an epic's tickets into work, hands each to the component specialists (in isolated worktrees),
+  collects their PRs and runs the reviews; able to drive more than one epic at a time.
+- **A testing agent** — owns the testing doctrine (mutation verification, independent anchors, failure-mode tests) across PRs.
+
+**What stays:** Alex rules and merges (Claude proposes, Alex rules — `.claude/ai-framework.md` §1); PR-only to main; CI green; the
+doctrine review before each PR; G1–G8. Alex oversees without being the bottleneck — **the shape of that oversight** (what he
+reviews, at what cadence, what agents may do without him) is the design session's main question.
+
+**What exists to build on:** the project agents (`doctrine-reviewer`, `board-steward`, `db-admin`, `seed-pack-librarian`); the
+skills (`/start-ticket`, `/design-session`, `/sanity-lap`); Claude Code's subagents, worktrees and multi-agent workflows.

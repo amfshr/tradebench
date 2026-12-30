@@ -9,7 +9,7 @@
 > by audience), D22 (the Field Manual teaches, Architecture specifies), D26 (the Field Manual in parts), D33 (telemetry to Grafana
 > Cloud), D34 (the deploy), D47 (the docs true).
 
-**Status: PLANNED** — born 2026-12-30; **not ruled**. T1, the design session, cuts the rest. No ticket started.
+**Status: PLANNED** — born 2026-12-30; **not ruled**. T1, the design session, cuts the rest; T2 (the board view) added 2026-12-30 by Alex. No ticket started.
 
 ## Epic shape
 
@@ -38,9 +38,35 @@ What is missing; the structure (where each candidate chapter sits against D21/D2
 operations track, the User Guide); the audiences — Alex, his brother, Dad, an AI agent — and what each needs to find; B3, B6 and
 B7's guide placed; the rest of the epic cut. Output: a dated record in `docs/design/sessions/`, every item ruled by Alex (D13).
 
-## T2 — The docs true for E12 ⬜ (born 2026-12-30 — D47; renumbered last once T1 cuts the rest)
+## T2 — The board view: a short epic summary on each card, cards of even height, and paging as the epics grow ⬜ (born 2026-12-30)
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T1
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+
+**Why** (Alex, 2026-12-30): "we need to add to the epic to fix the view in the epic button as the full text drags the obj so far
+down … there should be a metadata option to have a concise epic description which is rendered so the epics become boxy and not
+unevenly long, and also maybe a click button to scroll/paginate pages as the epics are just going to grow and grow". Today the docs
+site (`web/docs`, its board parser `web/docs/src/board.ts`) renders each epic's whole `**Mission:**` paragraph on its card — E9's runs
+to ~20 lines — and the list grows with every epic (E0–E12 today, E4–E8 on the horizon).
+
+**Scope (a sketch — the build's to refine):**
+- **The field:** a one-line (≤ ~200 characters) epic **summary** in the epic header format — e.g. a `**Summary:**` line beside
+  `**Mission:**`; the exact form proposed here and documented in `docs/reference/board-format.md` (a new template field, so Alex
+  rules it — D20's lean-fields rule: it earns its place by what the card shows). Note the parser already has a ticket-level
+  `summary` (the row's text after the bold title); the epic field is distinct.
+- **The parser** reads it; the **card** shows it; the full mission stays on the epic's own page.
+- **Even cards:** the summary clamped, the rest behind the epic's page; an epic without a summary falls back to a clamped mission.
+- **Paging:** paging, or a "show more"/scroll control, for the epic list.
+- **The content:** every open and closed epic on the board given its summary (board-steward's part, once the field is ruled).
+
+**DoD:** the format documented; the parser and its vitest tests extended — an epic without a summary still renders (the clamped
+mission as the fallback); every epic on the board given its summary; the site deployed and checked live.
+
+**Order:** not design-gated beyond T1's structure — it is the site's view, not the docs' content, so it can be built before or
+alongside T1 (Alex's call at T1).
+
+## T3 — The docs true for E12 ⬜ (born 2026-12-30 — D47; renumbered T2 → T3 2026-12-30; renumbered last once T1 cuts the rest)
+
+**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T1, T2
 
 Blocked, once T1 cuts them, by the epic's last build ticket. D47's closing audit: every chapter the epic wrote or moved audited against the code and the box as they stand, and made true; the
 docs site renders it; a short list of what changed in the PR.
