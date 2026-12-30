@@ -39,7 +39,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
             s.execute("TRUNCATE ticks, bars_1m, archives RESTART IDENTITY");
         }
         stream = new PostgresStore(database.dataSource(), "platform", "ig-stream-demo");
-        archive = new PostgresArchiveStore(database.dataSource(), "platform", "ig-stream-demo");
+        archive = new PostgresArchiveStore(database.dataSource(), "platform", "ig-stream-demo", "ig-rest-demo");
     }
 
     @AfterEach
@@ -69,6 +69,25 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
         List<ArchivedBar> bars = archive.bars(DAX, DAY, DAY.plusSeconds(86_400));
 
         assertEquals(List.of("ig-stream-demo", "ig-rest-demo"), bars.stream().map(ArchivedBar::source).toList());
+    }
+
+    @Test
+    void anotherKeysBarsOnTheSameMarketAreNotInThisKeysDay() {
+        stream.write(bar("2026-10-15T07:00:00Z"));
+        PostgresStore healed = new PostgresStore(database.dataSource(), "platform", "ig-rest-demo");
+        healed.write(bar("2026-10-15T07:01:00Z"));
+        healed.close();
+        for (String other : List.of("ig-stream-live", "ig-rest-live")) { // the platform's live key, the same market
+            PostgresStore live = new PostgresStore(database.dataSource(), "platform", other);
+            live.write(bar("2026-10-15T07:02:00Z"));
+            live.close();
+        }
+
+        assertEquals(List.of("ig-stream-demo", "ig-rest-demo"),
+                archive.bars(DAX, DAY, DAY.plusSeconds(86_400)).stream().map(ArchivedBar::source).toList());
+        assertEquals(List.of("ig-rest-live", "ig-stream-live"),
+                new PostgresArchiveStore(database.dataSource(), "platform", "ig-stream-live", "ig-rest-live")
+                        .bars(DAX, DAY, DAY.plusSeconds(86_400)).stream().map(ArchivedBar::source).toList());
     }
 
     @Test
@@ -174,7 +193,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
         });
         List<Object> ticks = new java.util.ArrayList<>();
 
-        new PostgresArchiveStore(watched, "platform", "ig-stream-demo").eachTick(DAX, DAY, DAY.plusSeconds(86_400), ticks::add);
+        new PostgresArchiveStore(watched, "platform", "ig-stream-demo", "ig-rest-demo").eachTick(DAX, DAY, DAY.plusSeconds(86_400), ticks::add);
 
         assertEquals(1, ticks.size());
         assertEquals(List.of("autocommit false, fetch 10000"), seen);
@@ -217,7 +236,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
             s.execute("INSERT INTO users (name) VALUES ('a-second-owner') ON CONFLICT (name) DO NOTHING");
             try (var r = s.executeQuery("SELECT id FROM users WHERE name = 'a-second-owner'")) {
                 r.next();
-                assertEquals(r.getShort(1), new PostgresArchiveStore(database.dataSource(), "a-second-owner", "ig-stream-demo").userId());
+                assertEquals(r.getShort(1), new PostgresArchiveStore(database.dataSource(), "a-second-owner", "ig-stream-demo", "ig-rest-demo").userId());
             }
         }
         assertEquals(1, archive.userId(), "the platform user, seeded first");

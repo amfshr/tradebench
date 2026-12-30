@@ -136,7 +136,7 @@ final class ApiKeyCapture {
         PostgresArchiveStore archiveStore = null;
         S3ObjectStore bucket = null;
         if (archive != null) {
-            archiveStore = new PostgresArchiveStore(database.dataSource(), user, config.source());
+            archiveStore = new PostgresArchiveStore(database.dataSource(), user, config.source(), config.restSource());
             bucket = new S3ObjectStore(archive.endpoint(), archive.region(), archive.bucket(), archive.accessKeyId(),
                     archive.secretAccessKey());
             phases.add(new Archiver(archiveStore, bucket,

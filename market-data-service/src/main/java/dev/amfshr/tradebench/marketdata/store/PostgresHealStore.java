@@ -370,12 +370,15 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
     @Override
     public Set<Instant> barMinutes(String epic, Instant from, Instant to) {
         return query("""
-                SELECT start_utc FROM bars_1m WHERE user_id = ? AND instrument_id = ? AND start_utc >= ? AND start_utc < ?""",
+                SELECT start_utc FROM bars_1m WHERE user_id = ? AND source_id IN (?, ?) AND instrument_id = ?
+                  AND start_utc >= ? AND start_utc < ?""",
                 epic, (s, id) -> {
                     s.setShort(1, userId);
-                    s.setShort(2, id);
-                    s.setObject(3, Jdbc.utc(from));
-                    s.setObject(4, Jdbc.utc(to));
+                    s.setShort(2, streamSourceId);
+                    s.setShort(3, restSourceId);
+                    s.setShort(4, id);
+                    s.setObject(5, Jdbc.utc(from));
+                    s.setObject(6, Jdbc.utc(to));
                 }, r -> {
                     Set<Instant> minutes = new HashSet<>();
                     while (r.next()) {
@@ -422,13 +425,14 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
     @Override
     public List<OpenGap> openGapsEnding(String epic, Instant from, Instant to) {
         return query("""
-                SELECT id, gap_from_utc, gap_to_utc FROM bar_gaps WHERE user_id = ? AND instrument_id = ?
+                SELECT id, gap_from_utc, gap_to_utc FROM bar_gaps WHERE user_id = ? AND source_id = ? AND instrument_id = ?
                   AND healed_at_utc IS NULL AND gap_to_utc >= ? AND gap_to_utc < ? ORDER BY gap_from_utc""",
                 epic, (s, id) -> {
                     s.setShort(1, userId);
-                    s.setShort(2, id);
-                    s.setObject(3, Jdbc.utc(from));
-                    s.setObject(4, Jdbc.utc(to));
+                    s.setShort(2, streamSourceId);
+                    s.setShort(3, id);
+                    s.setObject(4, Jdbc.utc(from));
+                    s.setObject(5, Jdbc.utc(to));
                 }, r -> {
                     List<OpenGap> gaps = new ArrayList<>();
                     while (r.next()) {
