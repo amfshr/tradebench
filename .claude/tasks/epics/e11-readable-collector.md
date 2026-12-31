@@ -1,130 +1,195 @@
 # E11 🧹 The readable collector — ticket plans
 
 > The per-ticket planning layer for E11: `market-data-service`, `core` and `ig-client` restructured
-> and cleaned so they read easily — packages to a ruled map, the oversized classes split, comments
-> that explain instead of narrating, names that scan — with **no behaviour change**, as a release of
-> its own (`v0.4.0`). The board row stays the index + DoD; this file holds the how. **Plans here are
-> living sketches**, refined (not re-approved) when `/start-ticket` picks a ticket up; real scope
-> changes go through the board.
+> and cleaned so they read easily — packages without loops to a ruled map, the oversized classes split,
+> comments that explain the code instead of citing the board, names that read out of their package —
+> with **no behaviour change** beyond T9's two output fixes, as a release of its own (`v0.4.0`, R8
+> open). The board row stays the index + DoD; this file holds the how. **Plans here are living
+> sketches**, refined (not re-approved) when `/start-ticket` picks a ticket up; real scope changes go
+> through the board.
 >
-> Sources: backlog **B46** (the core — captured 2026-12-19, widened 2026-12-23; its *When* ruled
-> 2026-12-23: after E10-T8 and `v0.3.0` settled, before E9-T8); B4, B5, B15, B18, B27, B37, B42, B50
-> (folded 2026-12-30); E10-T5's R11 (per-service config folders, "done with B46" — the E10 plan
-> §T5); D13 (the design session first), D14 (`@NullMarked` packages from birth — every new package),
-> D44 (the collector's entry point — `CollectorConfig`, `ApiKeyCapture`, `Workers`), D45 (the
+> Sources: the design session `docs/design/sessions/2026-12-31-the-readable-collector.md` (E11-T1, R1–R11); **D48** (the code
+> standard, a guardrail, G9) and **D49** (packaged by feature; ArchUnit pins the boundaries); backlog **B46** (the core —
+> captured 2026-12-19, widened 2026-12-23); B15, B18, B27, B37, B42, B50 (folded 2026-12-30, homed 2026-12-31); D13 (the design
+> session first), D14 (`@NullMarked` packages from birth — every new package), D44 (the collector's entry point), D45 (the
 > control-plane pattern E9-T8 builds on), D47 (the docs true).
 
-**Status: PLANNED** — born 2026-12-30 (Alex: "can we also plan the epic where we restructure and clean up the collector, we could
-pull some relevant backlog items off the board"); **not ruled**. Every ticket below is *proposed — for the design session*: T1
-rules the map and cuts, reshapes or drops T2–T8. No ticket started, no branch cut.
+**Status: ACTIVE** — born 2026-12-30 (Alex: "can we also plan the epic where we restructure and clean up the collector, we could
+pull some relevant backlog items off the board"); **ruled 2026-12-31 by T1** (D48, D49), with **R8** (the version, `v0.4.0`)
+and **R11** (E13 takes the pipelines; E11-T2 stays small) confirmed by Alex the same day ("yes v0.4.0, and yes E13 for pipelines,
+start building"). **Started early, 2026-12-31**, before E10 closes (Alex: "can we start epic e11, so we are not sitting and wasting, if
+changes are made for minor correction we can manage the changes") — T1's block on E10-T8, E10-T10 and E10-T11 lifted; the
+*release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. T1 done; no build ticket started, no branch
+cut.
 
 ## Epic shape
 
-**Why now, and why not later.** B46's *When* (ruled 2026-12-23): after `v0.3.x` has run settled — a structural change under the
-four bundled E10 tickets would make a bad deploy undiagnosable — and before **E9-T8** (the control-service fetch), which rewrites
-`StreamSource`, the launcher and `app` and needs the `core` boundary this epic draws. Better written into the new structure than
-moved after.
+**What it is for** (R1, Alex): code that is easy to read — package dependencies without loops; long classes split and complex
+logic made plain; comments that explain the code, never cite the board; names a little more descriptive where they have gone
+cryptic. "Just a natural clean up and standards sweep."
 
-**No behaviour change.** Every move is mechanical; every behavioural test stays green and none is deleted without a recorded
-reason. The two folded items that do change observable output — **B37** (an event's severity) and **B50** (a count in the heal's
-`job_runs` detail) — are for the session: ride `v0.4.0`, or ship as a small fix before it.
+**No behaviour change, except T9.** Every move is mechanical; every behavioural test stays green and none is deleted without a
+recorded reason; each new seam's tests mutation-verified; the boundary test proven by a planted wrong import. **B37** (an event's
+severity) and **B50** (a count in a heal's `job_runs` detail) are the only two output changes (R7): one small PR, T9, landed
+before the package move, and named in `v0.4.0`'s notes. A passing suite is not proof of unchanged behaviour (the engineering
+playbook §2.2): the references are the replay acceptance runs, the existing behavioural tests and the live checks on production.
 
-**Build order (proposed):** T1 the session → T2 CI first (a safe base for a large diff) → T3 the packages → T4 the classes and T5
-`ig-client` (either order, both after T3) → T6 comments and names (after the splits, so no comment is rewritten twice) → T7 the
-release → T8 the docs true (D47, the epic's last ticket).
+**Build order** (the record's "Spawned work"): T1 → **T2, T9 and T10** → **T3** → **T4** → **T6** → **T7** → **T8**. T2 (CI)
+is the safe base for the large diff; T9 lands before the move (R7); T10 (the standard) lands before T6 applies it.
 
-**Order across epics** (Claude's recommendation, for Alex at the design sessions): E10 closes (T8, T10, T11) → **E11** → **E12**
-(the docs overhaul — its operations chapters may start alongside E11, since they barely depend on code layout) → E9.
+**The plan (Claude's, given 2026-12-31 against Alex's aim):** Alex wants E11 done fast — "potentially by tmr" — with the weekend
+for E10's final close, monitoring and the E12 docs overhaul; then B51, then `control-service` (E9). Claude's realistic plan: T1
+Thursday night (done); T2, T9, T10 and T3 Friday; T4 and T6 Saturday; T7 Sunday or Monday evening, after E10 closes; T8 folded
+into E12's audit week. A plan, not a commitment — each PR still to Alex's merge.
 
-## Folded from the backlog (2026-12-30)
+**Order across epics:** E11 now, alongside E10's close → E12 → B51 → E9 (Alex, 2026-12-31). **E13** (the pipelines, born
+2026-12-31 from R11) after E11 and E12, before or alongside E9 — Alex's call.
 
-| Item | What | Proposed home |
+## Folded from the backlog — homes ruled at T1 (2026-12-31)
+
+| Item | What | Home |
 |---|---|---|
-| **B46** | readable code — the packages, the oversized classes, the history-narrating comments, the sentence names (the core of the epic) | T1, T3, T4, T6 |
+| **B46** | readable code — the packages, the oversized classes, the history-citing comments, the cryptic names (the core of the epic) | T1, T3, T4, T6, T10 |
 | **B42** with **B27** | the GitHub Actions off Node 20, `setup-java@v5` (B27 superseded by B42) | T2 |
 | **B18** | CI keeps no test reports; the intermittent store test (`PostgresStoreTest`) | T2 |
-| E10-T5's **R11** | per-service config folders, `deploy/<service>/` (Dockerfile, entrypoint, env examples) | T3 |
-| **B4** | `ig-client` default assembly — its trigger, a second composition root, judged met by the launcher (E10-T5); T1 confirms | T5 |
-| **B5** | `ig-client` REST segregated by category | T5 |
-| **B15** | the belt re-review's remaining lows and small cleanups — each re-checked against E10's code first (e.g. 20 (h) names `TRADEBENCH_EPICS`, retired at E10-T3) | T6 |
-| **B37** | the teaching resubscribe at INFO, not WARN | T6, or a small fix (the session) |
-| **B50** | the heal's `expected` counts minutes a key did not owe | T6, or a small fix (the session) |
+| **B37** | the teaching resubscribe at INFO, not WARN | T9 (R7) |
+| **B50** | the heal's `expected` counts minutes a key did not owe | T9 (R7) |
+| **B15** | the belt re-review's remaining lows and small cleanups — each re-checked against E10's code first | T6 |
+| ~~**B4**~~ | ~~`ig-client` default assembly~~ — back to the backlog 2026-12-31 (R9) | ~~T5~~ |
+| ~~**B5**~~ | ~~`ig-client` REST by category~~ — back to the backlog 2026-12-31 (R9) | ~~T5~~ |
+| ~~E10-T5's **R11**~~ | ~~per-service config folders, `deploy/<service>/`~~ — back to the backlog as **B52** 2026-12-31 (R9) | ~~T3~~ |
 
-## For the design session (T1)
+## T1 — The design session ✅ done 2026-12-31
 
-- **Which of B46's four parts felt hardest** — packages, oversized classes, comments, names (Alex has not said; B46 asks).
-- **The package map** for each module — B46's paradigms (package-by-layer, by-feature, hexagonal, Java modules) and its
-  illustrative target (`app`, `capture`, `belt`, `heal`, `archive`, `jobs`, `telemetry`, `domain`, `db`); its cautions: Java has no
-  sub-package visibility, so prefer one package per feature with a shallow split; a shared package holds only values several
-  features share.
-- **The boundary test** — ArchUnit (a test dependency) or a plain test over the class graph; what it pins.
-- **Each oversized class's split** — after the map.
-- **The comment and test-naming conventions** — sparse comments, contracts in javadoc, inline only for invisible constraints;
-  how short a test name is.
-- **B37 and B50** — in `v0.4.0` or a small fix before it (both change observable output).
-- **The version** — `v0.4.0` (an internal move changes no deployable contract; B46's versioning note) or Alex's "1.x → 2.x".
-- **The ticket cut** — T2–T8 as proposed, or reshaped.
+**Type** design · **Branch** `—` · **Started** 2026-12-31 · **Blocked by** ~~E10-T8, E10-T10, E10-T11~~ — lifted 2026-12-31 (Alex: start E11 now)
 
-## T1 — The design session ⬜ (proposed — for the design session)
+Held and closed 2026-12-31, Claude proposing and Alex ruling (D13). The record: `docs/design/sessions/2026-12-31-the-readable-collector.md`.
+- **R1** what E11 is for · **R2** the package map, by feature (D49; `supervise` renamed `belt`) · **R3** the ArchUnit boundary
+  test (D49) · **R4** the six splits, one nod at T4's start · **R5** comments, **R6** names and tests (D48) · **R7** B37 and B50
+  in one small PR before the move (T9) · **R9** the cut — T5 back to the backlog as B4 and B5; E10-T5's R11 back to the backlog
+  (B52) · **R10** the standard as a guardrail — `docs/design/code-standards.md`, G9, the reviewer's code-quality pass (D48, T10).
+- **Confirmed by Alex 2026-12-31** ("yes v0.4.0, and yes E13 for pipelines"): **R8** — the version, `v0.4.0` (semver's `0.y.z`: a large internal restructure is a
+  MINOR; 1.0 per component once its contract is declared stable, likely at E9 for the collector — the record's versioning section);
+  **R11** — the pipelines as **E13**, born PLANNED with its own design session, and E11-T2 kept small in E11.
 
-**Type** design · **Branch** `—` · **Started** — · **Blocked by** E10-T8, E10-T10, E10-T11
+## T2 — CI, small ⬜
 
-The items above, Claude proposing and Alex ruling (D13). Output: a dated record in `docs/design/sessions/`; a decision entry if a
-ruling sets a standing rule (the package map and the comment convention likely do); T2–T8 cut or reshaped from it.
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** — *(was T1, done 2026-12-31)*
 
-## T2 — CI first ⬜ (proposed — for the design session)
+**B42 with B27:** every pinned action to its current major (read each release's notes for breaking changes; SHA pins kept) — the
+actions off Node 20, `setup-java@v5`; the release lane proven by a dry run or a throwaway tag. **B18:** test reports
+(`**/build/test-results/**`) uploaded on a failed build (`actions/upload-artifact`, `if: failure()` — `replay-acceptance.yml`
+already does it, the pattern to copy); the intermittent `PostgresStoreTest` case (`aTickHeldBeforeItsBindFailsIsStillRecovered`)
+fixed from that evidence, or quarantined with its reason. Kept small on purpose (R11): it is the safe base for E11's large diff;
+the pipeline redesign is E13's. A workflow change is not docs-only — its own PR.
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T1
+**DoD:** every workflow on its current major, CI green on the PR, the release lane proven by a dry run; test reports uploaded on a
+failed build; the store test's cause recorded and fixed, or quarantined with its reason.
 
-B42 with B27: every pinned action to its current major (read each release's notes; SHA pins kept), the release lane proven by a dry
-run or a throwaway tag. B18: test reports (`**/build/test-results/**`) uploaded on a failed build; the intermittent
-`PostgresStoreTest` case fixed from that evidence, or quarantined with its reason. A workflow change is not docs-only — its own PR.
+## T9 — B37 and B50: the only two output changes ⬜ (born 2026-12-31, R7)
 
-## T3 — The packages ⬜ (proposed — for the design session)
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2
+One small PR, landed before T3's move, so the move stays behaviour-neutral (R7). **B37:** the teaching resubscribe
+(`WATCHDOG_STALE`, signal `STAND_DOWN_TEACHING`) recorded at INFO, not WARN — at INFO for that signal, or an event type of its
+own (B37's two forms; the form chosen with Alex at the start); its series pre-registered at zero (B29's rule); D37's log
+convention. **B50:** a key's heal reports `expected` in its `job_runs` detail over the minutes the key owed, or the field is named
+for what it counts (`Healer`'s `expected` count); `missing` and `healedMinutes` untouched. Not released on its own: it ships in
+`v0.4.0`, whose notes name these two as its only output changes.
 
-The mechanical move to T1's map across `core`, `ig-client` and `market-data-service`; `@NullMarked` package-info on every new
-package (D14); the boundary test, mutation-verified (a planted cross-boundary import turns it red); `deploy/<service>/` for each
-service's Dockerfile, entrypoint and env examples (R11), with `deploy.sh`, the compose files and the release workflow following.
-Git follows the renames (`git log --follow`). No behaviour change.
+**DoD:** both fixed with mutation-verified tests (each red under the old behaviour); merged before T3; recorded for `v0.4.0`'s
+notes as the release's only two output changes.
 
-## T4 — The oversized classes split ⬜ (proposed — for the design session)
+## T10 — The code standard and G9 ⬜ (born 2026-12-31, R10, D48)
+
+**Type** docs · **Branch** `—` · **Started** — · **Blocked by** —
+
+D48 written down where the work reads it (R10):
+- **The standard**, `docs/design/code-standards.md` — R4 (one responsibility a class, about 300 lines a soft cap), R5 (javadoc
+  states the contract, mostly on interfaces and public types, an implementation inheriting it; an inline comment only for a
+  constraint the code can't show; no ticket, decision, review or PR reference; a comment that no longer matches its code is a
+  defect), R6 (a type's name reads when imported elsewhere — a generic noun takes its domain word, stutter fine where it reads
+  better; a test name states the behaviour in camelCase under about 50 characters, the why in the assertion message, no
+  `@DisplayName`), and D49's boundary rules.
+- **Guardrail G9** in `.claude/ai-framework.md`: AI-authored code meets the standard.
+- **The checks:** the `doctrine-reviewer` gains a code-quality pass — names, class size, comments that cite history or have drifted
+  from their code, the boundary. Mechanical rules go to ArchUnit in the build (T3); the rest to the reviewer. No Sonar or
+  Checkmarx; a specialist agent of its own is B51's to decide.
+
+**DoD:** the standard on main; G9 in the framework; the reviewer's code-quality pass in its definition; landed before T6.
+
+## T3 — The packages and the boundary test ⬜
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2, T9 *(T10 alongside — it gates T6, not the move)*
+
+The mechanical move to D49's map in `market-data-service` (R2 — the record's sketch is illustrative; T3 places each class, and a
+class that doesn't fit is raised, not forced): `app` (entry points and wiring only), `launcher`, `streams`, `capture` (ingest and
+coverage with their store), `belt` (`supervise` renamed — its `package-info` says it is the Field Manual's resilience belt), `heal`,
+`archive`, `jobs`, `events`, `metrics`, and `db` for the shared JDBC plumbing alone; each feature's Postgres adapter beside the port
+it implements; the `store` layer package gone. `@NullMarked` package-info on every new package (D14). Git follows the renames
+(`git log --follow`).
+
+**The boundary test** (R3): ArchUnit, a test-only dependency, run in the build — only `app` wires everything; no package cycles;
+`belt`, `capture`, `heal` and `archive` independent of each other, `jobs` running `heal` and `archive`; `db`, `events` and
+`metrics` below the features; `core` and `ig-client` depend on nothing of ours. Proven by a planted wrong import that turns it red.
+
+*Dropped from the sketch 2026-12-31 (R9):* the `deploy/<service>/` folders (E10-T5's R11) — back to the backlog, **B52**.
+
+**DoD:** every class in its D49 package, or raised; `store` gone; `@NullMarked` on every new package; the boundary test green in the
+build and proven by a planted wrong import (red); every behavioural test green, none deleted without a recorded reason. No
+behaviour change.
+
+## T4 — The six splits ⬜
 
 **Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
 
-Counted 2026-12-23 on main `d7a610e` (B46): `Supervisor` 680 lines, `PostgresHealStore` 519, `Launcher` 453, `Pump` 426,
-`IgStreamControl` 384, `ApiKeyCapture` 345 — re-counted at the start. Each split to T1's shape; the existing tests green without
-loosening; each new seam's tests mutation-verified.
+R4: one responsibility a class, about 300 lines a soft cap. **One nod at the start** proposes all six splits together; Alex rules
+them in one go. Counted at `v0.3.1` (the record): `Supervisor` 680 lines, `PostgresHealStore` 530, `Launcher` 453, `Pump` 426,
+`IgStreamControl` 384, `ApiKeyCapture` 372 — re-counted after T3.
 
-## T5 — `ig-client`: a default assembly and REST by category ⬜ (proposed — for the design session)
+**DoD:** the nod held and ruled at the start; each class split to it; the existing tests green without loosening; each new seam's
+tests mutation-verified; the line counts re-measured in the PR. No behaviour change.
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+## T5 — ~~`ig-client`: a default assembly and REST by category~~ 🧊 dropped 2026-12-31 — back to the backlog as B4 and B5 (R9)
 
-B4: a factory or builder wiring the behavioural defaults only (`SystemClock`, `Sleeper.SYSTEM`, the pacer policy) — never machine
-config (G1) — the full constructors kept for tests. B5: `IgRestClient` split into category role interfaces (market data, dealing,
-accounts, history, operations), each consumer depending on its slice.
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
 
-## T6 — Comments and names ⬜ (proposed — for the design session)
+Dropped at T1 (R9, Alex: "happy with the deferrals, we will do them later at a better time, and not bundle too much into the
+release"): no second consumer of `ig-client` exists, and `control-service` won't call IG. B4 (the default assembly) and B5 (REST by
+category) are open in the backlog again, their text kept. The section is kept so the cut stays visible; nothing here is built.
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4, T5
+## T6 — Comments and names ⬜
 
-The ~250 comment lines that cite a ticket, decision or review (248 counted 2026-12-23 on `d7a610e`) removed or rewritten to say
-only what the code cannot; test names shortened to T1's convention; B15's small cleanups, each fixed or recorded moot with its
-reason; B37 and B50 if T1 places them here.
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4, T10
 
-## T7 — Release `v0.4.0` ⬜ (proposed — for the design session)
+D48 applied (R5, R6), after the splits so no comment is rewritten twice: the comment lines that cite a ticket, decision, review or
+PR — 270 in main and 181 in tests at `v0.3.1` — removed, or rewritten to say only what the code cannot; javadoc on the contracts,
+mostly interfaces and public types, implementations inheriting it; generic type names given their domain word (`Run`, `Window`,
+`Tuning` → e.g. `HealRun`, `OwedWindow`, `BeltTuning` — ruled case by case here, R6); test names to the convention (777 tests at
+`v0.3.1`, 112 over 60 characters). **B15's small cleanups**, each re-checked against E10's code first (e.g. 20 (h) names
+`TRADEBENCH_EPICS`, retired at E10-T3) and fixed or recorded moot with its reason. *For Alex:* some B15 items would change
+behaviour (e.g. review 18's exit when the events thread dies) — under R7 only T9 changes output, so such an item is raised, not
+built here.
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T3, T4, T5, T6
+**DoD:** no comment cites a ticket, decision, review or PR; the javadoc and inline comments to D48; names and test names to D48;
+each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's code-quality pass (T10) clean. No behaviour change.
 
-No behaviour change, proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the
-same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats, the next archive and prune per key, the dashboards
-unchanged.
+## T7 — Release `v0.4.0` ⬜ (the version, R8)
 
-## T8 — The docs true for E11 ⬜ (proposed — for the design session)
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6; E10's close (E10-T8's done criteria); Alex's sign-off
+
+Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
+B37 and B50 (T9) as the only two output changes (R7); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
+the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
+finishes.
+
+**DoD:** the version confirmed by Alex (R8); `v0.4.0` tagged and deployed from an ordered deploy document with its rollback to
+`v0.3.x`; the notes naming T9's two output changes; the live checks above passed.
+
+## T8 — The docs true for E11 ⬜
 
 **Type** docs · **Branch** `—` · **Started** — · **Blocked by** T7
 
 D47: every doc citing the moved code — the Field Manual's code paths, the component specs (`docs/design/architecture/components/`),
 the runbook's and the deploy's paths, CLAUDE.md, the READMEs, the docs site — audited against `v0.4.0` and made true, each fix
-described by the code it describes; a short list of what changed in the PR.
+described by the code it describes; a short list of what changed in the PR. Claude's plan folds it into E12's audit week.

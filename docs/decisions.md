@@ -841,3 +841,32 @@ docs drifted ticket by ticket — E10 left the retired jsonl sink, `TRADEBENCH_K
 places — and drift found late costs more to fix than drift found at the epic's close. Alex, 2026-12-29: "the docs should
 have to be updated as a part of every epic as a dod to make sure they dont become stale, and the amount of work becomes
 larger to fix". The epic template in `docs/reference/board-format.md` carries it; E10's is T11.
+
+## D48 — The code standard: javadoc on contracts, comments only for the invisible, names that read out of their package — a guardrail, G9 — **Accepted** (2026-12-31, Alex)
+
+**Comments:** javadoc states a contract, mainly on interfaces and public types; an implementation inherits it, never
+repeats it. An inline comment only for a constraint the code cannot show. No ticket, decision, review or PR reference in
+code or tests: history lives in git and on the board. A comment that no longer says what its code does is a defect.
+**Names:** a type's name reads when imported elsewhere — a generic noun takes its domain word (`HealRun`, not `Run`);
+stutter is fine where it reads better. A test name states the behaviour in camelCase, under about 50 characters; the why
+goes in the assertion message; no `@DisplayName`. **Size:** one responsibility a class, about 300 lines a soft cap.
+**Where it lives:** `docs/design/code-standards.md`; guardrail **G9** in `.claude/ai-framework.md` (AI-authored code meets
+it); checked mechanically where it can be (the boundary test, D49) and by the `doctrine-reviewer` otherwise — no Sonar or
+Checkmarx. **Why:** E10 left 270 history-citing comment lines in main code and 181 in tests, six classes over 370 lines,
+and names that only read inside their package. Alex, 2026-12-31: "the comments are for the code, not referencing heaps of
+decisions and ticket numbers"; "mainly javadoc and then minimal comments, and also mainly on interfaces"; "a simple
+guardrail documentation and AI specialist task". Session `docs/design/sessions/2026-12-31-the-readable-collector.md`
+(R5, R6, R10). Epic E11, T10 (the standard) and T6 (applied).
+
+## D49 — The collector is packaged by feature, each feature owning its Postgres code; ArchUnit pins the boundaries — **Accepted** (2026-12-31, Alex)
+
+**The map:** `app` (entry points and wiring only), `launcher`, `streams`, `capture` (ingest and coverage), `belt` (the
+resilience belt, renamed from `supervise`), `heal`, `archive`, `jobs`, `events`, `metrics`, and `db` for the shared JDBC
+plumbing alone. Each feature's Postgres adapter lives beside the port it implements; the `store` layer package goes.
+**The boundary test** (ArchUnit, test-only, in the build): only `app` wires everything; no package cycles; `belt`,
+`capture`, `heal` and `archive` independent of each other, `jobs` running heal and archive; `db`, `events` and `metrics`
+below the features; `core` and `ig-client` depend on nothing of ours. **Why:** `store` held every feature's Postgres code,
+so it and the features depended on each other in cycles — the "loops" Alex finds hardest to read; by feature, classes can
+stay package-private and a feature reads in one folder. Alex, 2026-12-31: "happy with the strawman, and the rename yes";
+ArchUnit "a good thing to learn and be able to add to the pipeline". Session
+`docs/design/sessions/2026-12-31-the-readable-collector.md` (R2, R3). Epic E11, T3.
