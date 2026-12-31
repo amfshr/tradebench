@@ -801,9 +801,16 @@ words: a never-archived day past the window is kept, its `ERROR` daily (expected
 
 **DoD:** the board row.
 
-## T8 — Release `v0.3.0` 🔶 (started 2026-12-26; design nod ruled 2026-12-26, R1–R7 — the deploy moved to Tuesday 2026-12-29 ~22:15 UTC; not deployed)
+## T8 — Release `v0.3.0` 🔶 (started 2026-12-26; design nod ruled 2026-12-26, R1–R7 — the deploy moved to Tuesday 2026-12-29 ~22:15 UTC; ~~not deployed~~ `v0.3.1` deployed 2026-12-30 21:16 UTC; step 16 proven 2026-12-31)
 
 **Type** ops · **Branch** `—` · **Started** 2026-12-26 · **Blocked by** —
+
+**Progress 2026-12-31** (the record: `docs/operations/2026-12-27-v0.3.0-deploy.md`): `v0.3.1` deployed 2026-12-30 21:16 UTC,
+superseding `v0.3.0`. Step 16 (R4) proven — NASDAQ added to the live key in place at 13:25:42 UTC and the Dow
+(`IX.D.DOW.DAILY.IP`) at 14:41:42, the live DAX unbroken, the demo key untouched. Wednesday 2026-12-30's archives succeeded for
+every key's market. The window verified — Postgres's oldest demo ticks 2026-12-17. **Remaining (R7):** 48 h clean (to
+2027-01-01 ~21:16 UTC); Thursday 2026-12-31's archives; the restore drill (R5), moved to 2027-01-01 (Alex). Then T8 closes on
+Alex's confirmation, and T11's PR merges.
 
 *T6 merged 2026-12-23 (PR #44, merge `d7a610e`); T7 the last ticket the release bundles (Alex, 2026-12-19) — merged 2026-12-26
 (PR #45, merge `ed0ef4f`). Unblocked 2026-12-26; started the same day, its design nod posed and ruled (below).* ~~Blocked by T6.~~ ~~Blocked by T7.~~
@@ -846,7 +853,7 @@ and requirements later when we do control service" — R1–R7):
 **The window moved (Alex, 2026-12-29):** "i can probably tonight deploy at ~10:15 then tmr we can monitor and carry on with the
 tickets in the epic" — the prep and the deploy Tuesday 2026-12-29, the deploy ~22:15 UTC; Wednesday 2026-12-30 monitored, the
 in-place add (R4) mid-session; the restore drill (R5) Thursday 2026-12-31 from Wednesday night's dump; 1 January the markets are
-shut. The deploy document keeps its filename and carries the new dates. Not deployed at this update.
+shut. The deploy document keeps its filename and carries the new dates. ~~Not deployed at this update.~~ *(Deployed — the progress note above.)*
 
 **After E10 (Alex, 2026-12-26 — the direction, not a ruling on B46's content):** watch `v0.3.0` perform this week; if it is good and
 as expected, the refactor/restructure — backlog B46, its design session once T8 is done and settled (B46's *When*, ruled 2026-12-23:
@@ -1065,14 +1072,22 @@ epic plans, D44 and the session record cite it as history and stay as written.
 
 **DoD:** the board row.
 
-## T11 — The docs true for E10 ⬜ (cut 2026-12-29 — D47; after T8's deploy, before E10 closes)
+## T11 — The docs true for E10 🔶 (started 2026-12-31; cut 2026-12-29 — D47; the PR waits on T8's close, before E10 closes)
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T8 (the deploy)
+**Type** docs · **Branch** `e10-t11-docs-true` (cut from main `20d722e`) · **Started** 2026-12-31 · **Blocked by** T8 (the deploy — met; the merge waits on T8's close)
+
+**Started 2026-12-31.** No design nod held: a docs audit whose scope this ticket already fixes — the start-ticket protocol's
+step 3 trivial/mechanical skip, said explicitly; anything needing a ruling goes in the PR. **The audit target is `v0.3.1`**, the
+deployed release (`v0.3.1` superseded `v0.3.0` on 2026-12-30) — the target amended below *(2026-12-31)*.
+**The PR waits (Alex, 2026-12-31):** "can we get a pr open for the docs, and that can sit and wait until the dpeloy has been
+verifed over 48hrs, then if all good we can merge and close the epic" — the PR opens now and merges once T8's done criteria
+(R7) are met: 48 h clean from the `v0.3.1` deploy (2026-12-30 21:16 UTC), Thursday 2026-12-31's archives, the restore drill
+(Alex, 2027-01-01).
 
 **What it is (D47, Alex 2026-12-29):** "i also think we need to have a ticket to update all the docs, im thinking that the docs
 should have to be updated as a part of every epic as a dod to make sure they dont become stale, and the amount of work becomes
 larger to fix". E10's closing audit: every doc citing `market-data-service`, `core.streams` or the deploy audited against the code
-at `v0.3.0` and made true — the Field Manual, the runbook, the component and design specs, the product overview, `CLAUDE.md`, the
+at ~~`v0.3.0`~~ `v0.3.1` and made true — the Field Manual, the runbook, the component and design specs, the product overview, `CLAUDE.md`, the
 READMEs, and the docs site (`web/docs`) rendering them.
 
 **Known stale on main `82e1c01`** (Alex, 2026-12-29 — a starting list, not a scope bound):
@@ -1087,10 +1102,11 @@ READMEs, and the docs site (`web/docs`) rendering them.
 already use. The board, the epic plans, the decisions and the session records cite history and stay as written.
 
 **Order:** after T8's deploy, before E10 closes — T8's done criteria (R7) and T11 both done = E10 closes (Alex's confirmation).
+*(2026-12-31: the deploy met; the PR merges after T8's close — above.)*
 
 **B46 (the refactor) moves code paths,** so B46's own epic carries the same docs-true DoD (D47). T11 makes the docs true to
-behaviour and to the current paths at `v0.3.0`; B46 then keeps the paths true as it moves them.
+behaviour and to the current paths at ~~`v0.3.0`~~ `v0.3.1`; B46 then keeps the paths true as it moves them.
 
-**DoD:** every doc citing `market-data-service`, `core.streams` or the deploy audited against `v0.3.0` and made true, the
-known-stale list fixed; the docs site rendering them; a short list of what changed in the PR (docs-only — may go direct to main,
-framework §1).
+**DoD:** every doc citing `market-data-service`, `core.streams` or the deploy audited against ~~`v0.3.0`~~ `v0.3.1` and made
+true, the known-stale list fixed; the docs site rendering them; a short list of what changed in the PR ~~(docs-only — may go
+direct to main, framework §1)~~ *(amended 2026-12-31, Alex — merged by its PR once T8 closes, above)*.
