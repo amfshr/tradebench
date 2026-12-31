@@ -19,7 +19,7 @@
 | DB | PostgreSQL + Flyway from V1 | PRD §10; user + source columns from day one |
 | Messaging | Redis Streams (provisional) | D4 — Kafka is a gated re-decision |
 | Web | React/TypeScript apps, own toolchain in `web/` (`docs` live, `platform` seat) | D3/D11/D18; §6 |
-| Deploy | Docker, Linux only; staging + prod by release tag | PRD §10 — no Windows target, ever |
+| Deploy | Docker, Linux only; production by release tag (`deploy/deploy.sh <tag>`) | PRD §10 — no Windows target, ever |
 
 ## 2. Java language & feature policy
 
@@ -31,6 +31,8 @@
   engine events). Don't seal speculatively.
 - **Virtual threads** are the intended concurrency model for the service's blocking work
   (JDBC, queue drains) — decided properly at T4/T5 when the writer lands, not by default.
+  *(As built, the collector uses none: its workers are a handful of named platform threads,
+  watched by `app.Workers` — the daily jobs' a single-thread scheduled executor.)*
 - **`BigDecimal` for every price/money value, wire scale preserved** (D36 exact-arithmetic
   discipline). `double` never touches a price. Jackson must be configured:
   `USE_BIG_DECIMAL_FOR_FLOATS` + `STRIP_TRAILING_BIGDECIMAL_ZEROES=false`.
@@ -45,7 +47,8 @@
   code cannot show); no narration of what the next line does.
 - **Package taxonomy is function-named, never layer-named** (Alex, 2026-09-28 —
   market-data-service: `app` / `ingest` / `store`, with `supervise` / `coverage` / `eod`
-  seats reserved); **a class never repeats its package name as a redundant prefix**
+  seats reserved; as built, `eod` became `jobs` / `heal` / `archive`, beside `events`,
+  `metrics`, `streams` and `launcher`); **a class never repeats its package name as a redundant prefix**
   (`ingest.Buffers`, not `ingest.IngestBuffers`; role *suffixes* like `store.PostgresStore`
   are fine); stores are named role-with-technology (`PostgresStore`, `S3ObjectStore` — the
   `JdkHttpTransport` pattern).
@@ -101,7 +104,7 @@ Rules of thumb:
   only in code comments.
 - **SQL naming** (Alex, 2026-09-28): snake_case, plural table names; **every timestamp
   column carries the `_utc` suffix** and is `timestamptz` (`ts_utc`, `start_utc`,
-  `at_utc`, `started_utc`); databases are service-named inside the platform-named instance
+  `event_time_utc`, `started_utc`); databases are service-named inside the platform-named instance
   (`tradebench-postgres` → `market_data`, D17); Tradebench's local Postgres port is 5435
   (5432–5434 are other projects on Alex's machine).
 - **Wire vs domain naming:** wire DTOs are named by wire concept (`TickUpdate`,
@@ -110,8 +113,11 @@ Rules of thumb:
 
 ## 5. Dependency policy
 
-Every dependency earns its place; the current production set of the whole repo is
-**two** (Jackson, JSpecify) plus the Lightstreamer SDK arriving with T3. Libraries
+Every dependency earns its place. The libraries' production set is small: `core` has
+JSpecify alone; `ig-client` adds Jackson and the Lightstreamer SDK. The collector adds what
+its jobs need — Jackson's YAML (the streams file), Resilience4j's retry, the OpenTelemetry
+API, the Postgres driver, HikariCP, Flyway, DuckDB (the archive's Parquet), the AWS S3 SDK
+on its URL-connection client, and SLF4J's JUL binding at runtime. Libraries
 (`core`, `ig-client`) stay framework-free — their consumers include contract tests and
 throwaway CLIs that must not drag Spring. Version catalog is the single source of
 versions; wrapper pins Gradle; toolchain pins Java.

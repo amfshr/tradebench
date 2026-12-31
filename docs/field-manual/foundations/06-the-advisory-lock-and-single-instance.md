@@ -53,7 +53,8 @@ Connection connection = database.dedicatedConnection();   // raw DriverManager s
 if (!result.getBoolean(1)) {
     connection.close();
     throw new IllegalStateException("another market-data-service instance holds this key's
-        advisory lock — refusing to run (playbook §7)");
+        advisory lock — refusing to run (playbook §7); if no other runs this key, another key's
+        name hashes the same — rename one");
 }
 ```
 

@@ -39,17 +39,18 @@ published they are safe forever.
 
 ## Our code path
 
-The running capture process is **eight threads of ours** — six working, one dormant until a stop,
+The running capture process — one per IG key, each a child the launcher starts
+(`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/launcher/Launcher.java`) — is **eight threads of ours** — six working, one dormant until a stop,
 one born only to exit — plus the Lightstreamer SDK's own internal pool:
 
 | Thread | Born where | Does |
 |---|---|---|
-| `main` | JVM | reads the config and builds the object graph (`app/Main.main` → `ApiKeyCapture.open` → `CaptureAssembly.compose`), then becomes the heartbeat loop (`ApiKeyCapture.run`): sleep 60s, check the workers (`Workers.check`: the pump or the supervisor dead is fatal; the event writer or the jobs dead is an ERROR line every beat, D44), re-verify the single-instance lock (chapter 6), publish `capture_status`, log honest counters |
+| `main` | JVM | reads the config and builds the object graph (`app/Main.main` → `ApiKeyCapture.open` → `CaptureAssembly.compose`), then becomes the heartbeat loop (`ApiKeyCapture.run`): sleep 60s, check the workers (`Workers.check`: the pump or the supervisor dead is fatal; the event writer or the jobs dead is an ERROR line every beat, D44), re-verify the single-instance lock (chapter 6), publish `capture_status`, ping the dead-man check when one is configured, log honest counters |
 | `capture-pump` | `Workers` (`ApiKeyCapture.enlist`) | the single consumer: drains queues into the store — chapter 4 |
 | `capture-supervisor` | `Workers` | the resilience belt's sweep, every second — the service book's chapter 8 |
 | `capture-events` | `Workers` | the Tier-2 event writer: drains the Supervisor's bounded event queue into Postgres, so the sweep never waits on a write (D29 (3)) |
 | `capture-streams` | `Workers` | the streams file re-read every 30 s and the key's markets reconciled in place (E10-T4: `StreamPoller` → `StreamReconciler` → `Supervisor.change`, applied on the sweep thread); its death an ERROR every beat |
-| `capture-jobs` | `JobsRunner` (its own scheduled executor) | the daily heal and archive, a tick every few minutes (E1-T6); an `Error` ends it and the heartbeat says so every beat (`JobsRunner.died()`, D44) |
+| `capture-jobs` | `JobsRunner` (its own scheduled executor) | the daily heal and archive, then the prune of ticks past Postgres's window, a wake every 5 minutes (E1-T6); an `Error` ends it and the heartbeat says so every beat (`JobsRunner.died()`, D44) |
 | `capture-shutdown` | JVM shutdown hook | dormant until a stop, then the orderly close (`ApiKeyCapture.stop` → `CaptureAssembly.shutdown`) |
 | `capture-exit` | `ApiKeyCapture.exitLoud`, on a fatal | born only to call `System.exit(1)` — or `78` for a configuration IG rejected, which the launcher parks (B48) — off the reporting thread — the hook joins the workers, and a thread parked inside `exit` would never finish its join |
 | LS SDK threads | `LightstreamerClient` (inside `LightstreamerTransport.connect`) | not ours — a small pool the SDK manages; owns the socket and delivers every `onItemUpdate`/`onStatusChange` — the callback boundary |
@@ -65,7 +66,7 @@ The boundary crossing, concretely
 the LS thread runs `IgStreamSession`'s lambda → `StreamParsers` (pure) →
 `Buffers.onTick/onSealedBar` → `StreamAdapter.toDomain` (record allocation — within the
 cheap-work budget) → `queue.offer` → **return**. Total: microseconds, no I/O, nothing that
-can throw. Everything slow — JDBC, batching, flushing, file writes — lives on `capture-pump`,
+can throw. Everything slow — JDBC, batching, flushing — lives on `capture-pump`,
 on the far side of the queues.
 
 ```mermaid
@@ -89,15 +90,15 @@ Two lifecycle behaviours in `app/ApiKeyCapture.java` and `app/CaptureAssembly.ja
   `System.exit(1)`s from its own thread; the heartbeat's `Workers.check` is the
   backstop. A capture that is silently not persisting is worse than a dead one — P9, fail
   closed and loud. A *blip* is different: the pump holds and retries (chapter 10).
-- **Shutdown order is load-bearing** (`CaptureAssembly.shutdown`, run by `ApiKeyCapture.stop` from the shutdown hook): stop
-  and join the supervisor *first* — it owns the stream handles — then `control.close()` (stop the
+- **Shutdown order is load-bearing** (`CaptureAssembly.shutdown`, run by `ApiKeyCapture.stop` from the shutdown hook once
+  it has stopped the streams watcher and the jobs): stop and join the supervisor *first* — it owns the stream handles — then `control.close()` (stop the
   faucet), then `pump.stop()` and `join(5s)` (the pump's `drainTail`: every queued batch, plus one
   recovery attempt if the sink is broken), only then `sink.close()`; then the event writer is
   stopped, joined and its queue drained right there — the sweep's last words, a `FEED_DEAD` among
   them, must land; and `ApiKeyCapture.stop` closes the lock and the database last. Reverse any pair and you lose
   the tail: close the sink first and the drain writes into a closed store; stop the pump first and
   the still-open stream keeps filling queues nobody drains. And if the pump *doesn't* stop within
-  5s, the sink is deliberately left open — a close racing a write is worse than a file missing its
+  5s, the sink is deliberately left open — a close racing a write is worse than a store missing its
   tail.
 
 This is also why `IgStreamSession` isn't in a try-with-resources block despite the IDE's

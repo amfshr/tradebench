@@ -60,7 +60,7 @@ follow that journey and the resilience that keeps it honest.
   delivery semantics for grown-ups: at-least-once, idempotency, and the peek → write → remove
   choreography analysed crash-window by crash-window.
 - [The capture store and Postgres](market-data-service/05-the-capture-store-and-postgres.md) —
-  the seam with two implementations, batching and its exact boundary, idempotency living in the
+  the seam and its Postgres implementation, batching and its exact boundary, idempotency living in the
   schema, Flyway, and the drift gate.
 - [The resilience belt](market-data-service/08-the-resilience-belt.md) — pure decision cores,
   one impure shell: the staleness watchdog (quiet vs dead), the stuck-substate escalator,
@@ -77,7 +77,8 @@ follow that journey and the resilience that keeps it honest.
   database tiers; the dated rulings behind every number.
 - [The daily heal and archive](market-data-service/12-the-daily-heal-and-archive.md) — the
   collector's second job: when a day is due, "open" read from IG's own flags, the heal's dated
-  requests and outcomes, the day as Parquet off the box, and how to read what it did.
+  requests and outcomes, the day as Parquet off the box, the ticks pruned from Postgres once that
+  file is read back, and how to read what it did.
 - [The resilience belt, end to end](market-data-service/11-the-belt-end-to-end.md) — the
   walk-through: what the running service does second to second — the threads, the one streaming
   rule, a sweep step by step, every detector with its clock and numbers, the remedies and their

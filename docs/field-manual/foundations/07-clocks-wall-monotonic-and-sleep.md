@@ -17,8 +17,8 @@ watchdog's correctness rests on.
 - **Leap smearing** — spreading a leap second across many hours of slightly-long seconds
   instead of inserting `23:59:60`. Another way wall seconds are not all the same length.
 - **Awake time** — what monotonic clocks actually count on most platforms (macOS and
-  Linux `CLOCK_MONOTONIC` included): nanoseconds *while the machine is awake*. Close the
-  lid and the counter pauses with it.
+  Linux `CLOCK_MONOTONIC` included): nanoseconds *while the machine is awake*. Suspend the
+  host — a VM paused or hibernated — and the counter pauses with it.
 
 ## The concept
 
@@ -65,7 +65,8 @@ Instant wallInstant();    // timestamps and reporting — never elapsed-time mat
 long monotonicNanos();    // elapsed time, staleness, pacing — meaningless as a date
 ```
 
-`SystemClock` is *the only place the platform reads real clocks*. Everything else takes
+`SystemClock` is *the only place the platform reads real clocks* (the console line's own
+timestamp, stamped by `ConsoleLog`, aside — it decides nothing). Everything else takes
 the reading as an argument or holds a `LongSupplier` seam — `RequestPacer` and
 `LoginRateGate` take `clock::monotonicNanos`; `Pump` sleeps through an injectable
 `Sleeper` (`ig-client/.../time/Sleeper.java`, `Sleeper.SYSTEM` in production); the
@@ -90,7 +91,7 @@ Because everything is injected, the tests drive time as plain longs.
 `StalenessWatchdogTest.hostSleepSkipsTheRoundAndRebaselines` replays a 16-minute suspend as a
 wall clock 960 seconds ahead of monotonic; `processFreezeSkipsTheRoundAndRebaselines`
 jumps monotonic by 11s. Both assert the skipped round *and* that a full fresh 90s window
-after the anomaly does fire. The whole suite — `StalenessWatchdogTest`'s 27 outage shapes — runs in
+after the anomaly does fire. The whole suite — `StalenessWatchdogTest`'s 33 tests — runs in
 milliseconds, deterministically, with no `Thread.sleep` anywhere. That is the entire
 payoff of the injectable-clock doctrine: timing logic tested at the speed of arithmetic.
 

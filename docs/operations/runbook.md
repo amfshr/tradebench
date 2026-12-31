@@ -1,8 +1,8 @@
 # Runbook — the collector in production
 
-> The operating manual for the deployed collection service (E1-T7, D34): one environment, production on IG
-> demo, on a Hetzner CPX22 (x86) in Nuremberg. Every secret lives in `/etc/tradebench/*.env` on the box and in no
-> repository (G1, D16). The design behind it: `docs/design/sessions/2026-10-17-the-deploy-provider-analysis.md`;
+> The operating manual for the deployed collection service (E1-T7, D34): one environment, production — an IG demo key
+> and an IG live key, a collector process each under one launcher — on a Hetzner CPX22 (x86) in Nuremberg. Every secret
+> lives in `/etc/tradebench/*.env` and `/etc/tradebench/keys/<key>.env` on the box and in no repository (G1, D16). The design behind it: `docs/design/sessions/2026-10-17-the-deploy-provider-analysis.md`;
 > the platform's shape: `docs/design/architecture/platform.md`.
 
 ## 1. First deploy, from zero
@@ -44,12 +44,13 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    environment, markets — in `streams.yaml` (E10-T3). **The keys folder belongs to the image's user** (uid 10001, `0700`,
    the files `0600`): the launcher reads it itself, through a read-only mount, and hands each key's collector its own
    file's credentials alone (E10-T5) — no IG credential is in the container's environment. **`streams.yaml` is
-   `0644`, not `0600`:** the collector reads it itself, as the image's own user (uid 10001), through a read-only mount
-   that keeps the host's owner and mode — at `0600` it cannot be read and the collector refuses to start. It holds no
+   `0644`, not `0600`:** the launcher and each collector read it themselves, as the image's own user (uid 10001), through a
+   read-only mount that keeps the host's owner and mode — at `0600` it cannot be read, and the launcher refuses it and
+   starts no collector (`ERROR launcher: the streams are invalid: the streams file … cannot be read`). It holds no
    secret by rule (a field the stream model does not know refuses the file, and so does a second document after `---`),
    and `/etc/tradebench` stays `0700`. The `.env` files are read by
    compose, as root, so they stay `0600`.
-6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on ARM and
+6. **Release.** On your Mac: `git tag v0.1.0 && git push origin v0.1.0`. GitHub Actions builds and tests on x86 (`linux/amd64`) and
    publishes `ghcr.io/amfshr/tradebench-market-data:v0.1.0` (the Release workflow; a few minutes). The first time,
    either make the package public in GitHub's package settings, or log the box in to GHCR once with a classic
    token that has only `read:packages` (paste it at the prompt, never on the command line):
@@ -59,12 +60,17 @@ also works), public IPv4 and IPv6 both on, your SSH key,
 7. **Stop the local collector** on your Mac *before* the box starts: two collectors on one IG key is a second
    Lightstreamer connection on the shared key, and the advisory lock cannot see across two databases. The minutes
    between are a gap the box's first heal fills from IG's history.
-8. **Deploy.** On the box: `/opt/tradebench/deploy/deploy.sh v0.1.0`, then watch it:
-   `docker compose -f /opt/tradebench/deploy/compose.prod.yaml logs -f market-data`. You want `capturing to the
-   configured database (migrated; advisory lock held)`, `daily job: heal, then archive to the configured bucket`,
-   `dead-man ping on`, and the stream's `CONNECTED:WS-STREAMING` — and no line starting `WARN ` or `ERROR ` (D37).
-   `deploy.sh`'s "running" only means the container started: a collector that refuses its config exits and restarts in
-   a loop, so the log decides — the `streams:` line, the lock and the connection, or a `FATAL:` naming what is wrong.
+8. **Deploy.** On the box: `/opt/tradebench/deploy/deploy.sh <tag>`, then watch it:
+   `docker compose -f /opt/tradebench/deploy/compose.prod.yaml logs -f market-data`. You want the launcher's
+   `launcher: one collector a key, from the configured streams file; dead-man ping on — once a heartbeat` and a
+   `launcher: <key> started as <instance>-<key>` for each key; then each key's own lines, tagged `[<instance>-<key>]`:
+   `streams: the configured key streams N markets in <environment> …`, `capturing to the configured database (migrated;
+   advisory lock held)`, `daily job: heal, then archive to the configured bucket; …`, and the stream's
+   `CONNECTED:WS-STREAMING` — and no line starting `WARN ` or `ERROR ` (D37). Each key's `dead-man ping off — no
+   TRADEBENCH_PING_URL set` is expected: the ping is the launcher's alone.
+   `deploy.sh`'s "running" only means the container started: a key whose collector refuses its config is parked by the
+   launcher (§5, *Adding or removing a key*), and a launcher missing a setting of its own exits and the container restarts
+   in a loop, so the log decides — each key's `streams:` line, the lock and the connection, or a `FATAL:` naming what is wrong.
    No line names the database URL, the bucket or the IG account: those are `.env` values (G1). The deploy writes the running tag to `/opt/tradebench/deploy/.env`, so
    every later `docker compose` command on the box — this runbook's and the nightly dump's — finds the same image.
 
@@ -80,8 +86,9 @@ also works), public IPv4 and IPv6 both on, your SSH key,
    systemctl list-timers tradebench-backup.timer          # the next run, tonight
    ```
 10. **The first day's check** (carried from E1-T6, which could only fake it): the first archive lands in R2 with
-    its checksum accepted. R2 verifies `x-amz-checksum-sha256` on upload, so the day's `archive` row `succeeded` in
-    `job_runs`, and its two Parquet files listed under the archive's key prefix in the bucket, are the proof.
+    its checksum accepted. R2 verifies `x-amz-checksum-sha256` on upload, so each key's market's `archive` row for the day
+    `succeeded` in `job_runs`, and its two files, `ticks.parquet` and `bars_1m.parquet`, listed under
+    `user=<id>/feed=<feed>/market=<epic>/date=<day>/` in the archive bucket, are the proof.
 
 ## 2. Every evening (until E9's digest — D30)
 
@@ -96,16 +103,21 @@ Five looks, two minutes. Field Manual chapter 11 §8 has the queries; on the box
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec postgres psql -U market_data_reader -d market_data
 ```
 1. **healthchecks.io** — the collector's check green (and the dump's, if you made it).
-2. **The heartbeat line** — `docker compose … logs --tail 3 market-data`: ticks climbing, `dropped=0`, `sinkFailures=0`.
-3. **`capture_status`** — `updated_at_utc` within two minutes, `stream_state` `connected_streaming`.
-4. **The day's `job_runs`** — yesterday's `heal` (and `archive`) rows `succeeded`; a missing row is the alarm.
+2. **The heartbeat lines** — `docker compose … logs --since 2m market-data | grep -E 'ticks=|launcher: [0-9]'`: each
+   key's line with ticks climbing, `dropped=0`, `sinkFailures=0`, and the launcher's `launcher: N running, restarts=R`
+   with every key running.
+3. **`capture_status`** — a row a key's market (its instance `<instance>-<key>`): `updated_at_utc` within two minutes,
+   `stream_state` `connected_streaming`.
+4. **The day's `job_runs`** — each key's market's `heal` and `archive` rows for yesterday `succeeded`; a missing row is the alarm. The `prune` rows cover days past the 14-day window, so
+   read them by `job_name = 'prune'`, newest first, not by yesterday's date. In a heal's `detail`, read `missing` and
+   `healedMinutes`: its `expected` also counts minutes the key did not owe.
 5. **Grafana Cloud** — a glance at the JVM's memory and the log stream for anything loud.
 
 ## 3. Every week — the host (D34 R8)
 
 ```
-df -h /                       # disk: well under 80% (a full DAX year is ~10 GB)
-free -m                       # memory: the collector capped at 1 GB, Postgres beside it
+df -h /                       # disk: well under 80% (Postgres keeps 14 days of ticks; older ones are the lake's)
+free -m                       # memory: the collector's container capped at 2 GB (512 MB heap a key), Postgres beside it
 docker system df              # images: prune old releases with `docker image prune -a` when it grows
 ls /var/run/reboot-required   # present: an update (often the kernel) waits for a reboot
 ```
@@ -117,7 +129,7 @@ or so the collector is down. Every container restarts with the box (`restart: un
 ```
 tmux new -s upgrade           # an apt run that survives a dropped session — reattach: tmux attach -t upgrade
 apt update && apt upgrade -y
-reboot                        # only at a root@tradebench-prod prompt — check it is the box, not the Mac
+reboot                        # only at a root@<box> prompt — check it is the box, not the Mac
 ```
 
 - **Always inside `tmux`.** Upgrading `tailscale` restarts it and drops every SSH session over it, mid-upgrade
@@ -126,7 +138,7 @@ reboot                        # only at a root@tradebench-prod prompt — check 
 - **Locked out:** the Hetzner Cloud console (the server's `>_ Console`), as `root`, with the root password kept in
   Proton Pass (if it is lost: the server's Rescue tab → Reset root password; nothing restarts). Then
   `dpkg --configure -a && apt upgrade -y && systemctl restart tailscaled && tailscale status`, and check
-  `ssh root@tradebench-prod` works from the Mac before any reboot.
+  `ssh root@<box>` works from the Mac before any reboot.
 - **No release upgrades in place** (`do-release-upgrade`): the box stays on Ubuntu 24.04 LTS (Alex, 2026-10-31;
   supported to 2029). When it has to move, rebuild — a fresh box from `provision.sh`, the last dump restored (§6),
   `deploy.sh`, the old box retired.
@@ -142,28 +154,29 @@ untouched, so `rollback.sh` still means the release before the running one.
 A release only ever adds Flyway migrations, so an older collector runs against a newer schema only if no
 migration broke it — check the release notes before rolling back across a migration. **Never below `v0.2.5`:** an
 earlier collector archives outside the lake's `user=…/` folders, where the mirror and the restore never look — fix
-forward instead. **Across `v0.3.0`** (E10-T4, T5): `v0.3.0` reads the streams from `/etc/tradebench/streams/streams.yaml`
-and runs the launcher, which needs no `TRADEBENCH_KEY`; a release before it reads `/etc/tradebench/streams.yaml`, takes its
-key from `TRADEBENCH_KEY` and its credentials from `keys/platform-demo.env` as an env file — rolling back below `v0.3.0`,
-first copy `streams/streams.yaml` back to `/etc/tradebench/streams.yaml`, set `TRADEBENCH_STREAMS_FILE` to it and put
-`TRADEBENCH_KEY='platform-demo'` back in `market-data.env`. **Across `v0.2.6`** (E10-T10, D44): from `v0.2.6` the collector refuses `TRADEBENCH_SINK`, and
-`v0.2.5` requires it — rolling back from `v0.2.6` to `v0.2.5`, put `TRADEBENCH_SINK='db'` back in
-`/etc/tradebench/market-data.env` first. **From `v0.3.0` straight to `v0.2.5`** (the box skipped `v0.2.6`): both of the
-above — the `.pre-v030` copy of `market-data.env` kept at that deploy holds them all
-(`docs/operations/2026-12-27-v0.3.0-deploy.md`, the way back).
+forward instead. **Below `v0.3.0`:** a release before the launcher runs one collector, the key named by `TRADEBENCH_KEY`
+in `market-data.env`, its credentials from `keys/platform-demo.env` as an env file and its streams from
+`/etc/tradebench/streams.yaml`; and `v0.2.5` also requires `TRADEBENCH_SINK='db'`, which every release from `v0.2.6`
+refuses. The box went from `v0.2.5` to `v0.3.0` (it never ran `v0.2.6`), then `v0.3.1`; rolling back to `v0.2.5`, first
+copy `streams/streams.yaml` to `/etc/tradebench/streams.yaml` and, in `market-data.env`, point `TRADEBENCH_STREAMS_FILE`
+at it and add `TRADEBENCH_KEY='platform-demo'` and `TRADEBENCH_SINK='db'` — the `.pre-v030` copy of `market-data.env`,
+while it is kept, holds all three (`docs/operations/2026-12-27-v0.3.0-deploy.md`, the way back).
 
 ## 5. Rotating a secret
 
-Edit the value in `/etc/tradebench/<file>.env`, then restart the one service that reads it:
-`docker compose -f /opt/tradebench/deploy/compose.prod.yaml up -d market-data`. For the IG password, the R2 key,
-the Grafana token or the ping URL that is all. **A database role's password** changes in Postgres too — the env
+Edit the value in `/etc/tradebench/<file>.env`, then recreate the one service that reads it:
+`docker compose -f /opt/tradebench/deploy/compose.prod.yaml up -d market-data`. For the R2 key, the Grafana token or the
+ping URL that is all. **A key's IG credentials** are in `/etc/tradebench/keys/<key>.env`, which compose mounts rather than
+reads, so `up -d` sees no change: `docker compose -f /opt/tradebench/deploy/compose.prod.yaml restart market-data` — the
+launcher hands a key's file to its collector only as it starts it (a parked key's changed file is started at the next
+look on its own). **A database role's password** changes in Postgres too — the env
 file is read only at the volume's first start. `\password` prompts for it, so the new value never lands in the
 shell's history or the process list:
 ```
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec postgres psql -U postgres -d market_data
 market_data=# \password market_data_app
 ```
-Then put the same value in both env files and restart `market-data`.
+Then put the same value in both env files and `up -d market-data` (a `restart` keeps the container's old environment).
 
 ### Adding or removing a key (E10-T5)
 
@@ -174,8 +187,12 @@ the live key's `IG_LIVE_*`), then add its streams (`key: <key>`, a raised `versi
 named with no env file is one `ERROR launcher: <key> has no env file` line, and one the launcher cannot read — the folder
 or the file not the image user's, `0700`/`0600` — one `ERROR launcher: <key>'s env file cannot be read` line; the other
 keys run on, and the next look after the fix starts it. A key's name is plain — letters, digits, `.`, `_`, `-`, at most 64
-— or the streams file is refused. To remove a key, take its streams out: `launcher: stopping <key>` and its child drains and stops
-(its last day still healed and archived — E10-T4). A key whose owner or environment changes is restarted; its markets
+— or the streams file is refused. The container's `mem_limit` in `compose.prod.yaml` is sized for two keys, about 700 MB
+more a key, so a third key needs it raised first. To remove a key, take its streams out: `launcher: stopping <key>` and
+its child drains and stops; its data stays, but nothing runs that key's daily jobs once its collector is gone, so its
+last day is healed and archived only if the key runs again within the heal's seven days, and its ticks are never
+pruned: they stay in Postgres past the 14 days (and if the key comes back, a day the archive can no longer take fails its
+prune every night) until they are deleted by hand. A key whose owner or environment changes is restarted; its markets
 change in place. A child that crashes is restarted after 5 s, doubling to 5 minutes (an `ERROR launcher: <key> exited …
 restarted in …` line each time) — the other keys never notice. A collector that IG refuses — its credentials or account
 rejected, or a setting it refuses — exits 78 and is **parked** — not on the back-off (a rejected login retried risks the key,
@@ -199,10 +216,11 @@ the version unchanged is refused), then watch the log:
 ```
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml logs -f market-data | grep -E 'streams:|MARKET_'
 ```
-Within 30 s, `streams: applied in place — 1 market added [<epic>], 0 removed []`. A refused edit — invalid, the version not
-raised, or the key's owner or environment changed (a restart-level change: restart the container for those) — is one
-`ERROR streams: … refused; the running markets are kept` line and a `streams_refused` row; fix the file, and the next look
-applies it. Then check:
+Within 30 s, `streams: applied in place — 1 market added [<epic>], 0 removed []`, then `belt MARKET_ADDED <epic>`. A
+refused edit — invalid, or the version not raised — is one `ERROR streams: … refused; the running markets are kept` line
+and a `streams_refused` row (an invalid file is also the launcher's `ERROR launcher: the streams are invalid: …` line);
+fix the file, and the next look applies it. A change of the key's owner or environment is refused the same way, never applied
+in place: the launcher restarts that key's collector on it (*Adding or removing a key*, above). Then check:
 - the operations dashboard's *Ticks per minute, by market* shows the new market within a minute of its trading hours;
 - the next morning, the new market's `heal` and `archive` rows in `job_runs`, and its folder
   `user=<id>/feed=<feed>/market=<epic>/date=<day>` in the archive bucket (the lake layout, E10-T9). The heal never asks IG
@@ -219,11 +237,13 @@ archive does not hold is lost. On the box:
 
 ```
 docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec -T postgres psql -U postgres -d market_data -c \
-  "SELECT DISTINCT ON (covers_date) covers_date, status FROM job_runs WHERE job_name = 'archive'
-   ORDER BY covers_date DESC, started_utc DESC LIMIT 7"
+  "SELECT DISTINCT ON (s.name, i.epic, j.covers_date) s.name, i.epic, j.covers_date, j.status
+   FROM job_runs j JOIN sources s ON s.id = j.source_id JOIN instruments i ON i.id = j.instrument_id
+   WHERE j.job_name = 'archive' AND j.covers_date >= current_date - 7
+   ORDER BY s.name, i.epic, j.covers_date DESC, j.started_utc DESC"
 ```
 
-Every day up to yesterday should read `succeeded` (its latest run). If an archive has been failing, don't restore yet: run the daily job until
+Every key's market, every day up to yesterday, should read `succeeded` (its latest run). If an archive has been failing, don't restore yet: run the daily job until
 it catches up (or, if only bars or events need repairing and the `ticks` table itself is intact, restore from a
 `pg_restore -l` list with the `TABLE DATA public ticks` line removed, which leaves the box's ticks as they are). Then,
 with `backup.env` loaded (`set -a; . /etc/tradebench/backup.env; set +a`) — its remote `r2` reaches the backup bucket
@@ -250,7 +270,9 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml start market-data
 ```
 
 It runs in the collector's image with the collector's settings — `market-data.env` and the mounted `streams.yaml`, whose
-stream for the key named (`-e TRADEBENCH_KEY=…`, the key whose market it is) names the user it reloads for; its heap is
+stream for the key named (`-e TRADEBENCH_KEY=…`, any key of the user's — the launcher sets it for each collector, so
+`market-data.env` has none) names the user it reloads for; it reloads every feed of that user's market, the demo key's
+files and the live key's, a line a day a feed. Its heap is
 given, since the container's own `JAVA_OPTS` is the launcher's (an invalid streams file refuses it
 too); naming its own entrypoint skips
 the OpenTelemetry agent, so a restore's lines never pass for the collector's in Grafana. `reload-ticks` prints a line a day — archived, inserted, now in the database — and exits non-zero naming any day that
@@ -280,10 +302,10 @@ collector came back (§2).
 | You see | It means | Do |
 |---|---|---|
 | healthchecks.io alarming, the box unreachable | the box or its network is down | Hetzner's console: status, the server's console, a reboot; the restart policy brings the stack back |
-| alarming, the box up, the container restarting | the collector exits (`FEED_DEAD`, a config refusal) | `logs market-data` — the `FATAL:` line says why; a config refusal names the variable |
-| an `ERROR jobs: prune … failed — its N ticks kept: …` line (a `failed` `prune` row) | a day past the 14-day window could not be checked against its archived file, so its ticks stay | the line says which check: no manifest row (the day was never archived, and is now past the window the archive accepts — its ticks stay and the line repeats daily until someone decides: keep them, or export the day by hand and delete it; ask before deleting), the file could not be fetched (the archive key needs read access as well as write), its digest or its count differs (the lake's file is suspect — compare it with the home mirror before anything else). It retries on the jobs' back-off; nothing is deleted until every check passes |
+| alarming, the box up | a key's collector is not running — parked (IG refused it, or it refused a setting), crash-looping (`FEED_DEAD`, say), or its env file missing — or the launcher itself exits and the container restarts | `logs market-data` — the `ERROR launcher:` line names the key and what happened, its collector's `FATAL:` line why; a config refusal names the variable (§5, *Adding or removing a key*) |
+| an `ERROR jobs: prune … failed — its N ticks kept: …` line (a `failed` `prune` row) | a day past the 14-day window could not be checked against its archived file, so its ticks stay | the line says which check: no manifest row (the day was never archived, and is now past the window the archive accepts — its ticks stay and the line repeats daily until someone decides: keep them, or export the day by hand and delete it; ask before deleting), the file could not be fetched (the archive key needs read access as well as write), its digest or its count differs (the lake's file is suspect — compare it with the home mirror, `scripts/r2-mirror.sh`, before anything else). It retries on the jobs' back-off; nothing is deleted until every check passes |
 | a `job_runs` row `failed` | a heal or an archive failed | its `detail` says why (`error`) and, for a heal that failed part-way, what it had already healed and spent; it retries on its own (1 h, then doubling) — act only if it keeps failing |
 | a `WARN ` or `ERROR ` line — on the console, or in the operations dashboard's *Warnings and errors* panel | the collector said something needs a look (D37) | read the line — it names what failed; an `ERROR ` is work lost or not recoverable on its own, a `WARN ` something degraded that the collector is riding out |
-| no `job_runs` row for yesterday | the daily job never ran | the collector was down past 00:10 UTC, or the jobs thread died (an `ERROR jobs runner died` line, repeated every heartbeat) — restart the collector; the job catches up |
+| no `job_runs` row for yesterday | the daily job never ran | the key's collector was down past 00:10 UTC, or its jobs thread died (an `ERROR jobs runner died` line, repeated every heartbeat) — restart the container (`docker compose … restart market-data`, every key with it); the job catches up |
 | a `MARKET_QUARANTINED` in the operations dashboard's *Problems* panel (and a `WARN belt` line) | IG refused one market's subscription while another market streamed: the belt unsubscribed that market alone | its ticks stop until the belt retries it — after an hour, doubling, at most once a day (a `MARKET_RELEASED` row each time, E10-T4); no restart, which would cost every market its ticks. Read the rejection's reason (the row's `code`/`message`): a bad epic belongs out of the streams file; IG's passing word clears on the retry. The heal backfills its bars, never its ticks |
 | `sinkFailures` above 0 | Postgres blinked and the sink held through it | nothing, if `written` caught up; the episode is a `sink_failure` row |

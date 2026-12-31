@@ -19,11 +19,13 @@ run a strategy over years of data and learn it doesn't work *before* caring abou
 - **Work:** [`.claude/tasks/board.md`](.claude/tasks/board.md) — the board (single source of
   truth for epics/tickets).
 
-**Stack:** Java 21+ / Spring Boot services · React/TypeScript web apps in `web/` (this monorepo) ·
-PostgreSQL · Redis Streams (provisional) · Docker · staging + prod, promoted by release tag.
+**Stack:** Java 25 — plain Java for the collector, Spring Boot for the HTTP services to come · React/TypeScript web apps
+in `web/` (this monorepo) · PostgreSQL, with Parquet in object storage for the tick record · Redis Streams
+(provisional) · Docker · one production environment, deployed by release tag.
 
-**Status:** building. Epic 1 — the 24/7 market-data collection service — is in progress
-(foundations, IG client, streaming, and Postgres persistence merged; resilience next).
+**Status:** building. The 24/7 market-data collection service is in production: one collector
+process per IG API key under a launcher, ticks and 1-minute bars into Postgres, a daily heal from
+IG's history, and a Parquet archive in object storage. The platform app and the strategy DSL come next.
 
 *Predecessor: a private Python prototype (2026) that ran live on IG demo; Tradebench inherits
 its lessons, not its code. Strategy definitions and credentials never enter this repository.*

@@ -7,8 +7,7 @@ it take, what is lost, who finds out, and how does it heal?** It also gathers in
 *policy* behind every number in `Tuning.playbook()` and `CaptureAssembly`, with the rulings and their
 reasons, so the design can be judged as a whole rather than one constant at a time.
 
-Where this chapter says *pending*, the code is not built yet; where it says *ruled*, the
-decision is recorded (the E1 plan's T5 section carries the dated nods and amendments).
+Where this chapter says *ruled*, the decision is recorded (the E1 plan's T5 section carries the dated nods and amendments).
 
 ## The jargon
 
@@ -23,8 +22,9 @@ decision is recorded (the E1 plan's T5 section carries the dated nods and amendm
 - **Outage** — the span from the feed stopping to streaming resuming, as the classifier sees it.
 - **Rung** — one rebuild attempt in the recovery ladder; **budget** — the clock that ends the
   ladder; **give up** — the belt's deliberate stop, as opposed to a crash.
-- **Outer loop** — the process supervisor (compose/systemd restart policy) that restarts the
-  job after the belt gives up. The belt is the inner loop; it never retries forever.
+- **Outer loop** — the launcher that restarts a key's collector process after the belt gives up
+  (one collector a key; compose's restart policy brings the launcher itself back). The belt is the
+  inner loop; it never retries forever.
 - **Generation** — a counter identifying *which* connection a Lightstreamer callback belongs to,
   so a superseded connection's late words can be ignored.
 
@@ -45,15 +45,19 @@ re-serves them).
 | The same, but no healthy witness | `WitnessQuarantine` | treat as session-shaped: **rebuild** | the outage | `SUBSCRIPTION_REJECTED` | heal |
 | The host is suspended and resumes — a paused or migrated VM, a hibernated instance | wall clock jumped, monotonic did not (`hostSleepSkew` 5s) | **re-baseline**, no alarm; annotate the resume | none that we can act on | `RECONNECT{hostSlept=true}` | — |
 | The WebSocket silently downgrades to HTTP polling | `noteFor(CONNECTED:HTTP-POLLING)` | report only | latency | `TRANSPORT_DOWNGRADED` | — |
-| Recovery keeps failing | the **budget**: 10 min from an outage's first rebuild without streaming resuming (ceiling: ten rebuilds that connected, as a cap — a rebuild that could not connect is asked for again, paced, until the clock runs out) | **give up**: `FEED_DEAD`, orderly `exit(1)`; the outer loop restarts us | the whole outage until IG returns | `FEED_DEAD{reason=budget|ceiling}`, exit code 1, restart counter | heal |
+| Recovery keeps failing | the **budget**: 10 min from an outage's first rebuild without streaming resuming (ceiling: ten rebuilds that connected, as a cap — a rebuild that could not connect is asked for again, paced, until the clock runs out) | **give up**: `FEED_DEAD`, orderly `exit(1)`; the launcher restarts us | the whole outage until IG returns | `FEED_DEAD{reason=budget|ceiling}`, exit code 1, `tradebench_launcher_restarts_total{key}` | heal |
 | IG rejects the configuration itself (key, account, **wrong password**) | `IgFatalConfigException` — the §1.6 taxonomy's fatal families, now including `error.security.invalid-details` | **stop at once** — never climb a ladder against a lockout; at boot, fail before retrying | everything until a human fixes config | `FEED_DEAD{reason=fatal_config}` or a FATAL boot line, exit 78 — the launcher parks the key (B48): never retried until its key file or streams change, or a day passes | human |
 | IG unreachable at boot (we restarted into an outage) | login fails with a retryable error | **retry every 30s under the login gate, for the same 10-min budget**, then exit 1; any other exception at boot fails loud at once (exit 1 with its trace) | the outage | "boot attempt N" lines, then FATAL | heal |
 | IG enforces a smaller REST budget than it publishes (demo keys: 10/min, not 30) | `GET /operations/application` after login | start at 10/min, then apply min(`allowanceAccountOverall`, `allowanceApplicationOverall`) minus 5 headroom (≥1); an unlisted key or a failed read keeps the start | nothing — the pacer paces every REST caller | `PACER_DISCOVERED{account, application, published, used, headroom}`, or an `IG_API_ERROR` naming the read plus a "keeping the conservative start" line | — |
 | Postgres blips while we write an **event/gap/status** row | `PersistenceException` from the observability store | **count and continue** — the belt and the pump never die for a breadcrumb | the breadcrumbs written during the blip | `obsFailures=` / `eventWriteFailures=` / `statusFailures=` in the heartbeat | coverage truth is recomputed from `bars_1m` — except the rows that are coverage truth themselves (a market added, removed, quarantined or released): the event writer holds and retries those until they land (B34) |
-| Postgres blips while we write a **tick or bar** | a `PersistenceException` the taxonomy calls **retryable** (SQLSTATE 08 / 57 / 53 / 40, or the pool's timeout) | **hold**: bars stay queued, the store keeps its tick batch; back off 5s → 60s; `recover()` re-acquires a pooled connection and re-binds the held ticks; resume. No time budget — the queues bound the hold (ticks shed-oldest at 100 000 ≈ 18 h; bars unbounded) and the moment shedding starts is announced | nothing while the hold is lossless; ticks once the queue sheds | `sinkFailures=` in the heartbeat, the log's narration, `SINK_FAILURE{cause, outageMs, attempts, ticksShed, queuedAtRecovery}` once the episode is proven over — the recovery landing the held batch, or the first write after it; the dead-man alarm (stale `capture_status`) fires meanwhile, correctly | — (nothing to heal while lossless) |
+| Postgres blips while we write a **tick or bar** | a `PersistenceException` the taxonomy calls **retryable** (SQLSTATE 08 / 57 / 53 / 40, or the pool's timeout) | **hold**: bars stay queued, the store keeps its tick batch; back off 5s → 60s; `recover()` re-acquires a pooled connection and re-binds the held ticks; resume. No time budget — the queues bound the hold (ticks shed-oldest at 100 000, one queue for every market of the key — ≈ 18 h of DAX alone, less beside busier markets; bars unbounded) and the moment shedding starts is announced | nothing while the hold is lossless; ticks once the queue sheds | `sinkFailures=` in the heartbeat, the log's narration, `SINK_FAILURE{cause, outageMs, attempts, ticksShed, queuedAtRecovery}` once the episode is proven over — the recovery landing the held batch, or the first write after it; the dead-man alarm (stale `capture_status`) fires meanwhile, correctly | — (nothing to heal while lossless) |
 | Postgres rejects a tick/bar write for a reason that is **not weather** (integrity, schema, authorisation, data, an unknown or missing state) | `PersistenceException.retryable() == false` | **stop at once**: the pump dies, a best-effort `DB_ERROR{cause, queued}` is written, `onDeath` logs the cause, `exit(1)` now — not a heartbeat later | whatever was held | `DB_ERROR` + a FATAL line with the cause, exit 1 | human |
 | The pump or the supervisor thread dies for any other reason | the heartbeat's `Workers.check` | exit 1 | until restart | FATAL line | heal |
-| The event writer or the daily jobs die (D44) | the heartbeat's `Workers.check` (`JobsRunner.died()`) | capture runs on — a restart would lose ticks the heal cannot refill | service events (queued, then dropped and counted); the day's heal and archive, until a restart | an ERROR line every heartbeat | human: restart when markets allow |
+| The event writer, the streams watcher or the daily jobs die (D44) | the heartbeat's `Workers.check` (`JobsRunner.died()`) | capture runs on — a restart would lose ticks the heal cannot refill | service events (queued, then dropped and counted); edits to the streams file, unapplied; the day's heal and archive, until a restart | an ERROR line every heartbeat | human: restart when markets allow |
+| A key's collector process exits — a give-up, a dead pump or sweep, a crash | the launcher sees its child's exit, each second's turn | **restart that key alone** after 5s, doubling to 5 min, never giving up; the ladder starts afresh once a child has run 10 min; the other keys stream on. An exit 0 is a clean stop, not restarted; 78 parks the key (above) | that key's outage, from the exit to the new process streaming | an ERROR `launcher: <key> exited 1 — restarted in …` line, `tradebench_launcher_restarts_total{key}`, `tradebench_launcher_children{key,state}`; the dead-man ping stays quiet for 5 min after any crash, so a crash loop is heard | heal |
+| A key's env file is missing or unreadable | the launcher, starting the key | refuse that key, said once; the other keys run; the next look starts it once the file is right | that key's capture | an ERROR `launcher: <key> has no env file …` line, `state="refused"`; no dead-man ping while a key is not running | human |
+| The streams file is invalid, or a stream's markets changed without its `version` raised | each 30s look — the key's own (`StreamReconciler`) and the launcher's | **refuse the edit**: the running markets and the running keys are kept | nothing — the edit waits | an ERROR `streams: … — refused` line once per distinct refusal, a `streams_refused` event | — |
+| The launcher itself exits | compose's `restart: unless-stopped` | the container restarts; every child, tied to the launcher's pid, exits loud at once (`the launcher is gone`), so no orphan holds a key's connection or its lock | every key's outage, until the new launcher's children stream | the FATAL lines, the container's restart count | heal |
 
 ## The principles — eight rules and the reason for each
 
@@ -80,14 +84,14 @@ re-serves them).
 6. **Restart is cheap; use it.** A JVM restart during an IG outage costs nothing (the feed is
    already dead; the pump drains to the sink on shutdown) and is the only cure for the rare
    wedged-process case. So the belt errs *short* and hands over to the outer loop. `exit(1)`
-   rather than `0` because the mission failed and because 1 restarts under every restart policy
-   (`always`, `unless-stopped`, `on-failure`), so no deploy choice becomes load-bearing.
+   rather than `0` because the mission failed, and because the launcher reads 0 as a clean stop
+   it does not restart; 1 is a crash, restarted on the launcher's back-off.
 7. **Cheap work only on the socket's thread.** Lightstreamer callbacks stamp a clock and enqueue;
    everything else runs on the pump or the supervisor thread. Backpressure never reaches the
    socket (chapter 2, chapter 3).
-8. **One process per job.** The isolation boundary for multi-user capture (B1) is the process:
-   a dead feed, a give-up or a config error in one job can never touch another, because the
-   remedy of last resort is `System.exit`.
+8. **One process per key.** The isolation boundary for multi-key capture is the process — the
+   launcher runs one collector a key: a dead feed, a give-up or a config error in one key can
+   never touch another, because the remedy of last resort is `System.exit`.
 
 ## The clocks, and how they interact
 
@@ -99,7 +103,7 @@ flowchart TD
     D -->|"streaming resumes"| R["RECONNECT · ladder and budget reset"]
     D -->|"still dead"| E["recovery budget<br>10 min from the first rebuild<br><i>ceiling 10 rebuilds as a cap · fatal config: at once</i>"]
     E --> F["FEED_DEAD{reason} · orderly exit(1)"]
-    F --> G["process supervisor restarts the job<br><i>T7: any restart policy brings it back</i>"]
+    F --> G["the launcher restarts the key's collector<br><i>after 5s, doubling to 5 min · the other keys untouched</i>"]
     G --> H["boot: login under the gate, retry every 30s<br>within the same 10-min budget · fatal config fails at once"]
     H -->|"IG back"| I["connect · subscribe · capture resumes"]
     H -->|"still unreachable"| F
@@ -118,6 +122,7 @@ Every number, where it lives, and what it means:
 | **10 min** | `giveUpAfter` | the recovery budget — the number an operator can actually reason about |
 | 10 | `maxConsecutiveFailures` | belt-and-braces cap behind the budget — rebuilds that connected, never failed attempts |
 | 3 / 30s | `subscriptionStrikes` / `subscribeConfirmWindow` | the witness rule's strikes and confirm window (§3.5) |
+| 1 h → 24 h | `readmitAfter` / `readmitCap` | a quarantined market's retry: the first after an hour, doubling each time it is quarantined again, at most a day |
 | 12h | `standDownTeach` | the stand-down's bound: one teaching resubscribe per period (D29 (1)) |
 | 5s / 10s | `hostSleepSkew` / `processFreezeJump` | the clock-divergence discriminators (chapter 7) |
 | 1s | `CaptureAssembly.SWEEP_INTERVAL` | the supervisor's cadence — the detectors assume it |
@@ -128,7 +133,12 @@ Every number, where it lives, and what it means:
 | 250ms | `Pump.HOLD_SLICE` | how quickly a hold notices `stop()` |
 | 61s | `LoginRateGate.MIN_INTERVAL` | spacing between logins — IG caches login responses, so faster re-logins get stale tokens |
 | 10/min → published − 5 | `RequestPacer.CONSERVATIVE_START` → `PacerDiscovery.HEADROOM` | the REST budget: a conservative start, then the tighter of the account's and the key's real allowance (never the published constant — demo enforces 10/min) minus headroom for T6's heal, which spends the same key |
-| *deploy* | restart policy + delay (T7, pending) | the outer loop's cadence; see the ruling below |
+| 30s | `StreamPoller.INTERVAL` | how often a key's collector, and the launcher, read the streams file |
+| 20 | `StreamCatalog.MARKETS_A_KEY` | markets a key may stream — IG's 40 subscriptions a connection, two a market |
+| 5s → 5 min, 10 min | `Launcher.BACKOFF_BASE` / `BACKOFF_CAP` / `HEALTHY` | the outer loop's cadence: a crashed key's collector restarted after 5s, doubling, capped, never giving up; the ladder starts afresh once a child has run 10 min |
+| 24 h | `Launcher.PARKED_RETRY` | a parked key (exit 78) tried again — at once instead if its key file or its streams change |
+| 25s | `Launcher.GRACE` | how long a stopping child has to drain and close before it is killed — inside compose's 30s stop grace |
+| 5 min | `Launcher.PING_QUIET` | the dead-man ping held after any crash, so one crash passes and a crash loop is heard |
 
 **A worked timeline — the server goes silent at T+0, one market open, IG down for twenty
 minutes.** T+90s the watchdog fires: `WATCHDOG_STALE`, resubscribe DAX; the market's grace
@@ -138,8 +148,8 @@ connection is torn down (its generation retired), the session is validated-or-re
 connection is opened. IG is down, so the new client reports `DISCONNECTED:WILL-RETRY`; T+570s
 the escalator forces **rebuild #2**, and so on at roughly two-minute rungs, each paced by
 backoff. At **T+1050s** — ten minutes after rebuild #1 — the budget expires:
-`FEED_DEAD{reason=budget}`, orderly `exit(1)`. The outer loop restarts the job; boot logs in
-under the gate, fails, retries every 30s. When IG returns at T+20min the boot succeeds,
+`FEED_DEAD{reason=budget}`, orderly `exit(1)`. The launcher restarts the key's collector 5s
+later; boot logs in under the gate, fails, retries every 30s. When IG returns at T+20min the boot succeeds,
 capture resumes, and E1-T6 later heals the bar gap from T+0. Twenty minutes of ticks are gone;
 every bar comes back.
 
@@ -149,13 +159,15 @@ replayed, no gap, nothing owed.
 
 ## Threads and hand-offs
 
-Five threads touch the belt. Knowing which owns what is most of what there is to know.
+Six threads touch the belt, in each key's collector process. Knowing which owns what is most of
+what there is to know.
 
 | Thread | Owns | Allowed to do |
 |---|---|---|
 | Lightstreamer callback threads | nothing of ours | stamp a clock, enqueue — and that is all |
 | `capture-supervisor` (the sweep) | the cores, `watched`, `IgStreamControl`'s handles | everything decided and executed |
 | `capture-pump` | the sink, the gap detector | write market data; derive gaps and state events; hold and retry through a sink outage (E1-T9) |
+| `capture-streams` (the streams watcher) | the key's markets as last read | read the streams file every 30s and queue the difference — markets removed, then added — for the sweep to apply; a refused edit changes nothing |
 | `capture-events` (the Tier-2 writer) | the event queue | hand the sweep's queued service events to Postgres, off the sweep thread (D29 (3)); a refused write is counted and dropped, never blocking a sweep — a coverage-truth row (a market added, removed, quarantined or released) held and retried each turn until it lands (B34) |
 | main (heartbeat) | the health probe | watch the sweep and the pump live; exit 1 if one dies; publish `capture_status` through the shared pool — a Postgres outage holds it at most 5s per heartbeat, every market's row on one pooled connection (`Database.CONNECTION_TIMEOUT`, E1-T10 #22); a dead pump is reported by `onDeath` at once, so this check is the backstop |
 
@@ -228,7 +240,7 @@ gain nothing against a database outage and would lose everything held, the oppos
 belt's `exit(1)` is about the JVM or the stream possibly being the fault, and a retry loop that
 fails only on the database proves the JVM is fine. What bounds the hold is the queues: bars are
 unbounded (and tiny — one a minute per market), ticks shed-oldest at 100 000 (about eighteen
-hours of DAX), and the moment shedding starts the pump says so (`the hold is now lossy`). What
+hours of DAX alone — one queue holds every market of the key, so less beside busier ones), and the moment shedding starts the pump says so (`the hold is now lossy`). What
 makes it loud: `sinkFailures=` on the heartbeat line, the log's narration, one
 `SINK_FAILURE{cause, outageMs, attempts, ticksShed, queuedAtRecovery}` dated from the first failure and
 written once the database is back (nothing is attempted while it is down — it would fail and count
@@ -279,34 +291,42 @@ Recovery ends in exactly three ways, and `FEED_DEAD.detail.reason` names which: 
 (ten minutes without streaming since the outage's first rebuild), **`ceiling`** (ten rebuilds,
 the cap), **`fatal_config`** (IG rejected the configuration mid-ladder — stop now, never hammer
 a lockout). Give-up latches: one event, sweeping stops, `onExhausted` runs once — in `ApiKeyCapture`,
-a FATAL line and `System.exit(1)`.
+a FATAL line and `System.exit(1)`, or `78` for `fatal_config`, which the launcher parks.
 
 What the operator sees, in order: `WATCHDOG_STALE` / `STUCK_SUBSTATE_ESCALATED` /
 `CONNECTION_DEAD` / `SUBSCRIPTION_REJECTED` reason events as rebuilds happen; `RECONNECT` with `replayed` saying
 whether a heal is owed; `FEED_DEAD{reason}`; the exit code; the heartbeat line's counters
 (`dropped`, `malformed`, `sinkFailures`, `obsFailures`, `eventsQueued`, `eventWriteFailures`, `statusFailures`) every minute until then. Two alarms
-are distinct and must stay so (the probe writes them — step 4; reading them is E9's): **box down** — `capture_status.updated_at`
+are distinct and must stay so (the probe writes them — step 4; reading them is E9's): **box down** — `capture_status.updated_at_utc`
 stale, nothing is running; **feed dead** — the process is up and heartbeating but
-`last_tick_at` is stale **while `market_state` says the market is open** (a `CLOSED` market is
+`last_tick_at_utc` is stale **while `market_state` says the market is open** (a `CLOSED` market is
 quiet by the watchdog's own rule — never alarm on it), or `stream_state` is not
 `connected_streaming`, or `FEED_DEAD` was written. `stream_state = window_closed` is not produced
 until R4's stream windows exist. A restarting job keeps the first fresh while
 the second fires; conflating them would hide an outage behind a healthy-looking heartbeat.
 
-The **outer loop contract** (T7, pending): the restart policy must restart on exit 1 with a
-delay of its own; the belt's boot budget means a restart into an ongoing outage costs one
-paced login every 30s for ten minutes, then another exit — a slow, visible loop that respects
-IG's login cache and never parks the service.
+The **outer loop** is the launcher (`launcher.Launcher`): any exit but 0 or 78 is a crash, and
+the key's collector is restarted after 5s, doubling to 5 minutes, never giving up — the ladder
+starts afresh once a child has run ten minutes; the launcher itself is brought back by compose's
+`restart: unless-stopped`. With the belt's boot budget, a restart into an ongoing outage costs
+one paced login every 30s for ten minutes, then another exit — a slow, visible loop that
+respects IG's login cache. Only a configuration IG rejected (exit 78) parks the key: a rejected
+login retried risks the key, so it is started again only when its key file or its streams
+change, or once a day.
 
-## Multi-job: why the process is the isolation boundary
+## Many keys: why the process is the isolation boundary
 
 The belt is entirely per-instance state — nothing static, nothing shared — so one `Supervisor`
-+ `IgStreamControl` + `Buffers` + `Pump` per connection is the natural unit, and three jobs
-(your live key, your demo key, a brother's own key) are three independent sessions with three
-rate budgets. But the remedies of last resort are `System.exit`, so jobs must be **processes**,
-never threads in one JVM: a give-up in one must not take the others down. The two things B1
-must change are the single-instance advisory lock (per job, not per service) and the hardcoded
-user; nothing in the belt, the pump or the schema. See `backlog.md` B1.
++ `IgStreamControl` + `Buffers` + `Pump` per connection is the natural unit, and several keys
+(your live key, your demo key, a brother's own key) are independent sessions with their own
+rate budgets. But the remedies of last resort are `System.exit`, so keys must be **processes**,
+never threads in one JVM: a give-up in one must not take the others down. So the container runs
+a launcher (`app.LauncherMain`), and the launcher runs one collector process (`app.Main`) a key
+the streams file names: each its own instance `<box>-<key>`, its own single-instance lock (taken
+per key, `SingleInstanceLock`), its own key's env file and nothing of another's, its user and
+markets from the streams. A key's markets change in place inside its process; a key added,
+removed, or given another owner or environment is the launcher's start, stop or restart of that
+key alone.
 
 ## The rulings behind it
 
@@ -350,7 +370,8 @@ in-ticket record.
   (SQLSTATE 08 / 57 / 53 / 40 + the pool timeout retry; all else terminal, at once); the belt's
   `BackoffPolicy` reused for the sink; one `SINK_FAILURE` on recovery; `onDeath` → immediate
   `exit(1)` (never on a stop); the pool's `connectionTimeout` 5s. Logged as **D28**.
-- **Pending:** the T7 restart-policy contract; B1 multi-job.
+- **Once pending, since built:** the outer loop and multi-key capture — the launcher, one
+  collector process a key (above).
 
 ## Where this chapter is tested
 
@@ -375,9 +396,10 @@ the heartbeat reading `CONNECTED_STREAMING` through the first minute of its sile
 asserted. A scenario for a promise the code does not yet keep is written to this chapter and
 marked `@Disabled("E1-T10 <slice> — finding #n")`; its fix enables it as the exposing test.
 
-**The replay library (E1-T12).** Four captured windows live beside the scar in
+**The replay library (E1-T12).** Captured windows live beside the scar in
 `market-data-service/src/test/resources/replays/` (the README's table says what each is): the scar
-extended to the ceiling, two dawn silences of DAX while NASDAQ ticks, a busy ten minutes. Each header
+extended to the ceiling, two dawn silences of DAX while NASDAQ ticks, a busy ten minutes — and,
+from Tradebench's own capture, a Friday close and two silences of a suspended host. Each header
 carries two curator sections — `recorded`, what the source recorded and the expectations may anchor on,
 and `modelled`, what the harness supplies because the source did not record it (the prototype stored no
 Lightstreamer statuses, so its replays are greeted by our own healthy-server answers, named as ours).

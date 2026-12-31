@@ -14,15 +14,19 @@ archives each market-day as Parquet off the box, and keeps 14 days of ticks in P
   jobs, the REST pacer at a conservative 10/min), `run` boots, starts the workers, lets discovery set
   the pacer's real budget after login and runs the 60s heartbeat (publishes `capture_status`), `stop`
   is the shutdown hook's ordered body; `Workers` owns the threads (the pump or the supervisor dead
-  exits 1; the event writer or the jobs dead is an ERROR line every beat); `ConsoleLog` is every
-  line, to the console and java.util.logging.
+  exits 1; the event writer, the streams watcher or the jobs dead is an ERROR line every beat); `ConsoleLog` is every
+  line, to the console and java.util.logging. `DeadManPing` is the heartbeat's GET to healthchecks.io — the
+  launcher's own under the launcher, which keeps `TRADEBENCH_PING_URL` from its children. `ReloadTicks`
+  (`bin/reload-ticks`) is a restore's second step: a range of archived days' ticks put back into the database
+  (`store.TickReload`).
 - **`ingest`**: `StreamAdapter` (anti-corruption to `core` domain), `Buffers` (the two
   criticality-split queues — bars unbounded/sacred, ticks 100k shed-oldest/counted), `Pump`
   (single consumer, bars-first, peek→write→remove ack-after-apply).
 - **`store`**: `CaptureStore` seam with `PostgresStore` (market data only; the jsonl evidence
   store retired, D44); `PostgresObservabilityStore` (`EventLog` / `GapStore` / `StatusStore`
-  — service events, bar gaps, `capture_status`; a pooled connection per write);
-  `SingleInstanceLock` (dedicated non-pooled session); Flyway migrations; the schema drift gate.
+  — service events, bar gaps, `capture_status`; a pooled connection per write), its events written off the sweep
+  thread through `QueuedEventLog`; `PostgresHealStore`, `PostgresJobRunStore`, `PostgresArchiveStore` the jobs' stores;
+  `SingleInstanceLock` (one a key, on a dedicated non-pooled session); Flyway migrations; the schema drift gate.
 - **`supervise`** (T5): the pure resilience cores (`StalenessWatchdog`, `StuckSubstateEscalator`,
   `BackoffPolicy`, `ReconnectClassifier`, `WitnessQuarantine`, `Tuning`) returning values; the
   one impure `Supervisor` shell (sweep thread, recovery budget, give-up → `FEED_DEAD` + `exit(1)`, or
@@ -48,14 +52,20 @@ archives each market-day as Parquet off the box, and keeps 14 days of ticks in P
 - **`coverage`** (T5): `GapDetector` — a watermark grid over sealed bars, fed on the pump
   thread; gaps persist to `bar_gaps` and announce as `BAR_GAP` events.
 - **`jobs`**: `DailyJobs` — which market-days are due and their phases in order (the heal, then the archive), each
-  attempt a `job_runs` row, a failure retried on `JobRetry`'s back-off; `JobsRunner` the `capture-jobs` thread, a wake
-  every 5 minutes running the daily jobs, then the prune.
+  attempt a `job_runs` row, a failure retried on `JobRetry`'s back-off, over the markets the key owed that day
+  (`MarketsOwed`, read from the record, so a removed market's last day survives a restart); `JobsRunner` the
+  `capture-jobs` thread, a wake every 5 minutes running the daily jobs, then the prune.
 - **`heal`**: `Healer` — a market-day's missing bars from IG's REST history, paced inside the account's allowance.
 - **`archive`**: `Archiver` — a market-day as `ticks.parquet` and `bars_1m.parquet` (`DayParquet`, through DuckDB,
   rows streamed in batches) in the lake's layout (`ArchiveLayout`), then a manifest row each with its digest and row
   count; refuses a day past the window and a ticks file smaller than the lake's. `TickPrune` — a market-day's ticks
   past `Retention`'s 14 days deleted once its file is fetched back and its digest and count agree. `ObjectStore`
   (`S3ObjectStore`), `ArchiveStore` and `TickStore` the seams; `store.PostgresArchiveStore` implements both stores.
+- **`events`**: `ServiceEvent` and its `EventType` vocabulary (the `service_events` rows), `CaptureStatus`, and
+  `LogLine` — the `WARN `/`ERROR ` tag a console line leads with.
+- **`metrics`**: `CollectorMetrics` and `JobMetrics` (every series carrying `user`, `source` and `key`) and
+  `LauncherMetrics` (`tradebench.launcher.children` by key and state, `tradebench.launcher.restarts` by key) — through
+  the OpenTelemetry API only; their names are the contract `deploy/grafana/` reads.
 
 ## Boundaries & data
 
@@ -65,12 +75,21 @@ archives each market-day as Parquet off the box, and keeps 14 days of ticks in P
 
 ## Config (env only, D16)
 
-`TRADEBENCH_INSTANCE`, `TRADEBENCH_STREAMS_FILE` and `TRADEBENCH_KEY` — what the process streams is its key's streams in the
-streams file (E10-T3: owner, environment `demo`|`live`, markets — the stream contract and its rules are shared, in
-`core`'s `core.streams`; `StreamSource` is the seam `control-service` replaces in
+**A collector process** (`Main`, one key): `TRADEBENCH_INSTANCE`, `TRADEBENCH_STREAMS_FILE` and `TRADEBENCH_KEY` — what the
+process streams is its key's streams in the streams file (E10-T3: owner, environment `demo`|`live`, markets — the stream
+contract and its rules are shared, in `core`'s `core.streams`; `StreamSource` is the seam `control-service` replaces in
 E9-T8; `TRADEBENCH_USER`, `_EPICS` and `_IG_ENV` retired and refused if set, as are `TRADEBENCH_SINK` and `_CAPTURE_DIR`, D44) —
-`TRADEBENCH_DB_*`, IG creds via `IG_DEMO_*` / `IG_LIVE_*`, and the archive's bucket — all five of
-`TRADEBENCH_ARCHIVE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` or none (E1-T6).
+`TRADEBENCH_DB_URL` / `_USER` / `_PASSWORD` (and `TRADEBENCH_DB_MIGRATE_USER` / `_PASSWORD`, both or neither: Flyway as the
+owner role), IG creds via `IG_DEMO_*` / `IG_LIVE_*` (the set its key's environment names), the archive's bucket — all
+five of `TRADEBENCH_ARCHIVE_ENDPOINT`, `_REGION`, `_BUCKET`, `_ACCESS_KEY_ID`, `_SECRET_ACCESS_KEY` or none (E1-T6) — and
+`TRADEBENCH_PING_URL`, optional. Under the launcher, a child's `TRADEBENCH_KEY`, its `TRADEBENCH_INSTANCE`
+(`<box instance>-<key>`), its IG credentials (its key's file), `TRADEBENCH_LAUNCHER_PID` and its heap are the launcher's to
+set; an operator sets `TRADEBENCH_KEY` by hand only for a collector run alone (`scripts/run-capture.sh`) or
+`bin/reload-ticks`.
+
+**The launcher** (`LauncherMain`, the container's entrypoint): `TRADEBENCH_INSTANCE` (the box's), `TRADEBENCH_STREAMS_FILE`,
+`TRADEBENCH_KEYS_DIR` (the folder of `<key>.env` files), `TRADEBENCH_CHILD_COMMAND`, `TRADEBENCH_CHILD_HEAP` and the
+optional `TRADEBENCH_PING_URL` — its own settings, never handed to a child, nor is any `IG_*` entry of its own environment.
 No machine-specific code defaults.
 
 *Teaches the concepts: Field Manual

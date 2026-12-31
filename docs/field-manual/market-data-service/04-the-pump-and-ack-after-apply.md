@@ -44,8 +44,8 @@ not a scheduling negotiation between threads.
 ## Our code path
 
 `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/ingest/Pump.java` —
-the drain loop at its heart is a dozen lines (the file has grown to ~375 with the hold-and-retry,
-the gap detector and the shutdown tail — chapter 10). The heart is `drainOnce()`:
+the drain loop at its heart is a dozen lines (the file has grown to ~425 with the hold-and-retry,
+the gap detector, the malformed-update record and the shutdown tail — chapter 10). The heart is `drainOnce()`:
 
 ```java
 Bar1m bar;
@@ -74,10 +74,11 @@ while ((bar = queues.peekBarNow()) != null) {
    (chapter 8) and the T6 REST heal re-fetch the missing minutes into the same
    idempotent schema.
 
-The drain order is **bars → state changes → ticks**, and it's criticality made into
-statement order (P9-adjacent thinking: protect the thing you cannot re-create cheaply).
+The drain order is **bars → state changes → malformed updates → ticks**, and it's criticality
+made into statement order (P9-adjacent thinking: protect the thing you cannot re-create cheaply).
 Bars are the healable backbone (D15: healed 1m is the canonical base — everything higher
-derives from it). State changes are rare and tiny. Ticks come last *and* best-effort —
+derives from it). State changes are rare and tiny; malformed updates rarer, each written as a `malformed_update`
+event (values cut to 64 characters, at most 100 a market a UTC day, the rest only counted). Ticks come last *and* best-effort —
 plain `pollTickNow()` with no peek/remove dance, because their queue already sheds oldest
 under pressure (chapter 3); pretending ticks are guaranteed after that would be a lie.
 `TICK_BATCH = 5_000` bounds one drain's tick work so a firehose can't starve the bar
@@ -101,8 +102,8 @@ heartbeat later; the heartbeat's liveness check is the backstop — fail closed,
 **Shutdown is a tail drain.** `stop()` just flips `running`; `run()` then drains every queued
 batch and flushes — making one no-wait recovery attempt if the sink is broken at that moment
 (E1-T10 #20) — so the day's last minute, and a backlog, survive a Ctrl-C
-(`PumpTest.stoppedRunStillDrainsTheTail`, the harness's stop scenarios). `ApiKeyCapture.stop`, the shutdown hook's body, orders the funeral:
-close the stream (stop the faucet), `pump.stop()`, join with a 5-second budget, and only
+(`PumpTest.stoppedRunStillDrainsTheTail`, the harness's stop scenarios). `CaptureAssembly.shutdown`, run by `ApiKeyCapture.stop` (the shutdown hook's body), orders the
+funeral: stop the sweep, close the stream (stop the faucet), `pump.stop()`, join with a 5-second budget, and only
 then close the sink — never close a sink a pump might still be writing to. A hold notices
 `stop()` within a 250ms slice, and a stop never fires `onDeath`: an exit from inside the
 shutdown hook would deadlock on its own join.

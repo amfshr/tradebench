@@ -10,7 +10,7 @@ evidence (the prototype's read-only seed pack) — plus the working layer in `.c
 |---|---|
 | What Tradebench is and how it works, in prose | [`product/overview.md`](product/overview.md) |
 | To *understand* a mechanism (sockets, threads, queues, locks, clocks, resilience, busses) | [The Field Manual](field-manual/README.md) |
-| Running it — the first deploy, the evening check, rollback, secrets, restores | [`operations/runbook.md`](operations/runbook.md) |
+| Running it — the first deploy, the evening check, rollback, secrets, adding a key or a market, restores | [`operations/runbook.md`](operations/runbook.md) |
 | The trust gate — Tradebench against the Python prototype, nine trading days (E1-T8) | [`operations/2026-10-30-shadow-diff-week.md`](operations/2026-10-30-shadow-diff-week.md) |
 | The platform — deployables, ownership, identity and roles | [`design/architecture/platform.md`](design/architecture/platform.md) |
 | The system's shape — modules, seams, data flows | [`design/architecture/README.md`](design/architecture/README.md) |
@@ -22,7 +22,7 @@ evidence (the prototype's read-only seed pack) — plus the working layer in `.c
 - **[`product/`](product/overview.md)** — technical product docs. Today: the overview. A
   named seat waits for the strategy-language reference when E3 makes the DSL real.
 - **[`field-manual/`](field-manual/README.md)** — the learning pages: jargon → first principles → our exact
-  code paths → the scar that taught it. Nine chapters following the data from IG's socket
+  code paths → the scar that taught it. Twelve chapters following the data from IG's socket
   to Postgres and out again.
 - **[`design/`](design/README.md)** — enduring technical specs (*what is*):
   [`architecture/README.md`](design/architecture/README.md) (living C4 — modules, seams, key behaviours,
@@ -52,4 +52,4 @@ evidence (the prototype's read-only seed pack) — plus the working layer in `.c
   roles, guardrails G1–G8, session protocols, agents and skills.
 - **[`ops/queries/`](../ops/queries/README.md)** — operator SQL for the live capture
   database (health, recency, gap checks).
-- **`/design`** (repo root, when it lands) — UX/page designs and wireframes.
+- **[`/design`](../design/README.md)** (repo root) — UX/page designs and wireframes; empty so far.

@@ -1,6 +1,6 @@
-# The production stack (E1-T7, D34): one environment — production on IG demo — on the Hetzner box. No port is
+# The production stack (E1-T7, D34): one environment — production, an IG demo key and a live key — on the Hetzner box. No port is
 # published: Postgres and Redis are reached only on the stack's private network, the collector only dials out.
-# Secrets come from env files in /etc/tradebench (0600, never in git — D16); the image tag from the deploy
+# Secrets come from env files in /etc/tradebench and its keys/ (0600, never in git — D16); the image tag from the deploy
 # script (TRADEBENCH_TAG). Container logs are capped so they cannot fill the disk.
 name: tradebench
 

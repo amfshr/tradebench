@@ -12,10 +12,11 @@ look up, it's here.
 ## The modules
 
 - **[core](core.md)** — the shared domain: market-event types, injectable clocks, the
-  value objects every service speaks.
+  stream contract, the value objects every service speaks.
 - **[ig-client](ig-client.md)** — the IG broker library behind vendor-neutral seams:
   session, REST, and Lightstreamer streaming.
-- **[market-data-service](market-data-service.md)** — the capture service: ingest pipeline,
-  store seam, single-instance lock, and the T5 resilience belt.
+- **[market-data-service](market-data-service.md)** — the capture service: the launcher (one
+  collector process a key), ingest pipeline, store seam, single-instance lock, the T5 resilience
+  belt, the streams reconcile, and the daily heal, archive and prune.
 
 Each page cross-links the Field Manual chapter that teaches its concepts.

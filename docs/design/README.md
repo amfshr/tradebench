@@ -1,7 +1,11 @@
 # Technical design specs
 
 Enduring system/technical design documents — the slowly-evolving layer between design
-sessions and code. First expected residents (spawned 2026-09-27): the indicator/predicate
+sessions and code. Residents now: the [architecture](architecture/README.md) (overview,
+[platform](architecture/platform.md), the [component reference](architecture/components/README.md)),
+[secrets and configuration](secrets-and-config.md), the collector's
+[observability and data model](observability-and-data-model.md), the
+[tech notes](tech-notes.md) and the [brand](brand.md). Still to come: the indicator/predicate
 **vocabulary catalogue v0** (E3-T1), later the DSL grammar spec.
 
 Distinct from:
