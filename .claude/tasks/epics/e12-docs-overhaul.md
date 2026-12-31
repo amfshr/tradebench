@@ -9,7 +9,7 @@
 > by audience), D22 (the Field Manual teaches, Architecture specifies), D26 (the Field Manual in parts), D33 (telemetry to Grafana
 > Cloud), D34 (the deploy), D47 (the docs true).
 
-**Status: PLANNED** — born 2026-12-30; **not ruled**. T1, the design session, cuts the rest; T2 (the board view) added 2026-12-30 by Alex. No ticket started.
+**Status: PLANNED** — born 2026-12-30; **not ruled**. T1, the design session, cuts the rest; T2 (the board view) added 2026-12-30 by Alex; T4 (the Grafana dashboards) added 2026-12-31 by Alex. No ticket started.
 
 ## Epic shape
 
@@ -64,9 +64,35 @@ mission as the fallback); every epic on the board given its summary; the site de
 **Order:** not design-gated beyond T1's structure — it is the site's view, not the docs' content, so it can be built before or
 alongside T1 (Alex's call at T1).
 
+## T4 — The Grafana dashboards made Alex's: every stream tracked, the panels and knobs friendly ⬜ (born 2026-12-31)
+
+**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+
+**Why** (Alex, 2026-12-31, right after adding a third market, the Dow `IX.D.DOW.DAILY.IP`, to the live key in place): the
+dashboards must track every stream dynamically as markets and keys are added, and the views, panels and variables (the "knobs")
+need a touch-up so they are user friendly and show what Alex wants.
+
+**Starting point** (as committed today): three dashboards from E10-T6, `deploy/grafana/collector-overview.json`,
+`collector-lookup.json` and `collector-operations.json`. None hard-codes a market. The lookup dashboard has `user`, `key` and
+`market` variables from `label_values(tradebench_capture_ticks_total…)`; operations has an `instance` variable; overview has only
+its datasource variables. No panel uses `repeat`.
+
+**Scope (a sketch, refined at the session):**
+- **A short session first:** Alex says what he wants from each dashboard; Claude brings a strawman (per-stream repeated rows or
+  panels, variable defaults and refresh, the layout). Alex's wants recorded.
+- **The rebuild:** the three dashboards rebuilt to it, every panel driven by labels, so a new market or key shows up with no
+  dashboard edit; pushed to Grafana Cloud and committed under `deploy/grafana/`.
+
+**DoD:** Alex's wants recorded; every panel driven by labels, none by a named market or key; a market added in place appears on
+all three dashboards without an edit (checked on production); the dashboards' JSON committed and matching what's live; E12's
+monitoring docs describe the new dashboards.
+
+**Order:** before T3 (the docs audit), so the audit documents the rebuilt dashboards. Not gated on E11. Buildable any time after
+T1, or earlier if Alex chooses (like T2).
+
 ## T3 — The docs true for E12 ⬜ (born 2026-12-30 — D47; renumbered T2 → T3 2026-12-30; renumbered last once T1 cuts the rest)
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T1, T2
+**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T1, T2, T4
 
-Blocked, once T1 cuts them, by the epic's last build ticket. D47's closing audit: every chapter the epic wrote or moved audited against the code and the box as they stand, and made true; the
+Blocked, once T1 cuts them, by the epic's last build ticket. Comes after T4, so it documents the rebuilt dashboards. D47's closing audit: every chapter the epic wrote or moved audited against the code and the box as they stand, and made true; the
 docs site renders it; a short list of what changed in the PR.
