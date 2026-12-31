@@ -4,6 +4,7 @@ import static com.tngtech.archunit.base.DescribedPredicate.describe;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.belongToAnyOf;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackage;
+import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideOutsideOfPackages;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
@@ -28,9 +29,6 @@ import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 class ArchitectureTest {
 
     private static final String SUB_PACKAGES = "dev.amfshr.tradebench.marketdata.(*)..";
-    private static final String[] FEATURES = {"..marketdata.app..", "..marketdata.launcher..", "..marketdata.streams..",
-            "..marketdata.capture..", "..marketdata.belt..", "..marketdata.heal..", "..marketdata.archive..",
-            "..marketdata.jobs..", "..marketdata.metrics.."};
 
     @ArchTest
     static final ArchRule nothingDependsOnTheEntryPoints = noClasses()
@@ -62,7 +60,8 @@ class ArchitectureTest {
     @ArchTest
     static final ArchRule dbAndEventsSitBelowTheFeatures = noClasses()
             .that().resideInAnyPackage("..marketdata.db..", "..marketdata.events..")
-            .should().dependOnClassesThat().resideInAnyPackage(FEATURES)
+            .should().dependOnClassesThat(resideInAPackage("..marketdata..")
+                    .and(resideOutsideOfPackages("..marketdata.db..", "..marketdata.events..")))
             .because("every feature uses them, so they can use none");
 
     @ArchTest
