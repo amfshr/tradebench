@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 
 import dev.amfshr.tradebench.ig.stream.FakeStreamTransport;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
-import dev.amfshr.tradebench.marketdata.ingest.Buffers;
-import dev.amfshr.tradebench.marketdata.supervise.Tuning;
+import dev.amfshr.tradebench.marketdata.capture.Buffers;
+import dev.amfshr.tradebench.marketdata.belt.Tuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;

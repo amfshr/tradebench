@@ -17,14 +17,14 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.amfshr.tradebench.marketdata.events.EventType;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.Database;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
-import dev.amfshr.tradebench.marketdata.store.PersistenceException;
-import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
-import dev.amfshr.tradebench.marketdata.store.PostgresStore;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.db.Database;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
+import dev.amfshr.tradebench.marketdata.db.PersistenceException;
+import dev.amfshr.tradebench.marketdata.capture.PostgresObservabilityStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 
 /**
  * Acceptance mode (E1-T12): the real {@link PostgresStore} and {@link PostgresObservabilityStore}

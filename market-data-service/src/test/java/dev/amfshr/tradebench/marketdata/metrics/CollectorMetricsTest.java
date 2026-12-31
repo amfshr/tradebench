@@ -31,12 +31,12 @@ import dev.amfshr.tradebench.ig.stream.SealedBarUpdate;
 import dev.amfshr.tradebench.ig.stream.TickUpdate;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.capture.Buffers;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
 
 /** What the collector records, read back from an in-memory OpenTelemetry SDK (E1-T16). */
 class CollectorMetricsTest {

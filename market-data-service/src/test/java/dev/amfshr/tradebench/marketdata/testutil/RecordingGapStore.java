@@ -3,8 +3,8 @@ package dev.amfshr.tradebench.marketdata.testutil;
 import java.util.ArrayList;
 import java.util.List;
 
-import dev.amfshr.tradebench.marketdata.coverage.GapDetector;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
+import dev.amfshr.tradebench.marketdata.capture.GapDetector;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
 
 /** Every gap recorded, in order; {@link #down} makes each write fail (Tier 2). */
 public final class RecordingGapStore implements GapStore {

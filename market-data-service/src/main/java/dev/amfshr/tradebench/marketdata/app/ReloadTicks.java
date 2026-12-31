@@ -17,8 +17,8 @@ import javax.sql.DataSource;
 import dev.amfshr.tradebench.marketdata.archive.ArchiveLayout;
 import dev.amfshr.tradebench.marketdata.archive.DayParquet;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
-import dev.amfshr.tradebench.marketdata.store.Database;
-import dev.amfshr.tradebench.marketdata.store.TickReload;
+import dev.amfshr.tradebench.marketdata.db.Database;
+import dev.amfshr.tradebench.marketdata.archive.TickReload;
 
 /**
  * {@code reload-ticks <archive root> <epic> <first day> <last day>} — a restore's second step (D39, E1-T17): the

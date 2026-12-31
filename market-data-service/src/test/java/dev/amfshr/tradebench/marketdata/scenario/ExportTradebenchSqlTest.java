@@ -28,8 +28,8 @@ import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
-import dev.amfshr.tradebench.marketdata.store.PostgresStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresObservabilityStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
 /**

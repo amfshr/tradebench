@@ -20,7 +20,7 @@ import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
 
 /**
  * Keeps the running key's markets to what its streams say (E10-T4, D42). Each look reads the key's whole assignment from

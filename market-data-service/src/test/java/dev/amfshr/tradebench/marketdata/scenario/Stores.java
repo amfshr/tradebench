@@ -2,10 +2,10 @@ package dev.amfshr.tradebench.marketdata.scenario;
 
 import java.time.Instant;
 
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 
 /**
  * The stores a run writes through: the scripted fakes the policy scenarios drive (database weather

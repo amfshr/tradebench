@@ -15,7 +15,7 @@ import dev.amfshr.tradebench.core.streams.StreamCatalog;
 import dev.amfshr.tradebench.ig.IgCredentials;
 import dev.amfshr.tradebench.ig.IgEnvironment;
 import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
-import dev.amfshr.tradebench.marketdata.store.Database;
+import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 
