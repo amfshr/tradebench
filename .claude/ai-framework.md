@@ -23,7 +23,7 @@ in the project's own words: **Claude proposes, Alex rules.** AI never rules, nev
 re-litigates silently, and never implements past an unmade decision — it surfaces
 `Decision: (TBD)` and stops.
 
-## 2. Hard guardrails (citable as G1–G8)
+## 2. Hard guardrails (citable as G1–G9)
 
 - **G1 — Public-repo discipline.** Never commit credentials, tokens, `.env*`, or **real
   strategy content** (Pattern 1, the range-bar family, any model of Dad's — the two
@@ -61,6 +61,12 @@ re-litigates silently, and never implements past an unmade decision — it surfa
   means verified. (P9's spirit applied to the AI itself: fail loud.) **Observe before recording:** a finding reaches a
   record — the board, a review, a decision — only after the failing scenario has been run and its actual output
   read; never from an inferred premise.
+- **G9 — AI-authored code meets the code standard** (`docs/design/code-standards.md`, D48, D49). Javadoc states
+  contracts, mainly on interfaces; an inline comment only for a constraint the code cannot show; **no ticket, decision,
+  review or PR reference in code or tests**; a type's name reads when imported elsewhere; test names under about 50
+  characters, the why in the assertion message; one responsibility a class, about 300 lines a soft cap; the package
+  boundaries held (the build's boundary test). A comment that has drifted from its code is fixed with the code. Checked
+  by the build where a rule is mechanical, by the `doctrine-reviewer`'s code-quality pass otherwise.
 
 ### Enforcement (E0-T4, 2026-11-22)
 
