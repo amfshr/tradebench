@@ -34,3 +34,12 @@ jobs:
       - run: deploy/test/deploy-test.sh # deploy.sh's record keeping against stubbed tools
       - run: deploy/test/backup-test.sh # backup.sh's dump leaves the ticks to the archive (D39)
       - run: scripts/test/r2-mirror-test.sh # the Mac's copy of the archive copies, never syncs (B25)
+      - name: Keep the test reports of a failed build
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports
+          path: |
+            **/build/test-results/**
+            **/build/reports/tests/**
+          retention-days: 14
