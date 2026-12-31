@@ -73,7 +73,7 @@ final class KeyChild {
 
     /** True if parked and {@code fingerprint} — what it would be started with now, null while its file is refused — is
      * known and differs from what it was parked on. */
-    boolean parkedOnChanged(@Nullable String fingerprint) {
+    boolean isParkedOnOtherThan(@Nullable String fingerprint) {
         return parkedOn != null && fingerprint != null && !parkedOn.equals(fingerprint);
     }
 

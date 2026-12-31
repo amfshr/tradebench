@@ -131,7 +131,7 @@ public final class Launcher {
                 String parkedOn = child.parkedOn;
                 child.assignment = key; // its markets: the child's own to change in place (E10-T4)
                 String current = parkedOn == null ? null : fingerprint(key);
-                if (child.parkedOnChanged(current)) {
+                if (child.isParkedOnOtherThan(current)) {
                     log.accept("launcher: " + key.key() + " — its key file or its streams changed; started again");
                     unpark(child);
                 }
