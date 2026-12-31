@@ -79,13 +79,23 @@ its datasource variables. No panel uses `repeat`.
 
 **Scope (a sketch, refined at the session):**
 - **A short session first:** Alex says what he wants from each dashboard; Claude brings a strawman (per-stream repeated rows or
-  panels, variable defaults and refresh, the layout). Alex's wants recorded.
+  panels, variable defaults and refresh, the layout, and deploy and market-change annotations on the charts so a start-up is not
+  read as a fault). Alex's wants recorded.
+- **A "minutes without a bar" panel, by key and market — required** (Alex, 2026-12-31): zero on a normal day, a spike only when
+  a minute is really lost. It replaces reading the lookup dashboard's "Bars per hour" panel
+  (`increase(tradebench_capture_bars_total[1h])`) by eye. Why, observed on production 2026-12-31: that panel is a rolling hour,
+  so a market added in place ramps 0→60 over its first hour, a deploy shows as an hour-long dip or ramp (the series relabel at
+  `v0.3.0`, the minute lost at a restart), and `increase()`'s extrapolation shows fractions like 58.98 or 61.02 — Alex read these
+  as blips though every market made exactly one bar a minute. The panel must not count as missing a minute the market is closed
+  or a minute before the market's first record (the same *owed* idea the heal uses), so a quiet overnight DAX minute with no
+  trades is distinguishable from a lost one — at the least shown apart. **Question for the session:** how — a metric from the
+  collector, or a query over what exists.
 - **The rebuild:** the three dashboards rebuilt to it, every panel driven by labels, so a new market or key shows up with no
   dashboard edit; pushed to Grafana Cloud and committed under `deploy/grafana/`.
 
 **DoD:** Alex's wants recorded; every panel driven by labels, none by a named market or key; a market added in place appears on
-all three dashboards without an edit (checked on production); the dashboards' JSON committed and matching what's live; E12's
-monitoring docs describe the new dashboards.
+all three dashboards without an edit (checked on production); the minutes-without-a-bar panel live and reading zero on a clean
+day on production; the dashboards' JSON committed and matching what's live; E12's monitoring docs describe the new dashboards.
 
 **Order:** before T3 (the docs audit), so the audit documents the rebuilt dashboards. Not gated on E11. Buildable any time after
 T1, or earlier if Alex chooses (like T2).
