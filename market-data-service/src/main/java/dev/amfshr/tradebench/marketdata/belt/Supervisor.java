@@ -5,8 +5,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -61,7 +59,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final WitnessQuarantine witness;
     private final RebuildLadder ladder;
     private final AtomicLong reconnectsTotal = new AtomicLong();
-    private final Set<String> quarantinedMarkets = ConcurrentHashMap.newKeySet();
+    private final QuarantineSchedule schedule;
     // The heartbeat's view: written here on the sweep thread, read on the heartbeat thread.
     private volatile boolean streaming;
     private volatile boolean rebuilding;
@@ -72,11 +70,6 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     // Owned by the sweep thread only.
     // Rejections whose verdict waits for a witness (§3.5), kept for the verdict's record.
     private final Map<String, Observation.SubscriptionError> heldVerdicts = new HashMap<>();
-    // A quarantined market's retry (E10-T4, R7): when it is due, and how many times it has been quarantined.
-    private final Map<String, Long> readmitAtMono = new HashMap<>();
-    private final Map<String, Integer> quarantines = new HashMap<>();
-    private final Duration readmitAfter;
-    private final Duration readmitCap;
     private boolean gaveUp;
     private volatile @Nullable String gaveUpFor;
     private volatile boolean running = true;
@@ -96,8 +89,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         this.onExhausted = onExhausted;
         this.sleeper = sleeper;
         this.sweepInterval = sweepInterval;
-        this.readmitAfter = tuning.readmitAfter();
-        this.readmitCap = tuning.readmitCap();
+        this.schedule = new QuarantineSchedule(tuning);
         this.reconnects = new ReconnectClassifier(tuning);
         this.stuck = new StuckSubstateEscalator(tuning);
         this.feed = new WatchdogFeed(tuning, sweepInterval, freshness);
@@ -157,9 +149,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             feed.forget(epic);
             witness.forget(epic);
             heldVerdicts.remove(epic);
-            quarantinedMarkets.remove(epic);
-            readmitAtMono.remove(epic);
-            quarantines.remove(epic);
+            schedule.forget(epic);
             boolean dropped = stream.remove(epic);
             markets.remove(epic);
             record(ServiceEvent.of(EventType.MARKET_REMOVED, at).forEpic(epic));
@@ -167,11 +157,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 rebuildOrLatch(EventType.UNSUBSCRIBE_REFUSED, at, epic, null); // only a fresh session sheds its pair
             }
         }
-        if (!change.removed().isEmpty() && !markets.now().isEmpty() && quarantinedMarkets.containsAll(markets.now())) {
+        if (!change.removed().isEmpty() && !markets.now().isEmpty() && schedule.coversAll(markets.now())) {
             // no healthy market left to witness: a quarantine would idle silently until its retry, up to a day — retry
             // it now, where a lone market's rule applies: it dies loud, never quarantined into an idle service (P9)
             long now = clock.monotonicNanos();
-            markets.now().forEach(epic -> readmitAtMono.put(epic, now));
+            schedule.retryAllNow(markets.now(), now);
         }
         for (String epic : change.added()) {
             if (!markets.add(epic)) {
@@ -345,18 +335,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         record(ServiceEvent.of(EventType.MARKET_QUARANTINED, clock.wallInstant()).forEpic(epic)
                 .withDetail(rejection(error)));
         feed.forget(epic);
-        quarantinedMarkets.add(epic);
-        int times = quarantines.merge(epic, 1, Integer::sum);
-        readmitAtMono.put(epic, clock.monotonicNanos() + readmitDelay(times).toNanos());
+        schedule.quarantine(epic, clock.monotonicNanos());
         if (!stream.quarantine(epic)) {
             applyJudgment(witness.onUnsubscribeRefused(epic), error);
         }
-    }
-
-    /** The retry's wait: the first after {@code readmitAfter}, doubling each time, capped (R7). */
-    private Duration readmitDelay(int times) {
-        Duration delay = readmitAfter.multipliedBy(1L << Math.min(times - 1, 30));
-        return delay.compareTo(readmitCap) > 0 ? readmitCap : delay;
     }
 
     /** Every quarantine whose retry is due: lifted, the record's word that the market observes again, its pair
@@ -364,16 +346,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
      * doubled. */
     private void readmitDue() {
         long now = clock.monotonicNanos();
-        for (String epic : List.copyOf(readmitAtMono.keySet())) {
-            if (now - readmitAtMono.get(epic) < 0) {
-                continue;
-            }
-            readmitAtMono.remove(epic);
-            quarantinedMarkets.remove(epic);
+        for (String epic : schedule.dueAt(now)) {
+            schedule.release(epic);
             witness.forget(epic);
             heldVerdicts.remove(epic);
             record(ServiceEvent.of(EventType.MARKET_RELEASED, clock.wallInstant()).forEpic(epic)
-                    .withDetail(MAPPER.createObjectNode().put("quarantines", quarantines.get(epic))));
+                    .withDetail(MAPPER.createObjectNode().put("quarantines", schedule.timesQuarantined(epic))));
             feed.reasking(epic);
             stream.release(epic);
             watch(epic);
@@ -547,7 +525,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     @Override
     public StreamState stateOf(String epic) {
-        if (quarantinedMarkets.contains(epic)) {
+        if (schedule.isQuarantined(epic)) {
             return StreamState.QUARANTINED;
         }
         return streaming && !rebuilding ? StreamState.CONNECTED_STREAMING : StreamState.RECONNECTING;
