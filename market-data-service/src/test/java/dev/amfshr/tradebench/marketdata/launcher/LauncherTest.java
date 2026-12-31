@@ -175,7 +175,7 @@ class LauncherTest {
         launcher.tick();
         assertEquals(3, started.size(), "the five seconds, exactly");
 
-        clock[0] += Launcher.HEALTHY.toNanos(); // it runs ten minutes, then crashes
+        clock[0] += KeyChild.HEALTHY.toNanos(); // it runs ten minutes, then crashes
         child(DEMO).exitCode = 1;
         launcher.tick();
         clock[0] += Duration.ofSeconds(5).toNanos();
@@ -276,13 +276,13 @@ class LauncherTest {
         child(DEMO).exitCode = 1;
         launcher.tick();
         advance(Duration.ofSeconds(5)); // crash 1 waited 5 s; this child started now
-        clock[0] += Launcher.HEALTHY.toNanos() - 1; // one nanosecond short of ten healthy minutes
+        clock[0] += KeyChild.HEALTHY.toNanos() - 1; // one nanosecond short of ten healthy minutes
         child(DEMO).exitCode = 1;
         launcher.tick();
         assertTrue(log.getLast().contains("restarted in PT10S"), "short of ten minutes: the ladder climbs — " + log.getLast());
 
         advance(Duration.ofSeconds(10));
-        clock[0] += Launcher.HEALTHY.toNanos(); // ten minutes exactly
+        clock[0] += KeyChild.HEALTHY.toNanos(); // ten minutes exactly
         child(DEMO).exitCode = 1;
         launcher.tick();
         assertTrue(log.getLast().contains("restarted in PT5S"), "ten minutes: afresh — " + log.getLast());
@@ -620,7 +620,7 @@ class LauncherTest {
         child(LIVE).exitCode = Launcher.EXIT_REFUSED;
         launcher.tick();
 
-        advance(Launcher.PARKED_RETRY.minusNanos(1));
+        advance(KeyChild.PARKED_RETRY.minusNanos(1));
         assertEquals(2, started.size(), "a nanosecond short of a day");
         advance(Duration.ofNanos(1));
         assertEquals(3, started.size(), "a day, exactly — one rejected login a day at most");
@@ -628,7 +628,7 @@ class LauncherTest {
         clock[0] += Duration.ofMinutes(3).toNanos();
         child(LIVE).exitCode = Launcher.EXIT_REFUSED; // refused again
         launcher.tick();
-        advance(Launcher.PARKED_RETRY.minusNanos(1));
+        advance(KeyChild.PARKED_RETRY.minusNanos(1));
         assertEquals(3, started.size(), "re-parked: a day from the second refusal, not the first");
         advance(Duration.ofNanos(1));
         assertEquals(4, started.size());
@@ -695,10 +695,10 @@ class LauncherTest {
         child(DEMO).exitCode = 1;
         launcher.tick();
         assertEquals(at(Launcher.KeyState.BACKING_OFF, 0), launcher.health().get(DEMO), "crashed, its back-off not yet due");
-        advance(Launcher.BACKOFF_BASE);
+        advance(KeyChild.BACKOFF_BASE);
         child(DEMO).exitCode = 1;
         launcher.tick();
-        advance(Launcher.BACKOFF_BASE.multipliedBy(2));
+        advance(KeyChild.BACKOFF_BASE.multipliedBy(2));
         assertEquals(Map.of(DEMO, at(Launcher.KeyState.RUNNING, 2), LIVE, at(Launcher.KeyState.RUNNING, 0)), launcher.health(),
                 "two restarts, both the demo key's");
 
@@ -715,7 +715,7 @@ class LauncherTest {
         launcher.reconcile();
         child(LIVE).exitCode = 1;
         launcher.tick();
-        advance(Launcher.BACKOFF_BASE);
+        advance(KeyChild.BACKOFF_BASE);
         child(LIVE).exitCode = Launcher.EXIT_REFUSED;
         launcher.tick();
         keyFile(LIVE, "IG_LIVE_API_KEY=synthetic-live-api-rotated\n");
@@ -818,5 +818,55 @@ class LauncherTest {
         old.exitCode = 143;
         launcher.tick();
         assertEquals(at(Launcher.KeyState.RUNNING, 0), launcher.health().get(DEMO), "a replacement is not a restart");
+    }
+
+    @Test
+    void aParkKeepsThePingQuietFiveMinutes() throws Exception {
+        clock[0] = Duration.ofHours(1).toNanos();
+        launcher.reconcile();
+        assertTrue(launcher.everyKeyRunning());
+        child(LIVE).exitCode = Launcher.EXIT_REFUSED;
+        launcher.tick();
+        keyFile(LIVE, "IG_LIVE_IDENTIFIER=synthetic-live-user\nIG_LIVE_API_KEY=a-corrected-synthetic-api\n");
+
+        launcher.reconcile();
+
+        assertEquals(3, started.size(), "fixed and started again at once");
+        assertFalse(launcher.everyKeyRunning(), "every key runs, but a refusal is a crash to the ping: it stays quiet");
+        clock[0] += Launcher.PING_QUIET.toNanos() - 1;
+        assertFalse(launcher.everyKeyRunning(), "a nanosecond short of five minutes since the refusal");
+        clock[0] += 1;
+        assertTrue(launcher.everyKeyRunning(), "five minutes since the refusal, exactly");
+    }
+
+    @Test
+    void aRefusalIsSaidAgainWhenItsReasonChanges() throws Exception {
+        Path file = keysDir.resolve(LIVE + ".env");
+        Files.delete(file);
+        launcher.reconcile();
+        launcher.reconcile();
+        keyFile(LIVE, "IG_LIVE_API_KEY=synthetic-live-api\n");
+        Files.setPosixFilePermissions(file, java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
+
+        launcher.reconcile();
+        launcher.reconcile();
+
+        List<String> refusals = log.stream().filter(l -> l.contains(LIVE) && l.contains("refused")).toList();
+        assertEquals(List.of(LogLine.error("launcher: " + LIVE + " has no env file in the keys folder — refused; the other keys run"),
+                LogLine.error("launcher: " + LIVE + "'s env file cannot be read — the keys folder and its files are the image"
+                        + " user's (uid 10001), 0700 and 0600 — refused; the other keys run")), refusals,
+                "each reason said once, the new one as soon as it differs");
+    }
+
+    @Test
+    void aRefusedKeyLeavingTheStreamsIsForgotten() throws Exception {
+        Files.delete(keysDir.resolve(LIVE + ".env"));
+        launcher.reconcile();
+        assertEquals(at(Launcher.KeyState.REFUSED, 0), launcher.health().get(LIVE));
+
+        streams = List.of(streams.getFirst());
+        launcher.reconcile();
+
+        assertFalse(launcher.health().containsKey(LIVE), "a key the streams no longer name is not known: its series end");
     }
 }
