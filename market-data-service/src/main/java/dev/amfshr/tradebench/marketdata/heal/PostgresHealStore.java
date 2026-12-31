@@ -25,8 +25,8 @@ import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.db.InstrumentIds;
 import dev.amfshr.tradebench.marketdata.db.Jdbc;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
+import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
 import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
-import dev.amfshr.tradebench.marketdata.belt.ReconnectClassifier;
 
 /**
  * The heal's reads and writes for one instance (E1-T6). It reads what the stream recorded — the
@@ -181,7 +181,7 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
                 }, r -> {
                     while (r.next()) {
                         at.add(r.getObject(1, OffsetDateTime.class).toInstant());
-                        streams.add(ReconnectClassifier.isStreaming(r.getString(2)));
+                        streams.add(ConnectionStatus.isStreaming(r.getString(2)));
                     }
                     return null;
                 });

@@ -491,7 +491,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                             .put("hostSlept", reconnect.hostSleptDuring())));
         }
         stuck.onStatus(status.status(), status.monotonicNanos());
-        streaming = ReconnectClassifier.isStreaming(status.status());
+        streaming = dev.amfshr.tradebench.marketdata.events.ConnectionStatus.isStreaming(status.status());
         watchdog.onConnection(streaming, status.monotonicNanos()); // down: no verdicts; up: fresh windows
         if (streaming) {
             rebuilding = false;

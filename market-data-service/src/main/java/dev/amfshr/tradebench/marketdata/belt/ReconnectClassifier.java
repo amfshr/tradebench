@@ -4,6 +4,8 @@ import java.time.Duration;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
+
 /**
  * Answers the operational question after streaming resumes: did we lose data? (§3.6)
  * A WILL-RETRY sighting means the server abandoned lossless recovery, and our own rebuild
@@ -54,13 +56,6 @@ public final class ReconnectClassifier {
         return null;
     }
 
-    /** Data flows on every CONNECTED substate except the STREAM-SENSING handshake — so a resume
-     * onto a polling fallback ends an outage (the downgrade itself is a {@link Note}); the
-     * Supervisor's health view uses the same rule, so the two can never disagree (ruled 2026-10-03). */
-    public static boolean isStreaming(String status) {
-        return status.startsWith("CONNECTED:") && !status.endsWith("STREAM-SENSING");
-    }
-
     /** The client has given up for good: a bare {@code DISCONNECTED} — never the two retry
      * substates, which the escalator paces (playbook §3.1: "a bare DISCONNECTED is also dead"). The
      * Supervisor rebuilds on it at once, backoff-paced, because nothing else can (E1-T10 #2). */
@@ -82,7 +77,7 @@ public final class ReconnectClassifier {
             }
             return null;
         }
-        if (isStreaming(status) && inOutage) {
+        if (ConnectionStatus.isStreaming(status) && inOutage) {
             inOutage = false;
             Duration wall = Duration.ofMillis(wallMillis - outageStartWallMillis);
             Duration awake = Duration.ofNanos(monotonicNanos - outageStartMono);
