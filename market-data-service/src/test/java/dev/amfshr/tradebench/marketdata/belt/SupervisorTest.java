@@ -438,6 +438,20 @@ class SupervisorTest {
 
         // one resubscribe — the fixed last-seen must NOT be re-fed each sweep (that would heal forever)
         assertEquals(List.of(DAX), stream.resubscribed);
+        assertEquals(Severity.WARN, single(EventType.WATCHDOG_STALE).severity(), "a silent dealing market is a warning");
+    }
+
+    @Test
+    void theTeachingResubscribeIsRecordedAtInfo() {
+        supervisor.watch(DAX);
+        freshness.flag.put(DAX, "CLOSED");
+        supervisor.sweep(); // stood down on CLOSED
+        advanceAndSweep(Duration.ofHours(12).plusSeconds(10));
+
+        ServiceEvent teach = single(EventType.WATCHDOG_STALE);
+        assertEquals("STAND_DOWN_TEACHING", teach.detail().get("signal").asText());
+        assertEquals(Severity.INFO, teach.severity(), "a scheduled re-ask is housekeeping, not a warning");
+        assertEquals(List.of(DAX), stream.resubscribed);
     }
 
 

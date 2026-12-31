@@ -39,16 +39,11 @@
   `Optional`.
 - **Time**: injectable clocks everywhere; monotonic (`nanoTime`-shaped `LongSupplier`) vs
   wall time explicitly distinct; UTC in storage, zone conversions in code at check-time.
-- **Package-by-feature** inside modules (`ig.session`, `ig.rest`), not package-by-layer.
-- **Comments are lean** (Alex's ruling, 2026-09-28): javadoc for public contracts,
-  one-liners preferred; inline comments only for invisible constraints (doctrine that the
-  code cannot show); no narration of what the next line does.
-- **Package taxonomy is function-named, never layer-named** (Alex, 2026-09-28 —
-  market-data-service: `app` / `ingest` / `store`, with `supervise` / `coverage` / `eod`
-  seats reserved); **a class never repeats its package name as a redundant prefix**
-  (`ingest.Buffers`, not `ingest.IngestBuffers`; role *suffixes* like `store.PostgresStore`
-  are fine); stores are named role-with-technology (`PostgresStore`, `S3ObjectStore` — the
-  `JdkHttpTransport` pattern).
+- **Comments, names, class size and packages follow `docs/design/code-standards.md`** (D48, D49, guardrail G9):
+  javadoc states contracts, mainly on interfaces; inline comments only for constraints the code cannot show; no
+  ticket or decision references in code; a type's name reads when imported elsewhere (`HealRun`, not `Run`); packaged
+  by feature, never by layer, the boundaries pinned by the build's ArchUnit test; adapters named role-with-technology
+  (`PostgresHealStore`, `S3ObjectStore` — the `JdkHttpTransport` pattern).
 - **Nesting rule:** nest types that form one contract with no independent life (the
   `StreamTransport` seam family — JDK precedent: `Flow`, `Map.Entry`); top-level for anything
   callers hold in its own right (`IgStreamSession`). Private impl/test helpers nest freely;

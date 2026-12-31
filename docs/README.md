@@ -27,7 +27,8 @@ evidence (the prototype's read-only seed pack) — plus the working layer in `.c
 - **[`design/`](design/README.md)** — enduring technical specs (*what is*):
   [`architecture/README.md`](design/architecture/README.md) (living C4 — modules, seams, key behaviours,
   trajectory, fan-out plan), [`tech-notes.md`](design/tech-notes.md) (stack, Java feature
-  policy, null-safety, naming and SQL conventions),
+  policy, null-safety, wire and SQL conventions), [`code-standards.md`](design/code-standards.md) (comments,
+  names, class size, the package boundaries — G9),
   [`secrets-and-config.md`](design/secrets-and-config.md) (the D16 env/credentials design).
 - **[`design/sessions/`](design/sessions/2026-09-27-indicators-and-predicates.md)** — dated
   *answered records* of how designs got decided (*why*, frozen; they don't evolve).
@@ -49,7 +50,7 @@ evidence (the prototype's read-only seed pack) — plus the working layer in `.c
   truth for epics and tickets (GitHub is PRs only). Per-ticket plans live in
   [`.claude/tasks/epics/`](../.claude/tasks/epics/e1-collection-service.md).
 - **[`.claude/ai-framework.md`](../.claude/ai-framework.md)** — the AI operating contract:
-  roles, guardrails G1–G8, session protocols, agents and skills.
+  roles, guardrails G1–G9, session protocols, agents and skills.
 - **[`ops/queries/`](../ops/queries/README.md)** — operator SQL for the live capture
   database (health, recency, gap checks).
 - **`/design`** (repo root, when it lands) — UX/page designs and wireframes.

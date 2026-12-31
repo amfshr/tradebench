@@ -284,6 +284,8 @@ class CollectorMetricsTest {
             assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "WATCHDOG_STALE").put("severity", "WARN")
                     .put("action", action).build()), "a watchdog verdict on the market: " + action);
         }
+        assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "WATCHDOG_STALE").put("severity", "INFO")
+                .put("action", "resubscribe").build()), "the scheduled teaching resubscribe, on the market");
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "BAR_GAP").put("severity", "WARN").build()));
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MALFORMED_UPDATE").put("severity", "WARN").build()),
                 "a malformed update's event, on its market (E10-T1)");

@@ -124,8 +124,9 @@ public final class CollectorMetrics {
     /**
      * Every counter series the dashboards read exists from the start, at 0 (E1-T17, B29): Prometheus's
      * {@code increase()} cannot see a series' first value, so a series born holding 1 would lose that count.
-     * An event's series is its type at the severity it is recorded at — the type's own, and RECONNECT's replayed
-     * INFO too — without a market and for each watched one; a watchdog verdict per action.
+     * An event's series is its type at the severity it is recorded at — the type's own, RECONNECT's replayed INFO
+     * and the watchdog's scheduled teaching resubscribe at INFO too — without a market and for each watched one; a
+     * watchdog verdict per action.
      */
     private void startAtZero(Attributes scope) {
         for (EventType type : EventType.values()) {
@@ -138,6 +139,8 @@ public final class CollectorMetrics {
             }
         }
         events.add(0, scope.toBuilder().put(TYPE, EventType.RECONNECT.name()).put(SEVERITY, Severity.INFO.name()).build());
+        events.add(0, scope.toBuilder().put(TYPE, EventType.WATCHDOG_STALE.name()).put(SEVERITY, Severity.INFO.name())
+                .put(ACTION, "resubscribe").build());
     }
 
     private void startMarketAtZero(Attributes market) {
