@@ -22,6 +22,7 @@ import org.jspecify.annotations.Nullable;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.ig.time.Sleeper;
+import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.Severity;
@@ -491,7 +492,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                             .put("hostSlept", reconnect.hostSleptDuring())));
         }
         stuck.onStatus(status.status(), status.monotonicNanos());
-        streaming = dev.amfshr.tradebench.marketdata.events.ConnectionStatus.isStreaming(status.status());
+        streaming = ConnectionStatus.isStreaming(status.status());
         watchdog.onConnection(streaming, status.monotonicNanos()); // down: no verdicts; up: fresh windows
         if (streaming) {
             rebuilding = false;
