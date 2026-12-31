@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.math.BigDecimal;
 import java.sql.Connection;
@@ -30,6 +31,7 @@ class HealedBarFailuresTest extends PostgresTestBase {
     private static final String DAX = "IX.D.DAX.DAILY.IP";
     private static final Set<String> STATEMENT_RUNS = Set.of("execute", "executeQuery", "executeUpdate");
 
+    private boolean connectionsRefused;
     private boolean statementsRefused;
     private boolean writesFail;
     private boolean closesFail; // the connection's close: the statements still close
@@ -42,6 +44,12 @@ class HealedBarFailuresTest extends PostgresTestBase {
         }
         heal = new PostgresHealStore(failing(database.dataSource()), "platform", "ig-stream-demo", "ig-rest-demo",
                 "test-run");
+    }
+
+    @Test
+    void aRefusedConnectionFailsTheOpening() {
+        connectionsRefused = true;
+        assertEquals("PostgresStore initialisation failed", failure());
     }
 
     @Test
@@ -75,8 +83,16 @@ class HealedBarFailuresTest extends PostgresTestBase {
     }
 
     private DataSource failing(DataSource real) {
-        return proxy(DataSource.class, real, (method, result) -> method.getName().equals("getConnection")
-                ? connection((Connection) result) : result);
+        return proxy(DataSource.class, real, (method, result) -> {
+            if (!method.getName().equals("getConnection")) {
+                return result;
+            }
+            if (connectionsRefused) {
+                ((Connection) result).close();
+                throw new SQLException("synthetic connection failure");
+            }
+            return connection((Connection) result);
+        });
     }
 
     private Connection connection(Connection real) {
@@ -100,7 +116,7 @@ class HealedBarFailuresTest extends PostgresTestBase {
 
     @FunctionalInterface
     private interface After {
-        Object apply(java.lang.reflect.Method method, Object result) throws Exception;
+        Object apply(Method method, Object result) throws Exception;
     }
 
     /** {@code target} called first, always — a refused close still closes — then {@code after} decides. */
