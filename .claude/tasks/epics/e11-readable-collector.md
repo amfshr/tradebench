@@ -19,8 +19,8 @@ pull some relevant backlog items off the board"); **ruled 2026-12-31 by T1** (D4
 and **R11** (E13 takes the pipelines; E11-T2 stays small) confirmed by Alex the same day ("yes v0.4.0, and yes E13 for pipelines,
 start building"). **Started early, 2026-12-31**, before E10 closes (Alex: "can we start epic e11, so we are not sitting and wasting, if
 changes are made for minor correction we can manage the changes") — T1's block on E10-T8, E10-T10 and E10-T11 lifted; the
-*release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. **Progress 2026-12-31:** T1 and T10 done; T2 (PR #50) and T9 (PR #49) in review, CI green, each with
-items open for Alex; T3 built on `e11-t3-packages`, its PR not opened until T9 merges.
+*release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. **Progress 2026-12-31:** T1 and T10 done; T9 (PR #49), T2 (PR #50) and T3 (PR #51) merged by Alex the same evening, every
+open item ruled as recommended ("go with your recommendations"; D49 amended, `78070d9`); T4 started, its nod in preparation.
 
 ## Epic shape
 
@@ -72,11 +72,17 @@ Held and closed 2026-12-31, Claude proposing and Alex ruling (D13). The record: 
   MINOR; 1.0 per component once its contract is declared stable, likely at E9 for the collector — the record's versioning section);
   **R11** — the pipelines as **E13**, born PLANNED with its own design session, and E11-T2 kept small in E11.
 
-## T2 — CI, small 🔶 in review (PR #50)
+## T2 — CI, small ✅ done 2026-12-31 (PR #50)
 
 **Type** ops · **Branch** `e11-t2-ci` · **Started** 2026-12-31 · **Blocked by** — *(was T1, done 2026-12-31)*
 
-**State 2026-12-31:** PR #50 open, CI green. The release lane's dry run (run 53026303429) green, nothing published; the failure path
+**Done 2026-12-31:** PR #50 merged by Alex (GitHub stamps 2026-12-31T20:21:14Z; merge `a2cf961`; on its head `a293ea1` `build`, `web`
+and GitGuardian green). **Ruled at the merge** (Alex: "go with your recommendations"): (1) `gradle/actions/setup-gradle` **held at
+v5** — v6 needs Gradle's Terms of Use accepted (its caching moved to a closed-source component; v5 is MIT and already on Node 24); a
+later bump to v6 is that decision, raised to Alex, not a routine major bump; (2) the store-test DoD item **amended** to *fixed from the
+first captured failure* — B18 kept open in the backlog, the `test-reports` artifact now there to capture it. B42 and B27 closed.
+
+**State before the merge:** PR #50 open, CI green. The release lane's dry run (run 53026303429) green, nothing published; the failure path
 proven by run 53027010595 (a deliberate red build kept `test-reports`), the deliberate failure then reverted; `replay-acceptance`
 (run 53026962513) green. Doctrine review pass-with-findings. **Open for Alex in the PR:** (1) `gradle/actions/setup-gradle` held at
 v5 — v6 needs Gradle's Terms of Use accepted (its caching moved to a closed-source component; v5 is MIT and already on Node 24);
@@ -91,15 +97,17 @@ fixed from that evidence, or quarantined with its reason. Kept small on purpose 
 the pipeline redesign is E13's. A workflow change is not docs-only — its own PR.
 
 **DoD:** every workflow on its current major, CI green on the PR, the release lane proven by a dry run; test reports uploaded on a
-failed build; the store test's cause recorded and fixed, or quarantined with its reason.
+failed build; ~~the store test's cause recorded and fixed, or quarantined with its reason~~ the store test fixed from the first captured
+failure *(amended 2026-12-31, Alex — B18 kept open for it)*.
 
-## T9 — B37 and B50: the only two output changes 🔶 in review (PR #49; born 2026-12-31, R7)
+## T9 — B37 and B50: the only two output changes ✅ done 2026-12-31 (PR #49; born 2026-12-31, R7)
 
 **Type** build · **Branch** `e11-t9-output-fixes` · **Started** 2026-12-31 · **Blocked by** —
 
-**State 2026-12-31:** PR #49 open, CI green; doctrine review pass-with-findings, every finding addressed in the PR body. **Open for
-Alex in the PR:** B37's form — built as INFO for the `STAND_DOWN_TEACHING` signal (recommended; no new event type, the dashboards
-unchanged), not an event type of its own. **The record for `v0.4.0`'s notes** (kept here for T7): `expected` is unchanged on a day a
+**Done 2026-12-31:** PR #49 merged by Alex (GitHub stamps 2026-12-31T20:09:18Z; merge `d6a8ef0`; on its head `3e92c21` `build`, `web`
+and GitGuardian green; B37 `820bdf6`, B50 `8390ea3`), before T3. Doctrine review pass-with-findings, every finding addressed in the PR
+body. **Ruled at the merge** (Alex: "go with your recommendations"): B37's form — INFO for the `STAND_DOWN_TEACHING` signal on the
+existing event, not an event type of its own. B37 and B50 closed. **The record for `v0.4.0`'s notes** (kept here for T7): `expected` is unchanged on a day a
 key owed in full; it differs only on a day a market was added or removed mid-day, or a day the market's first record falls inside.
 
 One small PR, landed before T3's move, so the move stays behaviour-neutral (R7). **B37:** the teaching resubscribe
@@ -134,14 +142,21 @@ D48 written down where the work reads it (R10):
 
 **DoD:** the standard on main; G9 in the framework; the reviewer's code-quality pass in its definition; landed before T6.
 
-## T3 — The packages and the boundary test 🔶 built, PR not opened
+## T3 — The packages and the boundary test ✅ done 2026-12-31 (PR #51)
 
-**Type** build · **Branch** `e11-t3-packages` · **Started** 2026-12-31 · **Blocked by** T2, T9 *(T10 alongside — it gates T6, not the move)*
+**Type** build · **Branch** `e11-t3-packages` · **Started** 2026-12-31 · **Blocked by** ~~T2, T9~~ — both merged 2026-12-31 *(T10 alongside — it gates T6, not the move)*
 
-**State 2026-12-31:** built on `e11-t3-packages` (9ba6b38, f388805, b5cfcc7); doctrine review pass-with-findings. The PR waits for T9
-to merge, then main is merged in. **Raised to Alex — three deviations from D49:** `metrics` above the features; four named exceptions
-to the features-apart rule; where `StatusStore` and `PostgresObservabilityStore` are placed. Once he rules, D49 takes an amendment
-line and `docs/design/code-standards.md` is updated to match.
+**Done 2026-12-31:** PR #51 merged by Alex (GitHub stamps 2026-12-31T20:31:01Z; merge `d21fb27`; on its head `1b2138f` `build` and
+GitGuardian green; `9ba6b38`, `f388805`, `b5cfcc7`, main merged in after T9 and T2); doctrine review pass-with-findings. **Ruled at the
+merge** (Alex: "go with your recommendations") — **D49 amended** in `78070d9`, with `docs/design/code-standards.md`: `metrics` sits
+*above* the features (it reads the buffers, job runs and launcher health it reports on) — only `app` uses it; `db` and `events` below
+every other package; capture's two exceptions — the belt's `MarketTelemetry` (a port the belt owns, capture implements) and
+`BackoffPolicy` — stay, named class by class in the test; the heal's two — `isStreaming` into the belt, and capture's `PostgresStore`
+for healed bars — are named exceptions until **T4** removes them; T4 also splits `PostgresObservabilityStore` so each adapter sits
+beside its port; `StatusStore` lives in `events`.
+
+**State before the merge:** built on `e11-t3-packages`; three deviations from D49 raised to Alex (`metrics` above the features; four
+named exceptions to the features-apart rule; where `StatusStore` and `PostgresObservabilityStore` are placed) — ruled as above.
 
 The mechanical move to D49's map in `market-data-service` (R2 — the record's sketch is illustrative; T3 places each class, and a
 class that doesn't fit is raised, not forced): `app` (entry points and wiring only), `launcher`, `streams`, `capture` (ingest and
@@ -160,16 +175,30 @@ it implements; the `store` layer package gone. `@NullMarked` package-info on eve
 build and proven by a planted wrong import (red); every behavioural test green, none deleted without a recorded reason. No
 behaviour change.
 
-## T4 — The six splits ⬜
+## T4 — The six splits 🔶 started 2026-12-31 — the nod in preparation
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T3
+**Type** build · **Branch** `—` · **Started** 2026-12-31 · **Blocked by** ~~T3~~ — merged 2026-12-31
+
+**State 2026-12-31:** started (Alex: "start T4"); the nod in preparation — the six splits and the three items below proposed together,
+Alex ruling them in one go. No branch yet.
 
 R4: one responsibility a class, about 300 lines a soft cap. **One nod at the start** proposes all six splits together; Alex rules
 them in one go. Counted at `v0.3.1` (the record): `Supervisor` 680 lines, `PostgresHealStore` 530, `Launcher` 453, `Pump` 426,
 `IgStreamControl` 384, `ApiKeyCapture` 372 — re-counted after T3.
 
+**Ruled at T3 for T4** (D49's amendment, `78070d9`, 2026-12-31) — part of the same nod:
+1. **The heal's `isStreaming` exception** — the heal's reach into the belt (`isStreaming`) removed, so `heal` no longer depends on
+   `belt`; the exception gone from `ArchitectureTest`.
+2. **The heal's bar-writer exception** — the heal's use of capture's `PostgresStore` to write healed bars removed, so `heal` no longer
+   depends on `capture`; the exception gone from `ArchitectureTest`.
+3. **`PostgresObservabilityStore` split** — so each adapter sits beside the port it implements (D49: each feature's Postgres adapter
+   beside its port).
+
+How each is done is the nod's to propose; capture's two exceptions (`MarketTelemetry`, `BackoffPolicy`) stay as ruled.
+
 **DoD:** the nod held and ruled at the start; each class split to it; the existing tests green without loosening; each new seam's
-tests mutation-verified; the line counts re-measured in the PR. No behaviour change.
+tests mutation-verified; the line counts re-measured in the PR; the heal's two named exceptions gone from the boundary test and
+`PostgresObservabilityStore` split, the test green. No behaviour change.
 
 ## T5 — ~~`ig-client`: a default assembly and REST by category~~ 🧊 dropped 2026-12-31 — back to the backlog as B4 and B5 (R9)
 

@@ -458,6 +458,14 @@ store) from that evidence the next time it fails — not before, since nothing o
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2** (CI, small — R11).
 
+**Step (1) done 2026-12-31 — kept open for step (2):** **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`;
+commit `116e594`) — a failed build now uploads its test reports as the `test-reports` artifact (the failure path proven by run
+53027010595, a deliberate red build, then reverted). Its cause is still unknown (nothing captured yet); E11-T2's DoD item was
+**amended** (Alex, 2026-12-31: "go with your recommendations") to *fixed from the first captured failure*. This entry stays open until
+the next failure's report shows the cause and the test (or the store) is fixed from it. **Trigger** the next CI failure of
+`aTickHeldBeforeItsBindFailsIsStillRecovered` — read its `test-reports` artifact first. Since E11-T3 (PR #51) the test lives at
+`market-data-service/src/test/java/dev/amfshr/tradebench/marketdata/capture/PostgresStoreTest.java`.
+
 ## B19 — A CHART snapshot may heal a bar-silent episode
 
 **Captured** 2026-10-18 (E1-T15's doctrine review, finding 6) · **Likely home** the next belt ticket (E1) · **Trigger** observe it on the box's logs, or the next belt ticket · **Relates to** D35 (a snapshot is not news — the PRICE leg) · E1-T15 · `Buffers.onSealedBar`, `lastBarMono`
@@ -623,7 +631,7 @@ hours are recorded, not coded — `docs/reference/ig-dax-hours.md` (IG runs the 
 becomes **B24**'s evidence. The backup work goes into the "Collector follow-ups after the first month" ticket (cut 2026-11-22 as
 **E1-T17**). The entry stays here, closed, for its evidence.
 
-## B27 — Bump the GitHub Actions to their Node-24 majors — superseded by B42; folded with it into E11 (2026-12-30) — homed in E11-T2 (2026-12-31)
+## B27 — Bump the GitHub Actions to their Node-24 majors — superseded by B42; folded with it into E11 (2026-12-30) — homed in E11-T2 (2026-12-31) — closed 2026-12-31 (E11-T2, PR #50)
 
 **Captured** 2026-10-31 (the E1 close-out — deprecation warnings only today) · **Likely home** a small CI chore, its own PR (workflows are not docs-only) · **Trigger** Alex's call — before GitHub stops running Node-20 actions, or at the next CI change · **Relates to** E1-T1 (CI) · E2-T3 (the Pages and `web` lanes) · E1-T7 (the release workflow) · E1-T12 (the replay-acceptance lane)
 
@@ -637,6 +645,9 @@ breaking changes read; the release lane is proven by a dry run before the next t
 **Superseded by B42 and folded with it 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T2**. Closed here when that ticket merges; the text above is kept.
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2**, with B42.
+
+**Closed 2026-12-31:** shipped with **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`; commit `f326b23`),
+with B42 — see B42's closing line, including `setup-gradle` held at v5. The entry is kept, closed, for its evidence.
 
 ## B28 — Capture the two authored IG wire fixtures at the gated demo smoke — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
@@ -854,7 +865,7 @@ minutes. **It must not become a calendar:** the learned time only schedules an e
 D35; the one-month review's R5, "the hours recorded, not coded"; `docs/reference/ig-dax-hours.md`). Bars in such a window are
 healed already; only ticks are at stake.
 
-## B37 — Log the teaching resubscribe at INFO, not WARN — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31)
+## B37 — Log the teaching resubscribe at INFO, not WARN — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31) — closed 2026-12-31 (E11-T9, PR #49)
 
 **Captured** 2026-12-13 (Alex: "yes add both to the backlog") · **Likely home** — (small; not placed) · **Trigger** Alex's call —
 not cut, not scheduled · **Relates to** D29 · D37 · E1-T16 (the dashboards) · B29 · B36
@@ -868,6 +879,11 @@ the nod chooses. D37's log convention applies. Small.
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before `v0.4.0` — it changes an event's severity, so E11-T1 rules which. Closed here when the ticket it lands in merges; the text above is kept.
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T9** (R7) — with B50, one small PR before the package move; `v0.4.0`'s notes name the two as its only output changes. The form (INFO for that signal, or an event type of its own) chosen with Alex at the ticket's start.
+
+**Closed 2026-12-31:** shipped with **E11-T9**, **PR #49** (merged by Alex 2026-12-31T20:09:18Z; merge `d6a8ef0`; commit `820bdf6`) —
+the form ruled at the merge (Alex: "go with your recommendations"): INFO for the `STAND_DOWN_TEACHING` signal on the existing event,
+not an event type of its own. Released in `v0.4.0` (E11-T7), whose notes name it as one of the two output changes. The entry is kept,
+closed, for its evidence.
 
 ## B38 — A process's end is lost when its database stops first — a quiet weekend reads as the collector down
 
@@ -943,7 +959,7 @@ ops ticket · **Trigger** Alex's call — not cut, not scheduled · **Relates to
 weekly, via launchd on the Mac — onto the 8 TB drive, with a line in its log per run and a failure that says so; `copy`, never
 `sync`, as now. The home copy is D43's local lake.
 
-## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4` — folded into E11 (2026-12-30) — homed in E11-T2 (2026-12-31)
+## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4` — folded into E11 (2026-12-30) — homed in E11-T2 (2026-12-31) — closed 2026-12-31 (E11-T2, PR #50)
 
 **Captured** 2026-12-15 (the `v0.2.4` release run's annotations; Alex) · **Likely home** a small CI PR · **Trigger** Alex's call — not
 urgent: the actions still run (GitHub forces them onto Node 24) · **Relates to** `.github/workflows/` (ci, release, pages, web-ci) ·
@@ -957,6 +973,12 @@ breaking changes), keep any SHA pins, and let CI prove it on the PR — the rele
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled), with **B27** (superseded by this entry): proposed home **E11-T2**, CI first. Closed here when that ticket merges; the text above is kept.
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2** (CI, small — R11; the pipeline redesign is E13's).
+
+**Closed 2026-12-31:** shipped with **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`; commit `f326b23`) —
+every action on its Node 24 major; the release lane proven by a dry run (run 53026303429, nothing published). **One held back, ruled
+at the merge** (Alex, 2026-12-31: "go with your recommendations"): `gradle/actions/setup-gradle` **stays at v5** — v6 needs Gradle's
+Terms of Use accepted (its caching moved to a closed-source component; v5 is MIT and already on Node 24). A later bump to v6 is that
+decision, raised to Alex, not a routine major bump. The entry is kept, closed, for its evidence.
 
 ## B43 — The user identity model: an immutable id, a handle, a changeable email
 
@@ -1119,6 +1141,10 @@ carries a docs sweep; git history follows the renames with `git log --follow`.
 
 **Ruled 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`; **D48**, **D49**): the hardest parts, Alex — the package loops, the long classes and complex logic, the board-citing comments, the cryptic names; homes **E11-T3** (the packages by feature and the ArchUnit test, D49), **E11-T4** (the six splits), **E11-T6** (comments and names, D48) and **E11-T10** (the code standard as guardrail G9, D48). E11 started 2026-12-31, before E10's close (Alex); its release still waits on E10's close. Its config-folder part (E10-T5's R11) returned to the backlog as **B52** (R9).
 
+**Part 1 (packages) delivered 2026-12-31:** **E11-T3**, **PR #51** (merged by Alex 2026-12-31T20:31:01Z; merge `d21fb27`) — the
+collector packaged by feature, ArchUnit pinning the boundaries; D49 amended at the merge (`78070d9`), the heal's two remaining named
+exceptions E11-T4's to remove. Parts 2–4 (E11-T4, E11-T6) open; this entry closes when E11 closes, as ruled above.
+
 ## B47 — Laptop staging: the collector run on the laptop against the demo key, with a short checklist
 
 **Captured** 2026-12-21 (E10-T5's design nod — noted with it, not a ruling; Alex: "i think we can try using the demo key for both") ·
@@ -1178,7 +1204,7 @@ all-or-nothing per day across keys; a migration of the biggest table (rehearse o
 market-day" becomes "drop this day once every key passes".
 
 
-## B50 — The heal's `expected` counts minutes a key did not owe — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31)
+## B50 — The heal's `expected` counts minutes a key did not owe — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31) — closed 2026-12-31 (E11-T9, PR #49)
 
 **Captured** 2026-12-30 (the first night of `v0.3.0` — the deploy document's `v0.3.1` section, step E) · **Likely home** E11-T6,
 or a small fix before `v0.4.0` — E11-T1 rules which · **Trigger** — (folded at capture) · **Relates to** E10-T4 (the heal's
@@ -1194,6 +1220,11 @@ the owed minutes only, or name the field for what it counts. Small.
 Closed here when the ticket it lands in merges.
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T9** (R7) — with B37, one small PR before the package move; `v0.4.0`'s notes name the two as its only output changes.
+
+**Closed 2026-12-31:** shipped with **E11-T9**, **PR #49** (merged by Alex 2026-12-31T20:09:18Z; merge `d6a8ef0`; commit `8390ea3`) —
+`expected` counted over the minutes the key owed. Unchanged on a day a key owed in full; it differs only on a day a market was added or
+removed mid-day, or a day the market's first record falls inside — the wording for `v0.4.0`'s notes (E11-T7). The entry is kept,
+closed, for its evidence.
 
 ## B51 — The AI framework extended: a virtual dev team — component-specialist agents, an epic orchestrator, a testing agent
 
