@@ -75,9 +75,14 @@ package-private.
 **The boundaries are a test**, run in the build (ArchUnit, `ArchitectureTest`):
 - only `app` depends on every feature; nothing depends on `app`;
 - no cycles between packages;
-- `belt`, `capture`, `heal` and `archive` don't depend on each other; `jobs` runs `heal` and `archive`;
-- `db`, `events` and `metrics` sit below the features;
+- `belt`, `capture`, `heal` and `archive` don't depend on each other, save the exceptions the test names (capture
+  implements the belt's `MarketTelemetry` and uses its `BackoffPolicy`); only `jobs` runs `heal` and `archive`;
+- `db` and `events` sit below every other package;
+- `metrics` sits above the features it reads: only `app` uses it;
 - `core` and `ig-client` depend on nothing of ours.
+
+The test is the truth; this list says it in words. An exception is named class by class in the test, never a whole
+package.
 
 A new package or a new dependency between packages that breaks a rule is a design change: raise it,
 don't loosen the rule.

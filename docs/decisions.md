@@ -870,3 +870,9 @@ so it and the features depended on each other in cycles — the "loops" Alex fin
 stay package-private and a feature reads in one folder. Alex, 2026-12-31: "happy with the strawman, and the rename yes";
 ArchUnit "a good thing to learn and be able to add to the pipeline". Session
 `docs/design/sessions/2026-12-31-the-readable-collector.md` (R2, R3). Epic E11, T3.
+**Amended 2026-12-31 (Alex, at E11-T3's PR #51 — "go with your recommendations"):** `metrics` sits *above* the features,
+not below — it reads the buffers, job runs and launcher health it reports on — so the rule is "only `app` uses `metrics`";
+`db` and `events` stay below every other package. Capture's use of the belt's `MarketTelemetry` (a port the belt owns,
+capture implements) and `BackoffPolicy` stays, named in the test. The heal's reach into the belt (`isStreaming`) and into
+capture (`PostgresStore` for healed bars) are named exceptions until E11-T4 removes them; T4 also splits
+`PostgresObservabilityStore` so each adapter sits beside its port. `StatusStore` lives in `events`.
