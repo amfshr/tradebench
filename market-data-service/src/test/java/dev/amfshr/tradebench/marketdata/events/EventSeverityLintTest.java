@@ -37,7 +37,7 @@ class EventSeverityLintTest {
                 }
             }
         }
-        assertEquals(List.of("Supervisor.java RECONNECT"), direct,
+        assertEquals(List.of("StreamStatusTracker.java RECONNECT"), direct,
                 "an event built at a non-default severity needs its series pre-registered in CollectorMetrics.startAtZero");
     }
 }

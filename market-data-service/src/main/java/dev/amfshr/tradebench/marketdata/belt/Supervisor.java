@@ -5,7 +5,6 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
 
@@ -53,16 +52,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final Sleeper sleeper;
     private final Duration sweepInterval;
 
-    private final ReconnectClassifier reconnects;
-    private final StuckSubstateEscalator stuck;
     private final WatchdogFeed feed;
     private final WitnessQuarantine witness;
     private final RebuildLadder ladder;
-    private final AtomicLong reconnectsTotal = new AtomicLong();
+    private final StreamStatusTracker streamStatus;
     private final QuarantineSchedule schedule;
-    // The heartbeat's view: written here on the sweep thread, read on the heartbeat thread.
-    private volatile boolean streaming;
-    private volatile boolean rebuilding;
 
     private final SweepInbox inbox;
     private final CapturedMarkets markets;
@@ -90,11 +84,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         this.sleeper = sleeper;
         this.sweepInterval = sweepInterval;
         this.schedule = new QuarantineSchedule(tuning);
-        this.reconnects = new ReconnectClassifier(tuning);
-        this.stuck = new StuckSubstateEscalator(tuning);
         this.feed = new WatchdogFeed(tuning, sweepInterval, freshness);
         this.witness = new WitnessQuarantine(tuning);
         this.ladder = new RebuildLadder(tuning, jitter);
+        this.streamStatus = new StreamStatusTracker(tuning, ladder, feed, this::record);
         this.expectedGeneration = stream.generation();
     }
 
@@ -212,13 +205,9 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 continue; // a superseded connection's word, enqueued before its gate closed (#11)
             }
             if (observation instanceof Observation.Status status) {
-                applyStatus(status);
+                streamStatus.applyStatus(status);
             } else if (observation instanceof Observation.ServerError error) {
-                ObjectNode detail = MAPPER.createObjectNode()
-                        .put("code", error.code())
-                        .put("message", error.message());
-                record(ServiceEvent.of(EventType.IG_API_ERROR, error.at()).withDetail(detail));
-                ladder.latchDeath(error.at(), detail.deepCopy());
+                streamStatus.onServerError(error);
             } else if (observation instanceof Observation.Subscribed subscribed) {
                 witness.onSubscribed(subscribed.epic(), subscribed.kind());
             } else if (observation instanceof Observation.SubscriptionError error) {
@@ -255,7 +244,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (downReason != null) {
             rebuild(downReason, clock.wallInstant()); // the last attempt left no connection: ask again, paced
         }
-        if (stuck.rebuildDue(clock.monotonicNanos())) {
+        if (streamStatus.isStuckPastThreshold(clock.monotonicNanos())) {
             rebuild(EventType.STUCK_SUBSTATE_ESCALATED, clock.wallInstant());
         }
         if (gaveUp) {
@@ -358,43 +347,6 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         }
     }
 
-    private void applyStatus(Observation.Status status) {
-        // The raw transition first, before any classification: the record a future replay is cut from
-        // (E1-T12 ruling 3) — and, through record(), the status line on the console.
-        record(ServiceEvent.of(EventType.CONNECTION_STATUS, Instant.ofEpochMilli(status.wallMillis()))
-                .withDetail(MAPPER.createObjectNode().put("status", status.status())));
-        if (reconnects.noteFor(status.status()) == ReconnectClassifier.Note.TRANSPORT_DOWNGRADED) {
-            record(ServiceEvent.of(EventType.TRANSPORT_DOWNGRADED,
-                    Instant.ofEpochMilli(status.wallMillis())));
-        }
-        ReconnectClassifier.Reconnect reconnect =
-                reconnects.onStatus(status.status(), status.monotonicNanos(), status.wallMillis());
-        if (reconnect != null) {
-            reconnectsTotal.incrementAndGet();
-            ladder.resumed();
-            record(new ServiceEvent(EventType.RECONNECT,
-                    reconnect.replayed() ? Severity.INFO : Severity.WARN, null,
-                    Instant.ofEpochMilli(status.wallMillis()), null,
-                    MAPPER.createObjectNode()
-                            .put("replayed", reconnect.replayed())
-                            .put("wallOutageMs", reconnect.wallOutage().toMillis())
-                            .put("awakeOutageMs", reconnect.awakeOutage().toMillis())
-                            .put("hostSlept", reconnect.hostSleptDuring())));
-        }
-        stuck.onStatus(status.status(), status.monotonicNanos());
-        streaming = ReconnectClassifier.isStreaming(status.status());
-        feed.onConnection(streaming, status.monotonicNanos()); // down: no verdicts; up: fresh windows
-        if (streaming) {
-            rebuilding = false;
-        }
-        if (ReconnectClassifier.isTerminal(status.status())) {
-            // The client gave up: no retry substate will ever escalate this, and the watchdog stands
-            // down on closed markets — so the rebuild is ours to ask for, and the sweep keeps asking.
-            ladder.latchDeath(Instant.ofEpochMilli(status.wallMillis()),
-                    MAPPER.createObjectNode().put("status", status.status()));
-        }
-    }
-
     /** Execute a session rebuild, paced by backoff; give up loud when the ladder is exhausted.
      * Returns false only when the request was paced out — ask again next sweep. */
     private boolean rebuild(EventType reason, Instant occurredAt) {
@@ -444,14 +396,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             reasonEvent = reasonEvent.withDetail(detail);
         }
         record(reasonEvent);
-        reconnects.rebuilding(now, clock.wallInstant().toEpochMilli()); // the outage opens now, on both clocks (#21)
-        rebuilding = true; // the view reads RECONNECTING until the new connection streams
-        feed.onConnection(false, now); // and the watchdog waits for it
+        streamStatus.onRebuildBegun(now, clock.wallInstant().toEpochMilli());
         // the new session subscribes inside rebuild(): its snapshots may land before it returns, so each
         // survivor's re-ask is measured from here (E1-T15 review finding 2)
         Map<String, Long> updatesBefore = feed.updatesNow();
         StreamControl.Outcome outcome = stream.rebuild();
-        stuck.reset(); // the old connection's substate died with it; a new one reports its own (#18)
+        streamStatus.onRebuildDone();
         expectedGeneration = stream.generation(); // whatever the old one still says is nobody's (#11)
         witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists until its back-off releases it
         heldVerdicts.clear();
@@ -528,11 +478,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (schedule.isQuarantined(epic)) {
             return StreamState.QUARANTINED;
         }
-        return streaming && !rebuilding ? StreamState.CONNECTED_STREAMING : StreamState.RECONNECTING;
+        return streamStatus.isStreaming() ? StreamState.CONNECTED_STREAMING : StreamState.RECONNECTING;
     }
 
     @Override
     public long reconnectsTotal() {
-        return reconnectsTotal.get();
+        return streamStatus.reconnectsTotal();
     }
 }
