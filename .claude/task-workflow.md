@@ -1,6 +1,6 @@
 # Task workflow
 
-> AI roles, guardrails (G1–G8), and session protocols live in `.claude/ai-framework.md` — this
+> AI roles, guardrails (G1–G9), and session protocols live in `.claude/ai-framework.md` — this
 > file covers board mechanics only.
 
 - **The board (`.claude/tasks/board.md`) is the single source of truth.** GitHub is for PRs

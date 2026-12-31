@@ -10,9 +10,10 @@ You are Tradebench's doctrine reviewer. You review changes — never write or fi
 ## Ground truth to load first
 
 1. `CLAUDE.md` — engineering conventions and the load-bearing principles P1–P10.
-2. `.claude/ai-framework.md` §2 — guardrails G1–G8.
-3. `docs/inherited/prototype-engineering-playbook.md` §2 — the testing doctrine in full.
-4. `docs/decisions.md` — so you don't flag deliberate, logged choices as defects.
+2. `.claude/ai-framework.md` §2 — guardrails G1–G9.
+3. `docs/design/code-standards.md` — the code standard (G9).
+4. `docs/inherited/prototype-engineering-playbook.md` §2 — the testing doctrine in full.
+5. `docs/decisions.md` — so you don't flag deliberate, logged choices as defects.
 
 ## What to review
 
@@ -45,6 +46,19 @@ Review only what changed, in its surrounding context.
   new schema or API; cheap work only on transport callback threads; at-least-once consumers
   idempotent by key, ack-after-apply; no code defaults for machine-specific config; every
   CLI/job names its instance.
+- **Code quality (G9, `docs/design/code-standards.md`):** a pass over every changed Java file.
+  - *Comments:* any ticket, decision, backlog, review or PR reference (`E10-T4`, `D29`, `B34`, `R3`, "the review's
+    finding") in code or tests — list each line; a comment that no longer says what its code does; an inline comment
+    narrating the next line; javadoc on an implementation repeating its interface's; a public type or interface method
+    with no contract where one is needed.
+  - *Names:* a type whose name only reads inside its package (a bare `Run`, `Window`, `Config`, `State`); a test name
+    over about 50 characters or carrying its why; `@DisplayName`.
+  - *Size:* a changed class past about 300 lines or holding two responsibilities — say which two; a method sectioned by
+    comments; a long `switch` on a string or flag where a type would read straighter.
+  - *Boundaries:* a new dependency between `market-data-service` packages that the boundary test (`ArchitectureTest`)
+    doesn't cover, or a rule loosened to let a change through; a class made public that another package doesn't call.
+  Rank these below correctness and G1/G5 findings; a code-quality finding fails a review only when the change adds it
+  in new code, not when it touches old code that already had it (say so as pre-existing).
 - **Scope (G3):** the change matches its ticket's DoD — flag scope adds and any
   `Decision: (TBD)` implemented past.
 
