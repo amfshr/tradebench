@@ -19,8 +19,8 @@ pull some relevant backlog items off the board"); **ruled 2026-12-31 by T1** (D4
 and **R11** (E13 takes the pipelines; E11-T2 stays small) confirmed by Alex the same day ("yes v0.4.0, and yes E13 for pipelines,
 start building"). **Started early, 2026-12-31**, before E10 closes (Alex: "can we start epic e11, so we are not sitting and wasting, if
 changes are made for minor correction we can manage the changes") — T1's block on E10-T8, E10-T10 and E10-T11 lifted; the
-*release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. T1 done; no build ticket started, no branch
-cut.
+*release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. **Progress 2026-12-31:** T1 and T10 done; T2 (PR #50) and T9 (PR #49) in review, CI green, each with
+items open for Alex; T3 built on `e11-t3-packages`, its PR not opened until T9 merges.
 
 ## Epic shape
 
@@ -72,12 +72,19 @@ Held and closed 2026-12-31, Claude proposing and Alex ruling (D13). The record: 
   MINOR; 1.0 per component once its contract is declared stable, likely at E9 for the collector — the record's versioning section);
   **R11** — the pipelines as **E13**, born PLANNED with its own design session, and E11-T2 kept small in E11.
 
-## T2 — CI, small ⬜
+## T2 — CI, small 🔶 in review (PR #50)
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** — *(was T1, done 2026-12-31)*
+**Type** ops · **Branch** `e11-t2-ci` · **Started** 2026-12-31 · **Blocked by** — *(was T1, done 2026-12-31)*
 
-**B42 with B27:** every pinned action to its current major (read each release's notes for breaking changes; SHA pins kept) — the
-actions off Node 20, `setup-java@v5`; the release lane proven by a dry run or a throwaway tag. **B18:** test reports
+**State 2026-12-31:** PR #50 open, CI green. The release lane's dry run (run 53026303429) green, nothing published; the failure path
+proven by run 53027010595 (a deliberate red build kept `test-reports`), the deliberate failure then reverted; `replay-acceptance`
+(run 53026962513) green. Doctrine review pass-with-findings. **Open for Alex in the PR:** (1) `gradle/actions/setup-gradle` held at
+v5 — v6 needs Gradle's Terms of Use accepted (its caching moved to a closed-source component; v5 is MIT and already on Node 24);
+(2) the store-test DoD item — not done, its cause not shown from the code; the recommendation is to amend it to *fixed from the
+first captured failure*, B18 kept open until then.
+
+**B42 with B27:** every pinned action to its current major (read each release's notes for breaking changes; major-tag pins kept) — the
+actions off Node 20, `setup-java@v6`; the release lane proven by a dry run or a throwaway tag. **B18:** test reports
 (`**/build/test-results/**`) uploaded on a failed build (`actions/upload-artifact`, `if: failure()` — `replay-acceptance.yml`
 already does it, the pattern to copy); the intermittent `PostgresStoreTest` case (`aTickHeldBeforeItsBindFailsIsStillRecovered`)
 fixed from that evidence, or quarantined with its reason. Kept small on purpose (R11): it is the safe base for E11's large diff;
@@ -86,9 +93,14 @@ the pipeline redesign is E13's. A workflow change is not docs-only — its own P
 **DoD:** every workflow on its current major, CI green on the PR, the release lane proven by a dry run; test reports uploaded on a
 failed build; the store test's cause recorded and fixed, or quarantined with its reason.
 
-## T9 — B37 and B50: the only two output changes ⬜ (born 2026-12-31, R7)
+## T9 — B37 and B50: the only two output changes 🔶 in review (PR #49; born 2026-12-31, R7)
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** build · **Branch** `e11-t9-output-fixes` · **Started** 2026-12-31 · **Blocked by** —
+
+**State 2026-12-31:** PR #49 open, CI green; doctrine review pass-with-findings, every finding addressed in the PR body. **Open for
+Alex in the PR:** B37's form — built as INFO for the `STAND_DOWN_TEACHING` signal (recommended; no new event type, the dashboards
+unchanged), not an event type of its own. **The record for `v0.4.0`'s notes** (kept here for T7): `expected` is unchanged on a day a
+key owed in full; it differs only on a day a market was added or removed mid-day, or a day the market's first record falls inside.
 
 One small PR, landed before T3's move, so the move stays behaviour-neutral (R7). **B37:** the teaching resubscribe
 (`WATCHDOG_STALE`, signal `STAND_DOWN_TEACHING`) recorded at INFO, not WARN — at INFO for that signal, or an event type of its
@@ -100,9 +112,13 @@ for what it counts (`Healer`'s `expected` count); `missing` and `healedMinutes` 
 **DoD:** both fixed with mutation-verified tests (each red under the old behaviour); merged before T3; recorded for `v0.4.0`'s
 notes as the release's only two output changes.
 
-## T10 — The code standard and G9 ⬜ (born 2026-12-31, R10, D48)
+## T10 — The code standard and G9 ✅ done 2026-12-31 (born 2026-12-31, R10, D48)
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** —
+**Type** docs · **Branch** `—` · **Started** 2026-12-31 · **Blocked by** —
+
+**Done 2026-12-31:** docs-only, direct to main in `aa55057` (framework §1's exception). It delivered `docs/design/code-standards.md`,
+guardrail G9 in `.claude/ai-framework.md` and the `doctrine-reviewer`'s code-quality pass; tech-notes §2 now points at the standard
+(its old naming and comment bullets replaced).
 
 D48 written down where the work reads it (R10):
 - **The standard**, `docs/design/code-standards.md` — R4 (one responsibility a class, about 300 lines a soft cap), R5 (javadoc
@@ -118,9 +134,14 @@ D48 written down where the work reads it (R10):
 
 **DoD:** the standard on main; G9 in the framework; the reviewer's code-quality pass in its definition; landed before T6.
 
-## T3 — The packages and the boundary test ⬜
+## T3 — The packages and the boundary test 🔶 built, PR not opened
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T2, T9 *(T10 alongside — it gates T6, not the move)*
+**Type** build · **Branch** `e11-t3-packages` · **Started** 2026-12-31 · **Blocked by** T2, T9 *(T10 alongside — it gates T6, not the move)*
+
+**State 2026-12-31:** built on `e11-t3-packages` (9ba6b38, f388805, b5cfcc7); doctrine review pass-with-findings. The PR waits for T9
+to merge, then main is merged in. **Raised to Alex — three deviations from D49:** `metrics` above the features; four named exceptions
+to the features-apart rule; where `StatusStore` and `PostgresObservabilityStore` are placed. Once he rules, D49 takes an amendment
+line and `docs/design/code-standards.md` is updated to match.
 
 The mechanical move to D49's map in `market-data-service` (R2 — the record's sketch is illustrative; T3 places each class, and a
 class that doesn't fit is raised, not forced): `app` (entry points and wiring only), `launcher`, `streams`, `capture` (ingest and
@@ -179,7 +200,7 @@ each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's co
 **Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6; E10's close (E10-T8's done criteria); Alex's sign-off
 
 Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
-B37 and B50 (T9) as the only two output changes (R7); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
+B37 and B50 (T9) as the only two output changes (R7), B50's worded from T9's record (PR #49's body; T9's section above); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
 the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
 finishes.
 
