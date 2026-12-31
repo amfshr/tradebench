@@ -6,10 +6,8 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Queue;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 import java.util.function.DoubleSupplier;
@@ -19,6 +17,8 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.amfshr.tradebench.marketdata.belt.SweepInbox.MarketsChange;
+import dev.amfshr.tradebench.marketdata.belt.SweepInbox.Observation;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.core.time.Clock;
 import dev.amfshr.tradebench.ig.time.Sleeper;
@@ -68,8 +68,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private volatile boolean streaming;
     private volatile boolean rebuilding;
 
-    private final Queue<Observation> observations = new ConcurrentLinkedQueue<>();
-    private final Queue<MarketsChange> changes = new ConcurrentLinkedQueue<>();
+    private final SweepInbox inbox;
     private final CapturedMarkets markets;
 
     // Owned by the sweep thread only.
@@ -113,6 +112,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             Consumer<String> log, StreamControl stream, MarketFreshness freshness,
             Runnable onExhausted, Sleeper sleeper, Duration sweepInterval, CapturedMarkets markets) {
         this.clock = clock;
+        this.inbox = new SweepInbox(clock);
         this.markets = markets;
         this.events = events;
         this.log = log;
@@ -136,27 +136,25 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     @Override
     public void onStatusChange(int generation, String status) {
-        observations.add(new Observation.Status(generation, status, clock.monotonicNanos(),
-                clock.wallInstant().toEpochMilli()));
+        inbox.onStatusChange(generation, status);
     }
 
     @Override
     public void onServerError(int generation, int code, String message) {
-        observations.add(new Observation.ServerError(generation, code, message, clock.wallInstant()));
+        inbox.onServerError(generation, code, message);
     }
 
     /** A market's PRICE or CHART leg confirmed subscribed (LS callback thread; §3.5 witness). */
     @Override
     public void onSubscribed(int generation, String epic, WitnessQuarantine.Kind kind) {
-        observations.add(new Observation.Subscribed(generation, epic, kind));
+        inbox.onSubscribed(generation, epic, kind);
     }
 
     /** A market's subscription was rejected (LS callback thread; §3.5 strike). */
     @Override
     public void onSubscriptionError(int generation, String epic, WitnessQuarantine.Kind kind, int code,
             String message) {
-        observations.add(new Observation.SubscriptionError(generation, epic, kind, code, message,
-                clock.monotonicNanos(), clock.wallInstant()));
+        inbox.onSubscriptionError(generation, epic, kind, code, message);
     }
 
     /** Begin watching a market's freshness — called once per market at startup, before the sweep
@@ -175,10 +173,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     /** A change to the key's markets (E10-T4), from any thread: applied on the sweep thread at its next pass, which owns
      * the stream — the removes first, freeing their subscriptions, then the adds. */
     public void change(List<String> removed, List<String> added) {
-        changes.add(new MarketsChange(List.copyOf(removed), List.copyOf(added)));
-    }
-
-    private record MarketsChange(List<String> removed, List<String> added) {
+        inbox.change(removed, added);
     }
 
     /** A removed market: no longer judged, its pair unsubscribed, the record's word that its observation ends here. An
@@ -258,11 +253,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             return; // recovery has ended — the runner is taking over
         }
         MarketsChange change;
-        while (!gaveUp && (change = changes.poll()) != null) {
+        while (!gaveUp && (change = inbox.nextChange()) != null) {
             apply(change);
         }
         Observation observation;
-        while (!gaveUp && (observation = observations.poll()) != null) {
+        while (!gaveUp && (observation = inbox.nextObservation()) != null) {
             if (observation.generation() != expectedGeneration) {
                 continue; // a superseded connection's word, enqueued before its gate closed (#11)
             }
@@ -660,22 +655,5 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     @Override
     public long reconnectsTotal() {
         return reconnectsTotal.get();
-    }
-
-    private sealed interface Observation {
-        int generation();
-
-        record Status(int generation, String status, long monotonicNanos, long wallMillis) implements Observation {
-        }
-
-        record ServerError(int generation, int code, String message, Instant at) implements Observation {
-        }
-
-        record Subscribed(int generation, String epic, WitnessQuarantine.Kind kind) implements Observation {
-        }
-
-        record SubscriptionError(int generation, String epic, WitnessQuarantine.Kind kind, int code,
-                String message, long monotonicNanos, Instant at) implements Observation {
-        }
     }
 }
