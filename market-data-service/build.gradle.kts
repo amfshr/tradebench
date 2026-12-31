@@ -57,6 +57,7 @@ dependencies {
     testImplementation(libs.testcontainers.postgresql)
     testImplementation(libs.opentelemetry.sdk.testing) // an in-memory SDK: what the collector records, read back
     testImplementation(testFixtures(project(":ig-client"))) // the shared fake Lightstreamer seam
+    testImplementation(libs.archunit.junit5) // the package boundaries, checked on the compiled classes
     testImplementation(platform(libs.junit.bom))
     testImplementation(libs.junit.jupiter)
     testRuntimeOnly(libs.junit.platform.launcher)
