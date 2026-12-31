@@ -75,6 +75,30 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
+    void aReHealedMinuteIsUpdatedInPlace() throws Exception {
+        heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
+        OhlcPrices again = new OhlcPrices(new BigDecimal("3"), new BigDecimal("4"), new BigDecimal("3"), new BigDecimal("4"));
+        heal.writeHealed(List.of(new Bar1m(DAX, Instant.parse("2026-10-15T10:01:00Z"), again, again, 7L)));
+
+        try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT count(*) OVER (), bid_c, ask_c, ltv FROM bars_1m")) {
+            r.next();
+            assertEquals(1, r.getInt(1), "a heal run again never writes the minute twice");
+            assertEquals(new BigDecimal("4"), r.getBigDecimal(2), "the later heal's bid replaces the earlier's");
+            assertEquals(new BigDecimal("4"), r.getBigDecimal(3), "and its ask");
+            assertEquals(7L, r.getLong(4));
+        }
+    }
+
+    @Test
+    void everyBarOfOneHealIsWritten() {
+        heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z"), bar("2026-10-15T10:02:00Z")));
+
+        assertEquals(Set.of(at("10:01:00"), at("10:02:00")),
+                heal.healedMinutes(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")), "each bar handed in lands");
+    }
+
+    @Test
     void healedMinutesAreTheRestSourcesOnly() {
         stream.write(bar("2026-10-15T10:00:00Z"));
         heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
