@@ -68,18 +68,50 @@ final class HealBars {
                 });
     }
 
-    /** Each bar its own autocommitted upsert, on one pooled connection for the call. */
+    /** Each bar its own autocommitted upsert, on one pooled connection for the call. A failure reads as capture's sink
+     * reads: opening ({@code initialisation failed}), a bar ({@code bar write failed}), or closing ({@code close
+     * failed}, which replaces any earlier failure). */
     void writeHealed(List<Bar1m> bars) {
         if (bars.isEmpty()) {
             return;
         }
-        // capture's sink's messages, so a failed bar write reads the same in the log whichever feature wrote it
-        try (Connection c = queries.connection(); PreparedStatement upsert = c.prepareStatement(BarUpsert.SQL)) {
+        Connection c;
+        PreparedStatement upsert;
+        try {
+            c = queries.connection();
+        } catch (SQLException e) {
+            throw new PersistenceException("PostgresStore initialisation failed", e);
+        }
+        try {
+            queries.lookUpWriter(c);
+            upsert = c.prepareStatement(BarUpsert.SQL);
+        } catch (SQLException e) {
+            closeQuietly(c);
+            throw new PersistenceException("PostgresStore initialisation failed", e);
+        }
+        try {
             for (Bar1m bar : bars) {
                 write(upsert, c, bar);
             }
+        } finally {
+            close(upsert, c); // throws from finally: a close failure replaces the write's
+        }
+    }
+
+    private static void close(PreparedStatement upsert, Connection c) {
+        try {
+            upsert.close();
+            c.close();
         } catch (SQLException e) {
-            throw new PersistenceException("PostgresStore initialisation failed", e);
+            throw new PersistenceException("PostgresStore close failed", e);
+        }
+    }
+
+    private static void closeQuietly(Connection c) {
+        try {
+            c.close();
+        } catch (SQLException ignored) {
+            // the opening failure is the one to report
         }
     }
 

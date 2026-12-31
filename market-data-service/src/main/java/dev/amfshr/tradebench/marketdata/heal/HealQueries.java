@@ -24,6 +24,8 @@ final class HealQueries {
     static final Instant FAR_FUTURE = Instant.parse("9999-12-31T00:00:00Z");
 
     private final DataSource dataSource;
+    private final String userName;
+    private final String restSourceName;
     private final short userId;
     private final short streamSourceId;
     private final short restSourceId;
@@ -31,6 +33,8 @@ final class HealQueries {
 
     HealQueries(DataSource dataSource, String userName, String streamSourceName, String restSourceName) {
         this.dataSource = dataSource;
+        this.userName = userName;
+        this.restSourceName = restSourceName;
         try (Connection c = dataSource.getConnection()) {
             this.userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
             this.streamSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", streamSourceName, "source");
@@ -54,6 +58,12 @@ final class HealQueries {
 
     Connection connection() throws SQLException {
         return dataSource.getConnection();
+    }
+
+    /** The user and the REST source looked up again on {@code c}: the first statements a healed-bar write runs. */
+    void lookUpWriter(Connection c) throws SQLException {
+        Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
+        Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", restSourceName, "source");
     }
 
     short idFor(Connection on, String epic) throws SQLException {
