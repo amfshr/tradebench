@@ -30,7 +30,7 @@ import dev.amfshr.tradebench.marketdata.db.PersistenceException;
  * failure every write and flush is <b>refused</b> until {@code recover()}: the driver drops its
  * batch on a failed {@code executeBatch}, so a retry on the same statement would send nothing and
  * acknowledge everything. Market data only (decision #1)
- * — service events and bar gaps go to the observability store, never here. Single-threaded by
+ * — service events and bar gaps go to their own stores, never here. Single-threaded by
  * contract: only the pump calls a sink.
  */
 public final class PostgresStore implements CaptureStore {
