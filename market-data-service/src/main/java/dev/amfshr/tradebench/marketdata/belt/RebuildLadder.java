@@ -51,7 +51,7 @@ final class RebuildLadder {
     }
 
     /** True while the backoff's delay since the last rebuild has not passed at {@code now}: ask again later. The
-     * jitter is drawn once for each call, and only once a rebuild has run. */
+     * jitter is drawn once for each call, and only while the ladder has climbed since streaming last resumed. */
     boolean isPacedOut(long now) {
         return consecutiveFailures > 0
                 && now - lastRebuildMono < backoff.delayFor(consecutiveFailures).toNanos();
@@ -70,7 +70,7 @@ final class RebuildLadder {
     }
 
     /** A rebuild begins at {@code now}. */
-    void begun(long now) {
+    void onRebuildBegun(long now) {
         if (consecutiveFailures == 0) {
             firstFailureMono = now; // the recovery budget runs from an outage's first rebuild
         }
@@ -79,20 +79,20 @@ final class RebuildLadder {
     }
 
     /** The rebuild left no connection: {@link #downReason()} asks again for {@code reason}. */
-    void failed(EventType reason) {
+    void onRebuildFailed(EventType reason) {
         streamDown = true; // no connection to report anything: the sweep asks again, paced (#18)
         downReason = reason;
     }
 
     /** The rebuild connected: it counts toward the ceiling. */
-    void connected() {
+    void onRebuildConnected() {
         streamDown = false;
         downReason = null;
         rebuildsConnected++;
     }
 
     /** Streaming resumed: the ladder starts again from its foot. */
-    void resumed() {
+    void onStreamingResumed() {
         consecutiveFailures = 0; // streaming resumed — the ladder resets; the next outage's
         lastRebuildMono = Long.MIN_VALUE; // first rebuild restarts the budget clock
         rebuildsConnected = 0;

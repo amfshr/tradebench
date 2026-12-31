@@ -387,7 +387,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             giveUp("ceiling", occurredAt); // ten connected and none streamed — the cap behind the budget
             return true;
         }
-        ladder.begun(now);
+        ladder.onRebuildBegun(now);
         ServiceEvent reasonEvent = ServiceEvent.of(reason, occurredAt);
         if (epic != null) {
             reasonEvent = reasonEvent.forEpic(epic);
@@ -411,10 +411,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 return true;
             }
             case FAILED -> {
-                ladder.failed(reason);
+                ladder.onRebuildFailed(reason);
                 return true;
             }
-            case CONNECTED -> ladder.connected();
+            case CONNECTED -> ladder.onRebuildConnected();
         }
         // Re-read the clock: a paced re-login blocks ~61s, and the §3.5 confirm window must start
         // when the new session's subscribes begin, not when the rebuild was decided.

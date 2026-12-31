@@ -57,7 +57,7 @@ final class StreamStatusTracker {
                 reconnects.onStatus(status.status(), status.monotonicNanos(), status.wallMillis());
         if (reconnect != null) {
             reconnectsTotal.incrementAndGet();
-            ladder.resumed();
+            ladder.onStreamingResumed();
             record(new ServiceEvent(EventType.RECONNECT,
                     reconnect.replayed() ? Severity.INFO : Severity.WARN, null,
                     Instant.ofEpochMilli(status.wallMillis()), null,
