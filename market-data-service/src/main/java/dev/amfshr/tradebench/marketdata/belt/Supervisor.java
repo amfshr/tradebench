@@ -17,6 +17,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.amfshr.tradebench.marketdata.belt.RebuildLadder.PendingRebuild;
 import dev.amfshr.tradebench.marketdata.belt.SweepInbox.MarketsChange;
 import dev.amfshr.tradebench.marketdata.belt.SweepInbox.Observation;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
@@ -55,13 +56,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final Runnable onExhausted;
     private final Sleeper sleeper;
     private final Duration sweepInterval;
-    private final long giveUpAfterNanos;
 
     private final ReconnectClassifier reconnects;
     private final StuckSubstateEscalator stuck;
     private final StalenessWatchdog watchdog;
     private final WitnessQuarantine witness;
-    private final BackoffPolicy backoff;
+    private final RebuildLadder ladder;
     private final AtomicLong reconnectsTotal = new AtomicLong();
     private final Set<String> quarantinedMarkets = ConcurrentHashMap.newKeySet();
     // The heartbeat's view: written here on the sweep thread, read on the heartbeat thread.
@@ -85,28 +85,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private final Map<String, Integer> quarantines = new HashMap<>();
     private final Duration readmitAfter;
     private final Duration readmitCap;
-    private int consecutiveFailures;
-    private long lastRebuildMono = Long.MIN_VALUE;
-    private long firstFailureMono = Long.MIN_VALUE;
     private boolean gaveUp;
     private volatile @Nullable String gaveUpFor;
-    // A terminal disconnect, latched until a rebuild actually runs for it: the client gave up, so no
-    // status will ever re-fire — the latch is what re-asks past the pacing floor (E1-T10 #2).
-    private @Nullable Instant deadAt;
-    private @Nullable ObjectNode deadDetail;
-    // A rebuild verdict the pacing floor refused, latched until a rebuild runs for any reason: the
-    // cores consume a verdict as they render it, so nothing else would ever re-ask (re-review 8).
-    private @Nullable PendingRebuild pendingRebuild;
     private volatile boolean running = true;
     // The connection generation the sweep listens to: a superseded connection's word, enqueued
     // before its gate closed, is applied to nothing (E1-T10 #11).
     private int expectedGeneration;
-    // A rebuild whose connect failed leaves no connection to report anything: the sweep asks
-    // again, paced, until one connects — and only connected rebuilds count toward the ceiling, so
-    // an unreachable broker ends by the budget, the clock, not the count (E1-T10 #18).
-    private boolean streamDown;
-    private @Nullable EventType downReason;
-    private int rebuildsConnected;
 
     public Supervisor(Clock clock, Tuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
             Consumer<String> log, StreamControl stream, MarketFreshness freshness,
@@ -121,14 +105,13 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         this.onExhausted = onExhausted;
         this.sleeper = sleeper;
         this.sweepInterval = sweepInterval;
-        this.giveUpAfterNanos = tuning.giveUpAfter().toNanos();
         this.readmitAfter = tuning.readmitAfter();
         this.readmitCap = tuning.readmitCap();
         this.reconnects = new ReconnectClassifier(tuning);
         this.stuck = new StuckSubstateEscalator(tuning);
         this.watchdog = new StalenessWatchdog(tuning, sweepInterval);
         this.witness = new WitnessQuarantine(tuning);
-        this.backoff = new BackoffPolicy(tuning, jitter);
+        this.ladder = new RebuildLadder(tuning, jitter);
         this.expectedGeneration = stream.generation();
     }
 
@@ -268,7 +251,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                         .put("code", error.code())
                         .put("message", error.message());
                 record(ServiceEvent.of(EventType.IG_API_ERROR, error.at()).withDetail(detail));
-                latchDeath(error.at(), detail.deepCopy());
+                ladder.latchDeath(error.at(), detail.deepCopy());
             } else if (observation instanceof Observation.Subscribed subscribed) {
                 witness.onSubscribed(subscribed.epic(), subscribed.kind());
             } else if (observation instanceof Observation.SubscriptionError error) {
@@ -289,18 +272,20 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (gaveUp) {
             return;
         }
-        if (consecutiveFailures > 0
-                && clock.monotonicNanos() - firstFailureMono >= giveUpAfterNanos) {
+        if (ladder.isBudgetSpent(clock.monotonicNanos())) {
             giveUp("budget", clock.wallInstant());
             return;
         }
+        Instant deadAt = ladder.deadAt();
         if (deadAt != null) {
-            rebuild(EventType.CONNECTION_DEAD, deadAt, null, deadDetail); // cleared by the rebuild that runs — a paced-out one is asked again next sweep
+            rebuild(EventType.CONNECTION_DEAD, deadAt, null, ladder.deadDetail()); // cleared by the rebuild that runs — a paced-out one is asked again next sweep
         }
-        if (pendingRebuild != null) {
-            rebuild(pendingRebuild.reason(), pendingRebuild.occurredAt(), pendingRebuild.epic(), pendingRebuild.detail());
+        PendingRebuild pending = ladder.pending();
+        if (pending != null) {
+            rebuild(pending.reason(), pending.occurredAt(), pending.epic(), pending.detail());
         }
-        if (streamDown && downReason != null) {
+        EventType downReason = ladder.downReason();
+        if (downReason != null) {
             rebuild(downReason, clock.wallInstant()); // the last attempt left no connection: ask again, paced
         }
         if (stuck.rebuildDue(clock.monotonicNanos())) {
@@ -310,15 +295,6 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             return;
         }
         checkStaleness();
-    }
-
-    /** The first signal dates the death; a second announcement of the same death changes nothing
-     * (playbook §3.1: the first {@code onServerError} is a death, a bare DISCONNECTED is a death). */
-    private void latchDeath(Instant at, ObjectNode detail) {
-        if (deadAt == null) {
-            deadAt = at;
-            deadDetail = detail;
-        }
     }
 
     /** Sample each watched market's freshness, feed the watchdog on-change, and execute its
@@ -471,11 +447,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 reconnects.onStatus(status.status(), status.monotonicNanos(), status.wallMillis());
         if (reconnect != null) {
             reconnectsTotal.incrementAndGet();
-            consecutiveFailures = 0; // streaming resumed — the ladder resets; the next outage's
-            lastRebuildMono = Long.MIN_VALUE; // first rebuild restarts the budget clock
-            rebuildsConnected = 0;
-            streamDown = false;
-            downReason = null;
+            ladder.resumed();
             record(new ServiceEvent(EventType.RECONNECT,
                     reconnect.replayed() ? Severity.INFO : Severity.WARN, null,
                     Instant.ofEpochMilli(status.wallMillis()), null,
@@ -494,7 +466,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (ReconnectClassifier.isTerminal(status.status())) {
             // The client gave up: no retry substate will ever escalate this, and the watchdog stands
             // down on closed markets — so the rebuild is ours to ask for, and the sweep keeps asking.
-            latchDeath(Instant.ofEpochMilli(status.wallMillis()),
+            ladder.latchDeath(Instant.ofEpochMilli(status.wallMillis()),
                     MAPPER.createObjectNode().put("status", status.status()));
         }
     }
@@ -512,16 +484,12 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         if (rebuild(reason, occurredAt, epic, detail)) {
             return;
         }
-        if (pendingRebuild == null) {
-            pendingRebuild = new PendingRebuild(reason, occurredAt, epic, detail);
-        } else {
+        PendingRebuild owed = ladder.owe(reason, occurredAt, epic, detail);
+        if (owed != null) {
             log.accept("belt " + reason + (epic != null ? " " + epic : "") + " paced out — answered by the "
-                    + pendingRebuild.reason() + " rebuild already asked for"); // the record keeps the first ask
+                    + owed.reason() + " rebuild already asked for"); // the record keeps the first ask
         }
     }
-
-    private record PendingRebuild(EventType reason, Instant occurredAt, @Nullable String epic,
-            @Nullable ObjectNode detail) { }
 
     /** As above, but scoping the reason event to {@code epic} with {@code detail} — used when one
      * market's rejection with no healthy witness is what forced the whole-session rebuild (§3.5).
@@ -533,22 +501,17 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             return true; // nothing left to ask for
         }
         long now = clock.monotonicNanos();
-        if (consecutiveFailures > 0
-                && now - lastRebuildMono < backoff.delayFor(consecutiveFailures).toNanos()) {
+        if (ladder.isPacedOut(now)) {
             return false; // not yet — space rebuilds so a re-login storm never trips IG's throttles (§3.2)
         }
-        deadAt = null; // whatever this rebuild is for, it supersedes the connection a latched death
-        deadDetail = null; // described and answers any verdict still waiting its turn (re-review 7, 8)
-        pendingRebuild = null;
-        if (backoff.exhausted(rebuildsConnected)) {
+        // whatever this rebuild is for, it supersedes the connection a latched death
+        // described and answers any verdict still waiting its turn (re-review 7, 8)
+        ladder.answerOwed();
+        if (ladder.isAtCeiling()) {
             giveUp("ceiling", occurredAt); // ten connected and none streamed — the cap behind the budget
             return true;
         }
-        if (consecutiveFailures == 0) {
-            firstFailureMono = now; // the recovery budget runs from an outage's first rebuild
-        }
-        consecutiveFailures++;
-        lastRebuildMono = now;
+        ladder.begun(now);
         ServiceEvent reasonEvent = ServiceEvent.of(reason, occurredAt);
         if (epic != null) {
             reasonEvent = reasonEvent.forEpic(epic);
@@ -577,15 +540,10 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                 return true;
             }
             case FAILED -> {
-                streamDown = true; // no connection to report anything: the sweep asks again, paced (#18)
-                downReason = reason;
+                ladder.failed(reason);
                 return true;
             }
-            case CONNECTED -> {
-                streamDown = false;
-                downReason = null;
-                rebuildsConnected++;
-            }
+            case CONNECTED -> ladder.connected();
         }
         // Re-read the clock: a paced re-login blocks ~61s, and the §3.5 confirm window must start
         // when the new session's subscribes begin, not when the rebuild was decided.
