@@ -4,7 +4,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import dev.amfshr.tradebench.marketdata.events.CaptureStatus;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 
 /** Every {@code capture_status} row in order, publish by publish; {@link #down} makes each publish
  * fail (Tier 2). */

@@ -16,7 +16,7 @@ import dev.amfshr.tradebench.core.streams.KeyAssignment;
 import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 import dev.amfshr.tradebench.ig.IgCredentials;
 import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
-import dev.amfshr.tradebench.marketdata.store.Database;
+import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.streams.InMemoryStreamSource;
 
 /** The environment, read and checked once (D44): every refusal names its setting, and no value is ever shown. */

@@ -6,8 +6,8 @@ import java.util.List;
 
 import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.core.domain.Tick;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.PersistenceException;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 
 /**
  * A {@link CaptureStore} with {@code PostgresStore}'s failure semantics and none of its SQL: bars
