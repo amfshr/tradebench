@@ -358,7 +358,8 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     private void applyRemedy(StalenessWatchdog.Remedy remedy, Instant occurredAt) {
         if (remedy.action() == StalenessWatchdog.Action.RESUBSCRIBE) {
-            record(ServiceEvent.of(EventType.WATCHDOG_STALE, occurredAt).forEpic(remedy.epic())
+            Severity severity = remedy.signal() == StalenessWatchdog.Signal.STAND_DOWN_TEACHING ? Severity.INFO : Severity.WARN;
+            record(ServiceEvent.of(EventType.WATCHDOG_STALE, occurredAt).forEpic(remedy.epic()).at(severity)
                     .withDetail(MAPPER.createObjectNode()
                             .put("action", "resubscribe")
                             .put("signal", remedy.signal().name())));

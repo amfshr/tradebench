@@ -86,13 +86,15 @@ public final class Healer implements DayPhase {
                 store.flagChanges(epic, from, to), store.observed(epic, from, to));
         Set<Instant> present = store.barMinutes(epic, from, to);
         List<Window> owed = store.owed(epic, from, to);
-        SortedSet<Instant> missing = new TreeSet<>();
+        SortedSet<Instant> expected = new TreeSet<>();
         states.forEach((minute, state) -> {
-            if (state != MinuteState.CLOSED && !present.contains(minute) && !minute.isBefore(firstMinute)
+            if (state != MinuteState.CLOSED && !minute.isBefore(firstMinute)
                     && owed.stream().anyMatch(w -> w.covers(minute, minute.plusSeconds(60)))) {
-                missing.add(minute);
+                expected.add(minute);
             }
         });
+        SortedSet<Instant> missing = new TreeSet<>(expected);
+        missing.removeAll(present);
         List<Run> runs = Run.of(missing, maxRunMinutes);
         List<Window> processRuns = store.processRuns(epic, from, to.plusSeconds(86_400));
         int rowsAdded = 0;
@@ -134,7 +136,7 @@ public final class Healer implements DayPhase {
                 store.closeGap(gap.id(), healedAt, outcome(new Run(gap.from(), gap.to()), states, healed));
             }
             ObjectNode detail = MAPPER.createObjectNode();
-            detail.put("expected", states.values().stream().filter(s -> s != MinuteState.CLOSED).count());
+            detail.put("expected", expected.size());
             detail.put("missing", missing.size());
             detail.put("runs", runs.size());
             detail.put("healedMinutes", filled.size());
