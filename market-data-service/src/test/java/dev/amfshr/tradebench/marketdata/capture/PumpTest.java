@@ -568,6 +568,33 @@ class PumpTest {
     }
 
     @Test
+    void aSinkBrokenByTheTailDrainCountsOneEpisode() {
+        Rig r = rig(10);
+        r.queues().onSealedBar(bar(60));
+        r.sink().armed.add(retryable("bar write failed")); // the tail drain meets the blip
+        r.pump().stop();
+        r.pump().run();
+
+        assertEquals(List.of("bar@60"), r.sink().order, "the stop-time recovery lands the bar");
+        assertEquals(1, r.pump().sinkFailures(), "a break in the tail drain is an episode of its own");
+        assertEquals(1, r.events().count(EventType.SINK_FAILURE));
+    }
+
+    @Test
+    void aProvisionalRecoveryIsProvenByAFlushedTick() throws InterruptedException {
+        Rig r = rig(10);
+        r.sink().armed.add(retryable("tick batch flush failed")); // nothing held: the recovery only reconnects
+        r.pump().cycle();
+        r.pump().cycle();
+        assertEquals(0, r.events().count(EventType.SINK_FAILURE), "an empty flush is no round trip");
+
+        r.queues().onTick(tick(11));
+        r.pump().cycle(); // into the batch
+        r.pump().cycle(); // the idle flush lands it
+        assertEquals(1, r.events().count(EventType.SINK_FAILURE), "the flushed tick proved the recovery");
+    }
+
+    @Test
     void anIdleFlushBlipHoldsLikeAnyOther() throws InterruptedException {
         Rig r = rig(10); // nothing queued — the quiet-market case
         r.sink().armed.add(retryable("tick batch flush failed"));
