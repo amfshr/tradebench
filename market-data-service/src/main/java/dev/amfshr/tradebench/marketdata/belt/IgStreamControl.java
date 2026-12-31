@@ -8,7 +8,6 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.LongSupplier;
 
@@ -65,8 +64,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     private final Duration bootBudget;
     private final Map<String, Pair> legs = new HashMap<>();
     private final Set<String> quarantined = new HashSet<>();
-    private final AtomicInteger generation = new AtomicInteger(); // bumped as a connection is superseded
-    private @Nullable StreamObserver observer;
+    private final GenerationGate gate = new GenerationGate();
     private @Nullable IgStreamSession stream;
 
     public IgStreamControl(IgSessions sessions, IgStreamClient client, StreamEvents events,
@@ -86,7 +84,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     /** Bind the observer every connect and subscribe reports to — once, before {@link #start()}.
      * The one back-edge of the control loop: the Supervisor drives this; this reports to it. */
     public void bind(StreamObserver observer) {
-        this.observer = observer;
+        gate.bind(observer);
     }
 
     /** Boot: log in and connect, retrying while IG is merely unreachable (the login gate paces
@@ -95,7 +93,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
      * unknown codes to retryable, so an unbounded loop would retry a permanent failure forever.
      * Past the budget, and for a configuration the broker rejects, boot fails loud at once. */
     public void start() throws InterruptedException {
-        observer(); // a programming error must fail before a login is spent on it
+        gate.observer(); // a programming error must fail before a login is spent on it
         long since = monotonicNanos.getAsLong();
         for (int attempt = 1; ; attempt++) {
             try {
@@ -143,7 +141,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
 
     @Override
     public int generation() {
-        return generation.get();
+        return gate.current();
     }
 
     @Override
@@ -159,7 +157,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         }
         try {
             dropLegs(live, epic);
-            legs.put(epic, subscribePair(live, epic, generation.get()));
+            legs.put(epic, subscribePair(live, epic, gate.current()));
         } catch (RuntimeException e) {
             log.accept(LogLine.warn("resubscribe " + epic + " failed: " + e));
         }
@@ -194,7 +192,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         }
         try {
             dropLegs(live, epic);
-            legs.put(epic, subscribePair(live, epic, generation.get()));
+            legs.put(epic, subscribePair(live, epic, gate.current()));
         } catch (RuntimeException e) {
             log.accept(LogLine.warn("release " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
         }
@@ -210,7 +208,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             return; // the next connect subscribes it
         }
         try {
-            legs.put(epic, subscribePair(live, epic, generation.get()));
+            legs.put(epic, subscribePair(live, epic, gate.current()));
         } catch (RuntimeException e) {
             log.accept(LogLine.warn("add " + epic + " — subscribe failed; the watchdog re-asks, or the next rebuild subscribes it: " + e));
         }
@@ -241,8 +239,8 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     /** Connect and subscribe every market; the stream is published only once whole — a subscribe
      * that throws closes the half-built connection and leaves nothing live-but-unknown (#17). */
     private void connect(IgSession session) {
-        int gen = generation.get();
-        IgStreamSession live = client.connect(session, events, gated(gen));
+        int gen = gate.current();
+        IgStreamSession live = client.connect(session, events, gate.connectionListener(gen));
         Map<String, Pair> subscribed = new HashMap<>();
         try {
             for (String epic : markets) {
@@ -251,7 +249,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
                 }
             }
         } catch (RuntimeException e) {
-            generation.incrementAndGet(); // its farewell is nobody's
+            gate.supersede(); // its farewell is nobody's
             try {
                 live.close();
             } catch (RuntimeException closing) {
@@ -270,9 +268,9 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
      * streams without an owner and the next attempt starts clean (#16). */
     private Pair subscribePair(IgStreamSession live, String epic, int gen) {
         StreamTransport.SubscriptionHandle price =
-                live.subscribePrice(epic, leg(epic, WitnessQuarantine.Kind.PRICE, gen));
+                live.subscribePrice(epic, gate.legListener(epic, WitnessQuarantine.Kind.PRICE, gen));
         try {
-            return new Pair(price, live.subscribeChart1m(epic, leg(epic, WitnessQuarantine.Kind.CHART, gen)));
+            return new Pair(price, live.subscribeChart1m(epic, gate.legListener(epic, WitnessQuarantine.Kind.CHART, gen)));
         } catch (RuntimeException e) {
             try {
                 live.unsubscribe(price);
@@ -316,60 +314,8 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
         }
     }
 
-    /** The connection listener for generation {@code gen}: forwards only while that connection is
-     * the live one (§3.6 — the farewell of a torn-down connection is not an outage). */
-    private StreamTransport.ConnectionListener gated(int gen) {
-        StreamObserver target = observer();
-        return new StreamTransport.ConnectionListener() {
-            @Override
-            public void onStatusChange(String status) {
-                if (live(gen)) {
-                    target.onStatusChange(gen, status);
-                }
-            }
-
-            @Override
-            public void onServerError(int code, String message) {
-                if (live(gen)) {
-                    target.onServerError(gen, code, message);
-                }
-            }
-        };
-    }
-
-    private StreamTransport.StateListener leg(String epic, WitnessQuarantine.Kind kind, int gen) {
-        StreamObserver target = observer();
-        return new StreamTransport.StateListener() {
-            @Override
-            public void onSubscribed() {
-                if (live(gen)) {
-                    target.onSubscribed(gen, epic, kind);
-                }
-            }
-
-            @Override
-            public void onSubscriptionError(int code, String message) {
-                if (live(gen)) {
-                    target.onSubscriptionError(gen, epic, kind, code, message);
-                }
-            }
-        };
-    }
-
-    private boolean live(int gen) {
-        return gen == generation.get();
-    }
-
-    private StreamObserver observer() {
-        StreamObserver bound = observer;
-        if (bound == null) {
-            throw new IllegalStateException("IgStreamControl used before bind(observer)");
-        }
-        return bound;
-    }
-
     private void closeStream() {
-        generation.incrementAndGet(); // whatever the dying connection says from here on is stale
+        gate.supersede(); // whatever the dying connection says from here on is stale
         IgStreamSession live = stream;
         stream = null;
         legs.clear();
