@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -165,11 +166,7 @@ final class ApiKeyCapture {
                 capture::summary, log);
         while (true) {
             Sleeper.SYSTEM.sleep(CaptureAssembly.HEARTBEAT);
-            String fatal = workers.check(log); // the backstop — a dying pump has normally exited already
-            if (fatal != null) {
-                log.accept(fatal);
-                System.exit(1);
-            }
+            backstop(workers.check(log), log, System::exit); // a dying pump has normally exited already
             heartbeat.beat();
         }
     }
@@ -217,8 +214,22 @@ final class ApiKeyCapture {
     /** The lock's session dies with the database restart the sink holds through; a live session still holds it, a
      * dead one is replaced, a refusal means another instance took it while ours was gone — fail closed, the newcomer runs. */
     private void verifyLock() {
+        verifyLock(lock::verify, log, System::exit);
+    }
+
+    /** A dead worker's fatal line, if any, logged and the process ended. */
+    static void backstop(@Nullable String fatal, Consumer<String> log, IntConsumer exit) {
+        if (fatal != null) {
+            log.accept(fatal);
+            exit.accept(1);
+        }
+    }
+
+    /** The heartbeat's lock check: a lock taken by another instance ends the process; a re-acquired or unverifiable
+     * one is a warning, asked again next beat. */
+    static void verifyLock(Supplier<SingleInstanceLock.Standing> verify, Consumer<String> log, IntConsumer exit) {
         try {
-            switch (lock.verify()) {
+            switch (verify.get()) {
                 case HELD -> { }
                 case REACQUIRED -> log.accept(LogLine.warn("advisory lock re-acquired on a fresh session — the"
                         + " database restarted under us and took the old session with it"));
@@ -228,7 +239,7 @@ final class ApiKeyCapture {
         } catch (IllegalStateException refused) {
             log.accept("FATAL: " + refused.getMessage()
                     + " — it was taken while our session was gone");
-            System.exit(1);
+            exit.accept(1);
         }
     }
 
