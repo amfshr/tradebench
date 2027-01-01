@@ -101,7 +101,7 @@ class HealthProbeTest {
 
     @Test
     void snapshotAssemblesEveryColumnFromItsSource() {
-        // Every value distinct, so a swapped or dropped column cannot hide (the slice-B upsert trick).
+        // Every value distinct, so a swapped or dropped column cannot hide.
         telemetry.counts.put(DAX, new MarketTelemetry.MarketCounts(10, 2, 1, 4,
                 Instant.parse("2026-09-28T09:19:59Z"), Instant.parse("2026-09-28T09:19:00Z")));
         telemetry.flags.put(DAX, "DEAL");

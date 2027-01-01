@@ -11,7 +11,7 @@ class TuningTest {
 
     @Test
     void theRecoveryBudgetIsTheRuledTenMinutes() {
-        // Ruled 2026-10-03: a clock, not a count — see the E1 plan amendment.
+        // a clock, not a count: rung cadence is detector-driven
         assertEquals(Duration.ofMinutes(10), Tuning.playbook().giveUpAfter());
     }
 
@@ -25,7 +25,7 @@ class TuningTest {
     }
 
     @Test
-    void theLadderCeilingAndTheStrikeCountAreTheRuledPlaybookNumbers() {
+    void ceilingAndStrikeCountAreThePlaybookNumbers() {
         // Engineering playbook §8: ten consecutive failures exhaust the ladder; three strikes judge
         // a subscription. SupervisorTest reads these at run time, so they are pinned here.
         assertEquals(10, Tuning.playbook().maxConsecutiveFailures());
@@ -33,7 +33,7 @@ class TuningTest {
     }
 
     @Test
-    void theWatchdogScheduleIsTheRuledNinetyTwoTenAndTwoResubscribes() {
+    void watchdogScheduleIsNinetyTwoTenAndTwoResubscribes() {
         // Playbook §8 / chapters 8 and 10: remedies at T+90s and T+210s, rebuild at T+450s.
         Tuning playbook = Tuning.playbook();
         assertEquals(Duration.ofSeconds(90), playbook.tickSilent());

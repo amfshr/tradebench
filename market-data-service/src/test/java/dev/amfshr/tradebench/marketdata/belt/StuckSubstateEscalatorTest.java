@@ -51,11 +51,11 @@ class StuckSubstateEscalatorTest {
         assertTrue(escalator.rebuildDue(720 * S));
     }
     @Test
-    void connectingBetweenRetriesDoesNotLaunderTheElapsedTime() {
-        // Re-review 2: a stale endpoint cycles WILL-RETRY → CONNECTING (the attempt, failing in
-        // ms–4s) → WILL-RETRY … Each CONNECTING used to null the substate and each WILL-RETRY
-        // re-entered it with a fresh stopwatch; nothing else watches a connection that is not
-        // streaming, so the cycle ran forever. Time-not-streaming accrues across it.
+    void connectingBetweenRetriesKeepsTheElapsedTime() {
+        // A stale endpoint cycles WILL-RETRY → CONNECTING (the attempt, failing in ms–4s) →
+        // WILL-RETRY … Nothing else watches a connection that is not streaming, so a stopwatch
+        // restarted by each CONNECTING would let the cycle run forever. Time-not-streaming accrues
+        // across it.
         for (long t = 0; t <= 116; t += 8) {
             escalator.onStatus(StuckSubstateEscalator.WILL_RETRY, t * S);
             escalator.onStatus("CONNECTING", (t + 4) * S);
@@ -65,7 +65,7 @@ class StuckSubstateEscalatorTest {
     }
 
     @Test
-    void aHandshakeThatNeverStreamsIsStuckAtWillRetrysThreshold() {
+    void aHangingHandshakeIsStuckAtWillRetrysThreshold() {
         // The boot specimen: start() returns as soon as connect is issued; a connection that sits
         // in CONNECTING or STREAM-SENSING was never rebuilt and never declared dead.
         escalator.onStatus("CONNECTING", 0);
@@ -75,7 +75,7 @@ class StuckSubstateEscalatorTest {
     }
 
     @Test
-    void theThresholdFollowsTheRetrySubstateMostRecentlySeen() {
+    void theThresholdFollowsTheLatestRetrySubstate() {
         escalator.onStatus(StuckSubstateEscalator.WILL_RETRY, 0);
         escalator.onStatus(StuckSubstateEscalator.TRYING_RECOVERY, 100 * S);
         assertFalse(escalator.rebuildDue(299 * S), "replay became possible: the longer patience, from the first non-streaming status");
@@ -91,14 +91,14 @@ class StuckSubstateEscalatorTest {
     }
 
     @Test
-    void aBareDisconnectedClearsTheStopwatchForTheDeathLatch() {
+    void aBareDisconnectedClearsTheStopwatch() {
         escalator.onStatus(StuckSubstateEscalator.WILL_RETRY, 0);
         escalator.onStatus("DISCONNECTED", 60 * S);
         assertFalse(escalator.rebuildDue(500 * S), "the client gave up for good: the Supervisor's latch rebuilds, not the escalator");
     }
 
     @Test
-    void resetForgetsTheSubstateSoANewConnectionReportsItsOwn() {
+    void resetForgetsTheOldConnectionsSubstate() {
         escalator.onStatus(StuckSubstateEscalator.WILL_RETRY, 0);
         escalator.reset();
         assertFalse(escalator.rebuildDue(1_000L * 1_000_000_000L), "the connection this belonged to is gone");
