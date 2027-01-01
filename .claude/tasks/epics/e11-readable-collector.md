@@ -262,7 +262,7 @@ each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's co
 
 Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
 three output changes: B37 and B50 (T9, R7), B50's worded from T9's record (PR #49's body; T9's section above), and the third,
-cosmetic — 13 log and exception messages without their trailing citation (T6, Alex 2027-01-01: "strip them"); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
+cosmetic — 13 log and exception messages without their trailing citation (T6, Alex 2027-01-01: "strip them"); the same live checks as `v0.3.0`'s — ~~both keys streaming~~ the live key's markets streaming *(amended 2027-01-01, Alex — D50: production no longer streams on the demo key)*, clean heartbeats,
 the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
 finishes. **Before the production deploy** (added 2027-01-01, Alex; D50 (local is the staging environment; the demo key reserved for
 staging)): `v0.4.0` run locally on the IG demo key.
