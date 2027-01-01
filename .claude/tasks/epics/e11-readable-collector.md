@@ -22,7 +22,8 @@ changes are made for minor correction we can manage the changes") — T1's block
 *release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. **Progress 2026-12-31:** T1 and T10 done; T9 (PR #49), T2 (PR #50) and T3 (PR #51) merged by Alex the same evening, every
 open item ruled as recommended ("go with your recommendations"; D49 amended, `78070d9`); T4 started, its nod in preparation.
 **Progress 2027-01-01:** T4 done — three PRs (#54, #53, #52) merged by Alex; T6 started; **T8 ahead of T7** (Alex: "yes t6 before docs
-so docs reference the right names") — the docs made true against main after T6, then the release.
+so docs reference the right names") — the docs made true against main after T6, then the release. **T6 done 2027-01-01** — PR #55
+merged by Alex; T8 (PR #56, open, stacked on PR #48) next, then T7.
 
 ## Epic shape
 
@@ -228,12 +229,16 @@ Dropped at T1 (R9, Alex: "happy with the deferrals, we will do them later at a b
 release"): no second consumer of `ig-client` exists, and `control-service` won't call IG. B4 (the default assembly) and B5 (REST by
 category) are open in the backlog again, their text kept. The section is kept so the cut stays visible; nothing here is built.
 
-## T6 — Comments and names 🔶 started 2027-01-01
+## T6 — Comments and names ✅ done 2027-01-01 (PR #55)
 
 **Type** build · **Branch** `e11-t6-comments-names` · **Started** 2027-01-01 · **Blocked by** ~~T4, T10~~ — done 2027-01-01 and 2026-12-31
 
-**State 2027-01-01:** started before T8 (Alex: "yes t6 before docs so docs reference the right names"). Built on the branch; its PR
-about to open, not yet merged:
+**Done 2027-01-01:** **PR #55**, merged by Alex (GitHub stamps 2027-01-01T19:34:37Z; merge `9464ac2`; on its head `f72aee4` `build`
+and GitGuardian green). The comments and test names to D48, as built below; `ApiKeyCaptureExitsTest` added (the heartbeat's two
+exits, a taken lock and a dead worker); the narrow review of the rename commit passed with findings, its one finding fixed
+(`df250a6`). Every DoD item ticked in the PR body — the code-quality pass's item as pass-with-findings, all low.
+
+**State 2027-01-01:** started before T8 (Alex: "yes t6 before docs so docs reference the right names"). Built on the branch:
 - **Comments:** every history-citing comment gone.
 - **Test names:** 269 shortened to 50 characters or less; where a reason was lost, it moved into the assertion message.
 - **Renamed:** `heal.Run` → `MinuteRun`, `heal.Window` → `ObservedWindow`, `belt.Tuning` → `BeltTuning`.
@@ -242,7 +247,7 @@ about to open, not yet merged:
 - **B15:** settled — each item fixed, moot with its reason, or closed as accepted (Alex, 2027-01-01: "yep i go with your
   recommendations"); 20 (b), (c), (d) and the heartbeat exits' wording moved to **B57** (the backlog's B15 entry).
 - **Tests:** 810 → 816.
-- **Review:** the doctrine review passed with findings; a narrow review of the rename commit is running.
+- **Review:** the doctrine review passed with findings; the narrow review of the rename commit passed with findings, fixed.
 
 D48 applied (R5, R6), after the splits so no comment is rewritten twice: the comment lines that cite a ticket, decision, review or
 PR — 270 in main and 181 in tests at `v0.3.1` — removed, or rewritten to say only what the code cannot; javadoc on the contracts,
@@ -258,11 +263,11 @@ each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's co
 
 ## T7 — Release `v0.4.0` ⬜ (the version, R8)
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6, T8; E10's close (E10-T8's done criteria); Alex's sign-off
+**Type** ops · **Branch** `e11-t7-release` · **Started** 2027-01-01 · **Blocked by** ~~T9, T3, T4, T6~~ — all done; T8; E10's close (E10-T8's done criteria); Alex's sign-off
 
 Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
 three output changes: B37 and B50 (T9, R7), B50's worded from T9's record (PR #49's body; T9's section above), and the third,
-cosmetic — 13 log and exception messages without their trailing citation (T6, Alex 2027-01-01: "strip them"); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
+cosmetic — 13 log and exception messages without their trailing citation (T6, Alex 2027-01-01: "strip them"); the same live checks as `v0.3.0`'s — ~~both keys streaming~~ the live key's markets streaming *(amended 2027-01-01, Alex — D50: production no longer streams on the demo key)*, clean heartbeats,
 the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
 finishes. **Before the production deploy** (added 2027-01-01, Alex; D50 (local is the staging environment; the demo key reserved for
 staging)): `v0.4.0` run locally on the IG demo key.
@@ -274,7 +279,7 @@ checks above passed.
 
 ## T8 — The docs true for E11 ⬜
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T6 *(was T7 — reordered 2027-01-01, Alex)*
+**Type** docs · **Branch** `e11-t8-docs-true` · **Started** 2027-01-01 · **Blocked by** ~~T6~~ — done 2027-01-01 (PR #55) *(was T7 — reordered 2027-01-01, Alex)*
 
 D47: every doc citing the moved code — the Field Manual's code paths, the component specs (`docs/design/architecture/components/`),
 the runbook's and the deploy's paths, CLAUDE.md, the READMEs, the docs site — audited and made true, each fix described by the code it
