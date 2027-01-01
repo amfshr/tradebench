@@ -25,9 +25,10 @@ import dev.amfshr.tradebench.core.domain.Bar1m;
 import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.capture.GapDetector;
-import dev.amfshr.tradebench.marketdata.capture.PostgresObservabilityStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresGapStore;
 import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.events.EventType;
+import dev.amfshr.tradebench.marketdata.events.PostgresEventLog;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 
 /** E1-T6 ③: the heal's view of the record, read back from rows the stream really writes. */
@@ -39,7 +40,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     private static final Instant FAR = Instant.parse("9999-12-31T00:00:00Z"); // the last run's open end
     private static final ObjectMapper MAPPER = new ObjectMapper();
     private PostgresStore stream;
-    private PostgresObservabilityStore events;
+    private PostgresEventLog events;
     private PostgresHealStore heal;
 
     @BeforeEach
@@ -48,7 +49,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
             s.execute("TRUNCATE ticks, bars_1m, service_events, bar_gaps RESTART IDENTITY");
         }
         stream = new PostgresStore(database.dataSource(), "platform", "ig-stream-demo");
-        events = new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-demo", "test-run");
+        events = new PostgresEventLog(database.dataSource(), "platform", "ig-stream-demo", "test-run");
         heal = new PostgresHealStore(database.dataSource(), "platform", "ig-stream-demo", "ig-rest-demo", "test-run");
     }
 
@@ -72,6 +73,30 @@ class PostgresHealStoreTest extends PostgresTestBase {
             r.next();
             assertEquals("ig-rest-demo", r.getString(1), "a healed minute is always told from a streamed one (P8)");
         }
+    }
+
+    @Test
+    void aReHealedMinuteIsUpdatedInPlace() throws Exception {
+        heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
+        OhlcPrices again = new OhlcPrices(new BigDecimal("3"), new BigDecimal("4"), new BigDecimal("3"), new BigDecimal("4"));
+        heal.writeHealed(List.of(new Bar1m(DAX, Instant.parse("2026-10-15T10:01:00Z"), again, again, 7L)));
+
+        try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement();
+             ResultSet r = s.executeQuery("SELECT count(*) OVER (), bid_c, ask_c, ltv FROM bars_1m")) {
+            r.next();
+            assertEquals(1, r.getInt(1), "a heal run again never writes the minute twice");
+            assertEquals(new BigDecimal("4"), r.getBigDecimal(2), "the later heal's bid replaces the earlier's");
+            assertEquals(new BigDecimal("4"), r.getBigDecimal(3), "and its ask");
+            assertEquals(7L, r.getLong(4));
+        }
+    }
+
+    @Test
+    void everyBarOfOneHealIsWritten() {
+        heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z"), bar("2026-10-15T10:02:00Z")));
+
+        assertEquals(Set.of(at("10:01:00"), at("10:02:00")),
+                heal.healedMinutes(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")), "each bar handed in lands");
     }
 
     @Test
@@ -283,7 +308,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     void anotherKeysChildsBootNeverEndsWhatThisOneOwes() {
         // E10-T5, R5: each child its own instance — another key's boot, which lists none of this key's markets, is its own
         boot("2026-10-15T08:00:00Z", DAX);
-        new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-live", "another-run").write(
+        new PostgresEventLog(database.dataSource(), "platform", "ig-stream-live", "another-run").write(
                 ServiceEvent.of(EventType.SERVICE_START, Instant.parse("2026-10-15T12:00:00Z")).withDetail(
                         MAPPER.createObjectNode().put("instance", "another-run").set("markets",
                                 MAPPER.createArrayNode().add(NASDAQ))));
@@ -380,7 +405,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
         PostgresHealStore liveHeal = new PostgresHealStore(database.dataSource(), "platform", "ig-stream-live", "ig-rest-live",
                 "test-run-live");
         liveHeal.writeHealed(List.of(bar("2026-10-15T10:03:00Z")));
-        new PostgresObservabilityStore(database.dataSource(), "platform", "ig-stream-live", "test-run-live")
+        new PostgresGapStore(database.dataSource(), "platform", "ig-stream-live")
                 .record(new GapDetector.Gap(DAX, at("11:00:00"), at("11:02:00"), 3));
 
         assertEquals(Set.of(at("10:00:00"), at("10:01:00")), heal.barMinutes(DAX, at("00:00:00"), at("23:59:00")));
@@ -392,7 +417,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void anOpenGapIsClosedWithItsOutcomeAndAHealFoundGapIsRecordedOnce() throws Exception {
-        events.record(new GapDetector.Gap(DAX, at("10:00:00"), at("10:02:00"), 3));
+        new PostgresGapStore(database.dataSource(), "platform", "ig-stream-demo")
+                .record(new GapDetector.Gap(DAX, at("10:00:00"), at("10:02:00"), 3));
         List<OpenGap> open = heal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
         assertEquals(1, open.size());
 

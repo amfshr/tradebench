@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
 import dev.amfshr.tradebench.marketdata.belt.SweepInbox.Observation;
+import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.Severity;
@@ -68,7 +69,7 @@ final class StreamStatusTracker {
                             .put("hostSlept", reconnect.hostSleptDuring())));
         }
         stuck.onStatus(status.status(), status.monotonicNanos());
-        streaming = ReconnectClassifier.isStreaming(status.status());
+        streaming = ConnectionStatus.isStreaming(status.status());
         feed.onConnection(streaming, status.monotonicNanos()); // down: no verdicts; up: fresh windows
         if (streaming) {
             rebuilding = false;

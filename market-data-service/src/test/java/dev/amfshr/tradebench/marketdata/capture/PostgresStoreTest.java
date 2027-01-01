@@ -162,6 +162,30 @@ class PostgresStoreTest extends PostgresTestBase {
         }
     }
 
+    @Test
+    void everyColumnOfABarLandsAsBound() throws SQLException {
+        sink.write(bar("2026-09-28T07:00:00Z", "24512.0", 321L));
+
+        try (Connection c = database.dataSource().getConnection();
+                Statement s = c.createStatement();
+                ResultSet r = s.executeQuery("SELECT u.name AS usr, so.name AS source, i.epic, b.start_utc,"
+                        + " b.bid_o, b.bid_h, b.bid_l, b.bid_c, b.ask_o, b.ask_h, b.ask_l, b.ask_c, b.ltv FROM bars_1m b"
+                        + " JOIN users u ON u.id = b.user_id JOIN sources so ON so.id = b.source_id"
+                        + " JOIN instruments i ON i.id = b.instrument_id")) {
+            r.next();
+            assertEquals("platform", r.getString("usr"));
+            assertEquals("ig-stream-demo", r.getString("source"));
+            assertEquals(DAX, r.getString("epic"));
+            assertEquals(Instant.parse("2026-09-28T07:00:00Z"),
+                    r.getObject("start_utc", java.time.OffsetDateTime.class).toInstant());
+            assertEquals("24510.5 24514.8 24508.3 24512.0", r.getBigDecimal("bid_o") + " " + r.getBigDecimal("bid_h")
+                    + " " + r.getBigDecimal("bid_l") + " " + r.getBigDecimal("bid_c"), "bid open, high, low, close");
+            assertEquals("24511.7 24516.0 24509.5 24513.2", r.getBigDecimal("ask_o") + " " + r.getBigDecimal("ask_h")
+                    + " " + r.getBigDecimal("ask_l") + " " + r.getBigDecimal("ask_c"), "ask open, high, low, close");
+            assertEquals(321L, r.getLong("ltv"));
+        }
+    }
+
     // Change detector (doctrine 2.3): registration correctness; the id-cache is an
     // optimisation with no observable row effect, so no mutation can kill this via rows.
     @Test

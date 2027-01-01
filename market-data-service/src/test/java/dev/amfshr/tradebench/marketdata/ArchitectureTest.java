@@ -21,8 +21,6 @@ import com.tngtech.archunit.library.dependencies.Slice;
 
 import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
 import dev.amfshr.tradebench.marketdata.belt.MarketTelemetry;
-import dev.amfshr.tradebench.marketdata.belt.ReconnectClassifier;
-import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 
 /** The package boundaries of the collector and the libraries under it, checked on the compiled main classes. */
 @AnalyzeClasses(packages = "dev.amfshr.tradebench", importOptions = ImportOption.DoNotIncludeTests.class)
@@ -47,7 +45,6 @@ class ArchitectureTest {
             .that(named("belt", "capture", "heal", "archive"))
             .should().notDependOnEachOther()
             .ignoreDependency(resideInAPackage("..capture.."), belongToAnyOf(MarketTelemetry.class, BackoffPolicy.class))
-            .ignoreDependency(resideInAPackage("..heal.."), belongToAnyOf(ReconnectClassifier.class, PostgresStore.class))
             .because("each feature reads top to bottom in its own package");
 
     @ArchTest
