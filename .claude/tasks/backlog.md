@@ -410,6 +410,30 @@ exactly half and at the floor of two; nothing changes for up to four markets (th
 
 **Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T6** (comments and names, D48), its small cleanups. An item that would change behaviour (e.g. review 18's exit when the events thread dies) is raised to Alex, not built there — E11 changes output only at E11-T9 (R7).
 
+**Settled at E11-T6 (2027-01-01)** (branch `e11-t6-comments-names`; Alex: "yep i go with your recommendations"). Closed here when
+T6 merges; the text above is kept.
+
+- **Fixed on the branch, no behaviour change:**
+  - 19 (a): `RebuildLadder`'s `streamDown` flag folded into `downReason`.
+  - 19 (b): one `Supervisor.reask(epic)` replaces the two re-ask sites.
+  - 19 (c): `Jdbc.userId` and `Jdbc.sourceId` replace 19 copies of the two SQL texts in seven stores.
+  - 19 (f): documented — `Database.connect`'s socket timeout counts whole seconds; less than a second means none.
+  - Judgment 1 (a), (b): the heartbeat's lock-refused exit and the dead-worker backstop exit static over an exit port, driven by `ApiKeyCaptureExitsTest` (6 tests, mutation-verified).
+- **Moot, with the reason:**
+  - Judgment 1 (c): the lock is a final field, never null; the jsonl sink is retired; a null ping is `Heartbeat`'s own tested contract.
+  - 18 (liveness): the `capture-events` writer is watched; its death is an ERROR line every beat (`Workers`, `ApiKeyCapture`).
+  - 19 (d): the watchdog's session verdict is two fields and time-decayed; `fed()` is gone.
+  - 19 (e): kept by design — ig-client depends on nothing of ours; `PumpTest`'s `NO_SLEEP` deliberately holds the clock still.
+  - 20 (a): the re-ask is measured by the update count taken before the rebuild, not by a stamp.
+  - 20 (g): `rebuild()` returns an `Outcome` now.
+  - 20 (h): the stream catalogue refuses empty and repeated market lists, de-duplicates shared markets and refuses a key with no stream, at boot and on every reconcile (`StreamCatalog`, `StreamReconciler`, `CollectorConfig`).
+  - 16: already moot (above).
+- **Closed as accepted (Alex, 2027-01-01):**
+  - 18, `catch (Throwable)`: the writer's death is already loud every beat.
+  - 20 (e), no severity-aware admission to the event queue: `record()` logs before it writes; no paced path sustains the rate.
+  - 20 (f), `setPerMinute` behind a sleeping `acquire`: practically unreachable at boot.
+- **Moved to B57:** 20 (b), 20 (c), 20 (d).
+
 ## B16 — A session that streams but confirms no subscription should give up
 
 **Captured** 2026-10-11 (while writing Field Manual chapter 11, `docs/field-manual/market-data-service/11-the-belt-end-to-end.md` §7 "Every market rejected" — an E1-T13 follow-up; the premise about what the SDK reports is **unverified**) · **Likely home** E1, a belt follow-up — Alex's call · **Trigger** the first real all-rejected outage (its `connection_status` rows settle what the SDK says), or E1-T7's deploy; not scheduled · **Relates to** the re-review's finding 4 (`.claude/reviews/2026-10-11-belt-re-review.md`) · E1-T13 ② the Supervisor's latent paths (`7167b36`) · chapter 11 §7
@@ -1305,3 +1329,14 @@ noticeably, or the next change to the heal's store (`market-data-service/.../mar
 
 **What:** seen during T4, none changed by it: the heal reads all `service_start` history on every heal; the heal's reads create
 instrument rows; `runs()` resolves an id it does not use.
+
+## B57 — The belt's recorded detail: three small gaps in what its events say
+
+**Captured** 2027-01-01 (E11-T6's B15 re-check) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the
+belt's events or the heartbeat, or the 20 (d) query below · **Relates to** B15 (review 20 (b), (c), (d)) · E11-T6
+
+**What:** from B15, none changed by E11-T6:
+- **20 (b):** `Observation.Subscribed` carries no stamp, so a late confirm from a pair a Retry replaced is credited to the new attempt. Harmful only under a flap that alternates legs.
+- **20 (c):** a re-asked `SUBSCRIPTION_REJECTED`, `CONNECTION_DEAD` or `UNSUBSCRIBE_REFUSED` row names no epic and no detail, because the ladder keeps only the reason. Keep the epic and detail beside it.
+- **20 (d):** the DEAL flag is only taught by a full tick parse (`StreamParsers` needs TIMESTAMP, BID, ASK and DLG_FLAG), so a flag sent with blank prices would never re-teach the stand-down. Its check: one SQL query on the box for a weekend `TICK_SILENT`, or malformed rows, after a `STAND_DOWN_TEACHING`. If there are none, recorded moot by observation.
+- **The heartbeat's two exits** (lock and backstop) print their FATAL line without `CollectorExit`'s restart wording.
