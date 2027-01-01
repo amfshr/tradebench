@@ -22,7 +22,7 @@ public final class Main {
             String instance = System.getenv().getOrDefault("TRADEBENCH_INSTANCE", "collector");
             new ConsoleLog(instance).accept(startFailure(e));
             e.printStackTrace(); // the whole of it on stderr, never exported: a driver's message can carry a URL (G1)
-            System.exit(ApiKeyCapture.exitCodeFor(e));
+            System.exit(CollectorExit.codeFor(e));
         }
     }
 

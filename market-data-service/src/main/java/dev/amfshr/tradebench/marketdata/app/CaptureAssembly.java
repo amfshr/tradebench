@@ -18,24 +18,24 @@ import dev.amfshr.tradebench.ig.session.IgSessions;
 import dev.amfshr.tradebench.ig.stream.IgStreamClient;
 import dev.amfshr.tradebench.ig.stream.StreamTransport;
 import dev.amfshr.tradebench.ig.time.Sleeper;
-import dev.amfshr.tradebench.marketdata.coverage.GapDetector;
+import dev.amfshr.tradebench.marketdata.capture.GapDetector;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.ingest.Buffers;
-import dev.amfshr.tradebench.marketdata.ingest.Pump;
+import dev.amfshr.tradebench.marketdata.capture.Buffers;
+import dev.amfshr.tradebench.marketdata.capture.Pump;
 import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
-import dev.amfshr.tradebench.marketdata.store.BestEffortEventLog;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
-import dev.amfshr.tradebench.marketdata.store.QueuedEventLog;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.events.BestEffortEventLog;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
+import dev.amfshr.tradebench.marketdata.events.QueuedEventLog;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
-import dev.amfshr.tradebench.marketdata.supervise.BackoffPolicy;
-import dev.amfshr.tradebench.marketdata.supervise.HealthProbe;
-import dev.amfshr.tradebench.marketdata.supervise.IgStreamControl;
-import dev.amfshr.tradebench.marketdata.supervise.Supervisor;
-import dev.amfshr.tradebench.marketdata.supervise.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
+import dev.amfshr.tradebench.marketdata.belt.HealthProbe;
+import dev.amfshr.tradebench.marketdata.belt.IgStreamControl;
+import dev.amfshr.tradebench.marketdata.belt.Supervisor;
+import dev.amfshr.tradebench.marketdata.belt.Tuning;
 
 /**
  * The capture pipeline's composition root — queues, pump, stream control, supervisor and health

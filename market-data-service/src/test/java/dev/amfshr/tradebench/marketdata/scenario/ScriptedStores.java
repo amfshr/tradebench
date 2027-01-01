@@ -4,10 +4,10 @@ import java.time.Duration;
 import java.time.Instant;
 
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 import dev.amfshr.tradebench.marketdata.testutil.RecordingEventLog;
 import dev.amfshr.tradebench.marketdata.testutil.RecordingGapStore;
 import dev.amfshr.tradebench.marketdata.testutil.RecordingStatusStore;

@@ -123,10 +123,11 @@ class HealerTest {
         store.owed.add(new Window(at("14:32"), at("16:45")));
         store.everyMinuteHasABarExceptBetween("14:00", "17:59"); // unobserved too: every one of these would be asked
 
-        healer.run(DAX_D);
+        ObjectNode detail = healer.run(DAX_D);
 
         assertEquals(List.of(at("14:32") + "→" + at("16:44")), ig.asked,
                 "the add's own minute first; the removal's minute is not wholly owed, so the last is the one before it");
+        assertEquals(133, detail.get("expected").asInt(), "14:32 to 16:44 owed, not the whole day");
     }
 
     @Test
@@ -301,10 +302,11 @@ class HealerTest {
             store.bars.add(m); // streamed from 14:32; 14:30 and 14:31 missing
         }
 
-        healer.run(DAX_D);
+        ObjectNode detail = healer.run(DAX_D);
 
         assertEquals(List.of(at("14:30") + "→" + at("14:31")), ig.asked,
                 "the first record's own minute onward — never the empty morning before the boot");
+        assertEquals(570, detail.get("expected").asInt(), "14:30 to 23:59, the minutes from the first record");
     }
 
     @Test

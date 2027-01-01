@@ -29,6 +29,10 @@ public record ServiceEvent(
         return new ServiceEvent(type, severity, epic, eventTimeUtc, correlationId, detail);
     }
 
+    public ServiceEvent at(Severity severity) {
+        return new ServiceEvent(type, severity, epic, eventTimeUtc, correlationId, detail);
+    }
+
     public ServiceEvent withDetail(JsonNode detail) {
         return new ServiceEvent(type, severity, epic, eventTimeUtc, correlationId, detail);
     }

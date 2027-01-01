@@ -17,18 +17,20 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 import dev.amfshr.tradebench.marketdata.events.EventType;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.Database;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
-import dev.amfshr.tradebench.marketdata.store.GapStore;
-import dev.amfshr.tradebench.marketdata.store.PersistenceException;
-import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
-import dev.amfshr.tradebench.marketdata.store.PostgresStore;
-import dev.amfshr.tradebench.marketdata.store.StatusStore;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.db.Database;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.GapStore;
+import dev.amfshr.tradebench.marketdata.db.PersistenceException;
+import dev.amfshr.tradebench.marketdata.capture.PostgresGapStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
+import dev.amfshr.tradebench.marketdata.events.PostgresEventLog;
+import dev.amfshr.tradebench.marketdata.events.PostgresStatusStore;
+import dev.amfshr.tradebench.marketdata.events.StatusStore;
 
 /**
- * Acceptance mode (E1-T12): the real {@link PostgresStore} and {@link PostgresObservabilityStore}
- * over a migrated Postgres — the same replay, the production write path, the rows read back as
+ * Acceptance mode (E1-T12): the real {@link PostgresStore}, {@link PostgresEventLog}, {@link PostgresGapStore}
+ * and {@link PostgresStatusStore} over a migrated Postgres — the same replay, the production write path, the rows read back as
  * the observables. Database weather is the scripted stores' to enact; a replay that asks for it
  * here is refused as a harness error, never answered by pretending.
  */
@@ -43,12 +45,16 @@ final class PostgresStores implements Stores {
 
     private final DataSource dataSource;
     private final PostgresStore sink;
-    private final PostgresObservabilityStore observability;
+    private final PostgresEventLog eventLog;
+    private final PostgresGapStore gaps;
+    private final PostgresStatusStore status;
 
     PostgresStores(Database database) {
         this.dataSource = database.dataSource();
         this.sink = new PostgresStore(dataSource, USER, SOURCE);
-        this.observability = new PostgresObservabilityStore(dataSource, USER, SOURCE, INSTANCE);
+        this.eventLog = new PostgresEventLog(dataSource, USER, SOURCE, INSTANCE);
+        this.gaps = new PostgresGapStore(dataSource, USER, SOURCE);
+        this.status = new PostgresStatusStore(dataSource, INSTANCE);
     }
 
     @Override
@@ -58,17 +64,17 @@ final class PostgresStores implements Stores {
 
     @Override
     public EventLog events() {
-        return observability;
+        return eventLog;
     }
 
     @Override
     public GapStore gaps() {
-        return observability;
+        return gaps;
     }
 
     @Override
     public StatusStore status() {
-        return observability;
+        return status;
     }
 
     @Override

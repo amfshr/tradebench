@@ -30,7 +30,7 @@ state.
    lands; never re-litigate silently. Design truth: `docs/design/sessions/` (dated answered
    records) and `docs/design/` (enduring technical specs).
 4. `.claude/ai-framework.md` — **how AI works here**: roles (Claude proposes, Alex rules),
-   guardrails G1–G8, session protocols, directory standard, and the agents/skills inventory.
+   guardrails G1–G9, session protocols, directory standard, and the agents/skills inventory.
 5. For anything IG or engineering-doctrine: `docs/inherited/ig-broker-playbook.md` and
    `docs/inherited/prototype-engineering-playbook.md`. For why a prototype decision does/doesn't
    apply here: `docs/inherited/decisions-triage.md`.
@@ -64,6 +64,9 @@ stands alone) · P8 data collected forever, source-attributed always · P9 fail 
 - Language/stack conventions: `docs/design/tech-notes.md` — Java 25 LTS feature policy,
   **JSpecify `@NullMarked` packages from birth** (D14), BigDecimal-for-prices, dependency
   policy. System shape: `docs/design/architecture/README.md`.
+- **Code standard (G9):** `docs/design/code-standards.md` — javadoc on contracts, inline comments only for what the code
+  can't show, **no ticket or decision references in code**, names that read out of their package, ~300-line classes,
+  packaged by feature with the boundaries tested (D48, D49).
 - **Logs follow D37** (a `WARN `/`ERROR ` tag via `LogLine`, a line per meaningful outcome, no `.env` value in a
   line); metrics through the OpenTelemetry API only (tech-notes §7).
 - Cheap work only on transport callback threads; queue the rest. At-least-once consumers,

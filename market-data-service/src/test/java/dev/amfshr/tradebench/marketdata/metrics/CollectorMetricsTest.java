@@ -31,12 +31,12 @@ import dev.amfshr.tradebench.ig.stream.SealedBarUpdate;
 import dev.amfshr.tradebench.ig.stream.TickUpdate;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.ingest.Buffers;
+import dev.amfshr.tradebench.marketdata.capture.Buffers;
 import dev.amfshr.tradebench.marketdata.jobs.JobRun;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
-import dev.amfshr.tradebench.marketdata.store.CaptureStore;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
+import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
 
 /** What the collector records, read back from an in-memory OpenTelemetry SDK (E1-T16). */
 class CollectorMetricsTest {
@@ -284,6 +284,8 @@ class CollectorMetricsTest {
             assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "WATCHDOG_STALE").put("severity", "WARN")
                     .put("action", action).build()), "a watchdog verdict on the market: " + action);
         }
+        assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "WATCHDOG_STALE").put("severity", "INFO")
+                .put("action", "resubscribe").build()), "the scheduled teaching resubscribe, on the market");
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "BAR_GAP").put("severity", "WARN").build()));
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MALFORMED_UPDATE").put("severity", "WARN").build()),
                 "a malformed update's event, on its market (E10-T1)");

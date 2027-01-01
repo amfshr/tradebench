@@ -45,7 +45,8 @@ the lines compact.
 
 ## Acceptance mode (E1-T12)
 
-The same replay through the real `Pump`, `PostgresStore` and `PostgresObservabilityStore` into a
+The same replay through the real `Pump`, `PostgresStore`, `PostgresEventLog`, `PostgresGapStore` and
+`PostgresStatusStore` into a
 Testcontainers Postgres, the rows read back as the observables (`ScenarioRunner.accept`,
 `ReplayAcceptanceTest`, tag `acceptance`). Excluded from the default `test` run; run it with
 `./gradlew :market-data-service:replayAcceptance`. Database weather (`dbDown`, `dbUp`, …) is the

@@ -333,7 +333,8 @@ round **re-baselines** instead of firing. That is why the tests advance in 5-sec
 freeze and re-baseline, so production's second-by-second cadence has to be modelled.
 
 **Executing the remedy.** The watchdog returns `Remedy` *values*; the shell does them. A
-`RESUBSCRIBE` writes a `WATCHDOG_STALE` event for that epic and calls
+`RESUBSCRIBE` writes a `WATCHDOG_STALE` event for that epic (a WARN, or INFO for the scheduled
+teaching resubscribe, which is housekeeping) and calls
 `stream.resubscribe(epic)` — surgical, one market's PRICE+CHART pair re-subscribed in place
 via the increment-1 handles, the connection and every other market untouched (§3.5). A
 `REBUILD` is the session-shaped remedy and goes through the paced `rebuild()`.

@@ -28,8 +28,8 @@ import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.store.PostgresObservabilityStore;
-import dev.amfshr.tradebench.marketdata.store.PostgresStore;
+import dev.amfshr.tradebench.marketdata.events.PostgresEventLog;
+import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
 /**
@@ -62,7 +62,7 @@ class ExportTradebenchSqlTest extends PostgresTestBase {
                 new OhlcPrices(new BigDecimal("1.1"), new BigDecimal("2.1"), new BigDecimal("0.6"), new BigDecimal("1.6")),
                 null));
         sink.close();
-        PostgresObservabilityStore events = new PostgresObservabilityStore(database.dataSource(),
+        PostgresEventLog events = new PostgresEventLog(database.dataSource(),
                 "platform", "ig-stream-demo", "test-run");
         events.write(statusAt(ANCHOR.minusSeconds(60), "CONNECTED:WS-STREAMING"));
         events.write(statusAt(ANCHOR.plusSeconds(2), "DISCONNECTED:WILL-RETRY"));
@@ -112,7 +112,7 @@ class ExportTradebenchSqlTest extends PostgresTestBase {
         sink.write(new Tick(DAX, close.plusMillis(82), new BigDecimal("24510.7"), new BigDecimal("24511.9")));
         sink.write(new Tick(DAX, close.plusSeconds(60), new BigDecimal("24510.7"), new BigDecimal("24511.9")));
         sink.close();
-        PostgresObservabilityStore events = new PostgresObservabilityStore(database.dataSource(),
+        PostgresEventLog events = new PostgresEventLog(database.dataSource(),
                 "platform", "ig-stream-demo", "test-run");
         events.write(flagAt(close.minusSeconds(10), "DEAL"));
         events.write(flagAt(close.plusMillis(39), "CALL"));

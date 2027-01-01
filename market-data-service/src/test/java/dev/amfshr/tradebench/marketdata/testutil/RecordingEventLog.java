@@ -5,7 +5,7 @@ import java.util.List;
 
 import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
-import dev.amfshr.tradebench.marketdata.store.EventLog;
+import dev.amfshr.tradebench.marketdata.events.EventLog;
 
 /** An {@link EventLog} that keeps every event in order, and can be told Postgres is down. */
 public final class RecordingEventLog implements EventLog {

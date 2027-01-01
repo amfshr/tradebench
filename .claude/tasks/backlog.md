@@ -184,7 +184,7 @@ grows each component or a dedicated docs pass.
 
 **Folded 2026-12-30 into E12** (the docs overhaul — PLANNED, not ruled; Alex, 2026-12-30: "essentially the docs need a major rehaul"): placed at its design session, E12-T1. Closed here when the ticket it lands in merges; the text above is kept.
 
-## B4 — ig-client: a default-assembly convenience (composition-root ergonomics) — folded into E11 (2026-12-30)
+## B4 — ig-client: a default-assembly convenience (composition-root ergonomics) — ~~folded into E11 (2026-12-30)~~ open again (2026-12-31, E11-T1 R9)
 
 **Captured** 2026-10-02 · **Trigger** a 2nd composition root (today only `Main`) · **Relates to** B2, P6, config discipline (G1)
 
@@ -201,7 +201,9 @@ consumer); lands with the 2nd.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled; Alex: "we could pull some relevant backlog items off the board"): proposed home **E11-T5**; its trigger — a second composition root — judged met by the launcher (E10-T5) at the planning, E11-T1 confirms. Closed here when that ticket merges; the text above is kept.
 
-## B5 — ig-client REST: segregate by category as the surface grows — folded into E11 (2026-12-30)
+**Returned 2026-12-31 — open again** (E11-T1, R9 — Alex: "happy with the deferrals, we will do them later at a better time, and not bundle too much into the release"): E11-T5 dropped. No second consumer of `ig-client` exists and `control-service` won't call IG (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`), so the trigger stands as captured. Not scheduled; the text above is kept.
+
+## B5 — ig-client REST: segregate by category as the surface grows — ~~folded into E11 (2026-12-30)~~ open again (2026-12-31, E11-T1 R9)
 
 **Captured** 2026-10-02 · **Trigger** the REST surface + consumers multiply (E6 OMS, backtester, charts) · **Relates to** B2, D22, ISP
 
@@ -215,6 +217,8 @@ role-named-interface / vendor-named-impl pattern. The value is the *category* sp
 interface is no better than the god-class); deferred to multi-consumer, not built speculatively.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T5**, placed at its design session (E11-T1). Closed here when that ticket merges; the text above is kept.
+
+**Returned 2026-12-31 — open again** (E11-T1, R9 — Alex: "happy with the deferrals, we will do them later at a better time, and not bundle too much into the release"): E11-T5 dropped. No second consumer of `ig-client` exists and `control-service` won't call IG (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`), so the trigger stands as captured. Not scheduled; the text above is kept.
 
 ## B6 — Field Manual: clean per-part renumbering + name-based cross-references (the merge pass) — folded into E12 (2026-12-30)
 
@@ -392,7 +396,7 @@ verdict relative: a whole-session rebuild needs at least 2 stale markets and at 
 exactly half and at the floor of two; nothing changes for up to four markets (the PR body). **Not deployed:** it ships in `v0.3.0`
 (E10-T8); production runs `v0.2.5`. The entry stays here, closed, for its evidence.
 
-## B15 — The remaining lows of the belt's re-review: the Tier-2 writer's liveness, small cleanups, the config-shaped lows; the heartbeat's untested lock wiring (E1-T13's doctrine review) — folded into E11 (2026-12-30)
+## B15 — The remaining lows of the belt's re-review: the Tier-2 writer's liveness, small cleanups, the config-shaped lows; the heartbeat's untested lock wiring (E1-T13's doctrine review) — folded into E11 (2026-12-30) — homed in E11-T6 (2026-12-31)
 
 **Captured** 2026-10-11 (the belt's cloud re-review, `.claude/reviews/2026-10-11-belt-re-review.md` — findings 18, 19, 20 (a)–(h), and 16; each verified by trace, none gates E1-T6) · **Likely home** a hygiene slice after E1-T6, or the cloud review of T6 — Alex's call · **Trigger** either; not scheduled · **Relates to** D29 (3) (the Tier-2 writer) · D29 (1) (the stand-down bound rests on the snapshot re-teaching the flag — 20 (d)) · D29 (5) as E1-T13 amends it (16) · D27 (2) · `QueuedEventLog`, `Main`'s heartbeat loop, `Supervisor`, `IgStreamControl`, `Database`, `PostgresStore`/`PostgresObservabilityStore`, `FakeClock`/`FakeSleeper` · config discipline (CLAUDE.md: every CLI/job names its instance before acting) · Field Manual ch. 10 · E1-T13 (`SingleInstanceLock.verify()`, `Main.verifyLock`, `CaptureAssembly`) · E1-T7 (the deploy ticket, where the heartbeat/exit contract is next touched)
 
@@ -403,6 +407,32 @@ exactly half and at the floor of two; nothing changes for up to four markets (th
 - **Review 16 — a subscribe snapshot counts as "data" and closes the D29 (5) ladder (PLAUSIBLE).** `fed()` closes the session ladder on any `lastTickMono` advance, `Buffers.onTick` stamps receipt time regardless of the update's own TIMESTAMP, and the MERGE default (no `isSnapshot()` filter, no `setRequestedSnapshot`) delivers each item's last known values on every (re)subscribe — the very snapshot D29 (1) relies on to re-teach the flag — so a zombie that answers every subscribe with a snapshot and then sends nothing would be rebuilt every ~90s plus the handshake, not every 10 minutes; the 2026-08-04 scar cannot settle it (the prototype never asked the zombie) and the harness's `serverAnswers` never delivers a snapshot. **Moot: E1-T13 ruling 1 merged 2026-10-11 (PR #25)** (`319b52c`, merge `287e14e` — the session ladder is time-decayed; data no longer resets it at all, so there is no data door for the snapshot to open) — noted here so the record shows why no fix was made. If that change were ever reverted the review's fix stands: close the ladder on data-time advance (`lastTickAt` newer than at the verdict), or carry `ItemUpdate.isSnapshot()` through `TickUpdate` and skip only the ladder reset for snapshots.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**; each item re-checked against E10's code first (e.g. 20 (h) names `TRADEBENCH_EPICS`, retired at E10-T3) and fixed or recorded moot with its reason. Closed here when that ticket merges; the text above is kept.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T6** (comments and names, D48), its small cleanups. An item that would change behaviour (e.g. review 18's exit when the events thread dies) is raised to Alex, not built there — E11 changes output only at E11-T9 (R7).
+
+**Settled at E11-T6 (2027-01-01)** (branch `e11-t6-comments-names`; Alex: "yep i go with your recommendations"). Closed here when
+T6 merges; the text above is kept.
+
+- **Fixed on the branch, no behaviour change:**
+  - 19 (a): `RebuildLadder`'s `streamDown` flag folded into `downReason`.
+  - 19 (b): one `Supervisor.reask(epic)` replaces the two re-ask sites.
+  - 19 (c): `Jdbc.userId` and `Jdbc.sourceId` replace 19 copies of the two SQL texts in seven stores.
+  - 19 (f): documented — `Database.connect`'s socket timeout counts whole seconds; less than a second means none.
+  - Judgment 1 (a), (b): the heartbeat's lock-refused exit and the dead-worker backstop exit static over an exit port, driven by `ApiKeyCaptureExitsTest` (6 tests, mutation-verified).
+- **Moot, with the reason:**
+  - Judgment 1 (c): the lock is a final field, never null; the jsonl sink is retired; a null ping is `Heartbeat`'s own tested contract.
+  - 18 (liveness): the `capture-events` writer is watched; its death is an ERROR line every beat (`Workers`, `ApiKeyCapture`).
+  - 19 (d): the watchdog's session verdict is two fields and time-decayed; `fed()` is gone.
+  - 19 (e): kept by design — ig-client depends on nothing of ours; `PumpTest`'s `NO_SLEEP` deliberately holds the clock still.
+  - 20 (a): the re-ask is measured by the update count taken before the rebuild, not by a stamp.
+  - 20 (g): `rebuild()` returns an `Outcome` now.
+  - 20 (h): the stream catalogue refuses empty and repeated market lists, de-duplicates shared markets and refuses a key with no stream, at boot and on every reconcile (`StreamCatalog`, `StreamReconciler`, `CollectorConfig`).
+  - 16: already moot (above).
+- **Closed as accepted (Alex, 2027-01-01):**
+  - 18, `catch (Throwable)`: the writer's death is already loud every beat.
+  - 20 (e), no severity-aware admission to the event queue: `record()` logs before it writes; no paced path sustains the rate.
+  - 20 (f), `setPerMinute` behind a sleeping `acquire`: practically unreachable at boot.
+- **Moved to B57:** 20 (b), 20 (c), 20 (d).
 
 ## B16 — A session that streams but confirms no subscription should give up
 
@@ -438,7 +468,7 @@ ends a market's observation, within each process run, at its first `market_quara
 in `v0.2.2` (2026-12-13 21:26Z); no quarantine occurred at the live check (2026-12-14), so the rule has not yet run on production.
 Two lows from T2's doctrine review follow it: B34, B35. The entry stays here, closed, for its evidence.
 
-## B18 — CI keeps no test reports; an intermittent store test — folded into E11 (2026-12-30)
+## B18 — CI keeps no test reports; an intermittent store test — folded into E11 (2026-12-30) — homed in E11-T2 (2026-12-31)
 
 **Captured** 2026-10-17 (E1-T6's merge — a CI `build` attempt on PR #27's head `19bfebc` failed, then passed on re-run) · **Likely home** a small ops/test ticket in E1, or folded into E1-T7 (the CI lane is next touched there) — Alex's call · **Trigger** now (small), or the next CI failure · **Relates to** `.github/workflows/ci.yml` (the `build` job runs `./gradlew build` and uploads nothing; `replay-acceptance.yml` already uploads its test results — the pattern to copy) · `market-data-service/src/test/java/dev/amfshr/tradebench/marketdata/store/PostgresStoreTest.java` (`aTickHeldBeforeItsBindFailsIsStillRecovered`) · E1-T9 / D28 (the sink's hold-and-retry the test pins) · G5 (a test that can fail or pass for the wrong reason)
 
@@ -449,6 +479,16 @@ cause is **unknown**. Two steps, in order: **(1)** make the CI workflow upload t
 store) from that evidence the next time it fails — not before, since nothing on record says why it failed.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T2**, CI first — a safe base for the large mechanical change. Closed here when that ticket merges; the text above is kept.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2** (CI, small — R11).
+
+**Step (1) done 2026-12-31 — kept open for step (2):** **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`;
+commit `116e594`) — a failed build now uploads its test reports as the `test-reports` artifact (the failure path proven by run
+53027010595, a deliberate red build, then reverted). Its cause is still unknown (nothing captured yet); E11-T2's DoD item was
+**amended** (Alex, 2026-12-31: "go with your recommendations") to *fixed from the first captured failure*. This entry stays open until
+the next failure's report shows the cause and the test (or the store) is fixed from it. **Trigger** the next CI failure of
+`aTickHeldBeforeItsBindFailsIsStillRecovered` — read its `test-reports` artifact first. Since E11-T3 (PR #51) the test lives at
+`market-data-service/src/test/java/dev/amfshr/tradebench/marketdata/capture/PostgresStoreTest.java`.
 
 ## B19 — A CHART snapshot may heal a bar-silent episode
 
@@ -615,7 +655,7 @@ hours are recorded, not coded — `docs/reference/ig-dax-hours.md` (IG runs the 
 becomes **B24**'s evidence. The backup work goes into the "Collector follow-ups after the first month" ticket (cut 2026-11-22 as
 **E1-T17**). The entry stays here, closed, for its evidence.
 
-## B27 — Bump the GitHub Actions to their Node-24 majors — superseded by B42; folded with it into E11 (2026-12-30)
+## B27 — Bump the GitHub Actions to their Node-24 majors — superseded by B42; folded with it into E11 (2026-12-30) — homed in E11-T2 (2026-12-31) — closed 2026-12-31 (E11-T2, PR #50)
 
 **Captured** 2026-10-31 (the E1 close-out — deprecation warnings only today) · **Likely home** a small CI chore, its own PR (workflows are not docs-only) · **Trigger** Alex's call — before GitHub stops running Node-20 actions, or at the next CI change · **Relates to** E1-T1 (CI) · E2-T3 (the Pages and `web` lanes) · E1-T7 (the release workflow) · E1-T12 (the replay-acceptance lane)
 
@@ -627,6 +667,11 @@ Which major of each runs on Node 24 (e.g. `checkout@v5`, `setup-java@v5`) is che
 breaking changes read; the release lane is proven by a dry run before the next tag.
 
 **Superseded by B42 and folded with it 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T2**. Closed here when that ticket merges; the text above is kept.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2**, with B42.
+
+**Closed 2026-12-31:** shipped with **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`; commit `f326b23`),
+with B42 — see B42's closing line, including `setup-gradle` held at v5. The entry is kept, closed, for its evidence.
 
 ## B28 — Capture the two authored IG wire fixtures at the gated demo smoke — folded into E1-T17 (2026-11-22) — closed 2026-11-22 (E1-T17, PR #35)
 
@@ -844,7 +889,7 @@ minutes. **It must not become a calendar:** the learned time only schedules an e
 D35; the one-month review's R5, "the hours recorded, not coded"; `docs/reference/ig-dax-hours.md`). Bars in such a window are
 healed already; only ticks are at stake.
 
-## B37 — Log the teaching resubscribe at INFO, not WARN — folded into E11 (2026-12-30)
+## B37 — Log the teaching resubscribe at INFO, not WARN — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31) — closed 2026-12-31 (E11-T9, PR #49)
 
 **Captured** 2026-12-13 (Alex: "yes add both to the backlog") · **Likely home** — (small; not placed) · **Trigger** Alex's call —
 not cut, not scheduled · **Relates to** D29 · D37 · E1-T16 (the dashboards) · B29 · B36
@@ -856,6 +901,13 @@ as RECONNECT's replayed INFO already does — keep its series pre-registered at 
 the nod chooses. D37's log convention applies. Small.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before `v0.4.0` — it changes an event's severity, so E11-T1 rules which. Closed here when the ticket it lands in merges; the text above is kept.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T9** (R7) — with B50, one small PR before the package move; `v0.4.0`'s notes name the two as its only output changes. The form (INFO for that signal, or an event type of its own) chosen with Alex at the ticket's start.
+
+**Closed 2026-12-31:** shipped with **E11-T9**, **PR #49** (merged by Alex 2026-12-31T20:09:18Z; merge `d6a8ef0`; commit `820bdf6`) —
+the form ruled at the merge (Alex: "go with your recommendations"): INFO for the `STAND_DOWN_TEACHING` signal on the existing event,
+not an event type of its own. Released in `v0.4.0` (E11-T7), whose notes name it as one of the two output changes. The entry is kept,
+closed, for its evidence.
 
 ## B38 — A process's end is lost when its database stops first — a quiet weekend reads as the collector down
 
@@ -931,7 +983,7 @@ ops ticket · **Trigger** Alex's call — not cut, not scheduled · **Relates to
 weekly, via launchd on the Mac — onto the 8 TB drive, with a line in its log per run and a failure that says so; `copy`, never
 `sync`, as now. The home copy is D43's local lake.
 
-## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4` — folded into E11 (2026-12-30)
+## B42 — Bump the GitHub Actions off Node 20 and the deprecated `setup-java@v4` — folded into E11 (2026-12-30) — homed in E11-T2 (2026-12-31) — closed 2026-12-31 (E11-T2, PR #50)
 
 **Captured** 2026-12-15 (the `v0.2.4` release run's annotations; Alex) · **Likely home** a small CI PR · **Trigger** Alex's call — not
 urgent: the actions still run (GitHub forces them onto Node 24) · **Relates to** `.github/workflows/` (ci, release, pages, web-ci) ·
@@ -943,6 +995,14 @@ docker/login-action@v3, docker/setup-buildx-action@v3, gradle/actions/setup-grad
 breaking changes), keep any SHA pins, and let CI prove it on the PR — the release workflow on a throwaway tag or a manual run.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled), with **B27** (superseded by this entry): proposed home **E11-T2**, CI first. Closed here when that ticket merges; the text above is kept.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T2** (CI, small — R11; the pipeline redesign is E13's).
+
+**Closed 2026-12-31:** shipped with **E11-T2**, **PR #50** (merged by Alex 2026-12-31T20:21:14Z; merge `a2cf961`; commit `f326b23`) —
+every action on its Node 24 major; the release lane proven by a dry run (run 53026303429, nothing published). **One held back, ruled
+at the merge** (Alex, 2026-12-31: "go with your recommendations"): `gradle/actions/setup-gradle` **stays at v5** — v6 needs Gradle's
+Terms of Use accepted (its caching moved to a closed-source component; v5 is MIT and already on Node 24). A later bump to v6 is that
+decision, raised to Alex, not a routine major bump. The entry is kept, closed, for its evidence.
 
 ## B43 — The user identity model: an immutable id, a handle, a changeable email
 
@@ -1103,6 +1163,12 @@ carries a docs sweep; git history follows the renames with `git log --follow`.
 
 **Folded 2026-12-30 into E11** — the readable collector, this entry made an epic (PLANNED, not ruled; Alex: "can we also plan the epic where we restructure and clean up the collector"): its design session **E11-T1** (the four parts, the package map, the cautions above), then T3 the packages, T4 the classes, T6 the comments and names; `v0.4.0`, no behaviour change, its *When* as ruled above. Closed here when E11 closes; the text above is kept.
 
+**Ruled 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`; **D48**, **D49**): the hardest parts, Alex — the package loops, the long classes and complex logic, the board-citing comments, the cryptic names; homes **E11-T3** (the packages by feature and the ArchUnit test, D49), **E11-T4** (the six splits), **E11-T6** (comments and names, D48) and **E11-T10** (the code standard as guardrail G9, D48). E11 started 2026-12-31, before E10's close (Alex); its release still waits on E10's close. Its config-folder part (E10-T5's R11) returned to the backlog as **B52** (R9).
+
+**Part 1 (packages) delivered 2026-12-31:** **E11-T3**, **PR #51** (merged by Alex 2026-12-31T20:31:01Z; merge `d21fb27`) — the
+collector packaged by feature, ArchUnit pinning the boundaries; D49 amended at the merge (`78070d9`), the heal's two remaining named
+exceptions E11-T4's to remove. Parts 2–4 (E11-T4, E11-T6) open; this entry closes when E11 closes, as ruled above.
+
 ## B47 — Laptop staging: the collector run on the laptop against the demo key, with a short checklist
 
 **Captured** 2026-12-21 (E10-T5's design nod — noted with it, not a ruling; Alex: "i think we can try using the demo key for both") ·
@@ -1114,6 +1180,8 @@ third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
 **never the production lake** — and a short checklist: boot lines, `CONNECTED:WS-STREAMING`, ticks per market, one in-place add
 and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
 R10).
+
+**Folded 2027-01-01 into E11-T7** by D50 (Alex: local is the staging environment; the demo key reserved for staging): T7's first local run on the demo key, with its runbook, is this item. Closed when T7 merges; the text above is kept.
 
 ## B48 — A fatal-config exit the launcher does not restart — built in E10-T5 (PR #43), 2026-12-21 — closed 2026-12-22 (E10-T5, PR #43)
 
@@ -1162,7 +1230,7 @@ all-or-nothing per day across keys; a migration of the biggest table (rehearse o
 market-day" becomes "drop this day once every key passes".
 
 
-## B50 — The heal's `expected` counts minutes a key did not owe — folded into E11 (2026-12-30)
+## B50 — The heal's `expected` counts minutes a key did not owe — folded into E11 (2026-12-30) — homed in E11-T9 (2026-12-31) — closed 2026-12-31 (E11-T9, PR #49)
 
 **Captured** 2026-12-30 (the first night of `v0.3.0` — the deploy document's `v0.3.1` section, step E) · **Likely home** E11-T6,
 or a small fix before `v0.4.0` — E11-T1 rules which · **Trigger** — (folded at capture) · **Relates to** E10-T4 (the heal's
@@ -1176,6 +1244,13 @@ the owed minutes only, or name the field for what it counts. Small.
 
 **Folded 2026-12-30 into E11** (the readable collector — PLANNED, not ruled): proposed home **E11-T6**, or a small fix before it.
 Closed here when the ticket it lands in merges.
+
+**Homed 2026-12-31 at E11-T1** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`): **E11-T9** (R7) — with B37, one small PR before the package move; `v0.4.0`'s notes name the two as its only output changes.
+
+**Closed 2026-12-31:** shipped with **E11-T9**, **PR #49** (merged by Alex 2026-12-31T20:09:18Z; merge `d6a8ef0`; commit `8390ea3`) —
+`expected` counted over the minutes the key owed. Unchanged on a day a key owed in full; it differs only on a day a market was added or
+removed mid-day, or a day the market's first record falls inside — the wording for `v0.4.0`'s notes (E11-T7). The entry is kept,
+closed, for its evidence.
 
 ## B51 — The AI framework extended: a virtual dev team — component-specialist agents, an epic orchestrator, a testing agent
 
@@ -1206,3 +1281,62 @@ reviews, at what cadence, what agents may do without him) is the design session'
 
 **What exists to build on:** the project agents (`doctrine-reviewer`, `board-steward`, `db-admin`, `seed-pack-librarian`); the
 skills (`/start-ticket`, `/design-session`, `/sanity-lap`); Claude Code's subagents, worktrees and multi-agent workflows.
+
+## B52 — Per-service config folders: `deploy/<service>/` for each service's Dockerfile, entrypoint and env examples — returned from E11 (2026-12-31)
+
+**Captured** 2026-12-21 (E10-T5's nod, R11 — "done with B46, not in T5") · **returned** 2026-12-31 (E11-T1, R9 — Alex: "happy with
+the deferrals, we will do them later at a better time, and not bundle too much into the release") · **Likely home** — (not placed;
+for E13-T1 if a per-component layout earns it) · **Trigger** Alex's call — not scheduled · **Relates to** E10-T5 (the nod's R11) ·
+E11-T3 (its first proposed home, dropped) · E13 (a pipeline and a version per component) · `deploy/` (`deploy.sh`, the compose files,
+`deploy/env/*.example`) · `.github/workflows/release.yml`
+
+**What:** a service's Dockerfile, entrypoint and env examples under `deploy/<service>/` — today's `deploy/env/*.example` split per
+service — with `deploy.sh`, the compose files and the release workflow following the new paths.
+
+**Why returned** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`, R9): a change to the production
+deploy path for little readability gain, so it stays out of E11's release. E13's per-component pipelines and versioning may give it
+a reason of its own — for that session.
+
+## B53 — The instrument id sequence burns a value on every miss
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to
+`InstrumentIds`, or the sequence nearing its `smallint` ceiling · **Relates to** E11-T4 · `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/db/InstrumentIds.java`
+
+**What:** `InstrumentIds.idFor` inserts with `ON CONFLICT` before it selects, so each cache miss burns a sequence value. Production had
+used 217 of 32,767 by 2026-12-31, about 3 a day. The fix: select first, insert only on a miss. Not urgent.
+
+## B54 — The belt's edge cases seen during E11-T4
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the belt
+(`market-data-service/.../marketdata/belt/`), or one of these seen live · **Relates to** E11-T4 (PR #53) · B15
+
+**What:** seen during T4, none changed by it (T4 changed no behaviour): a removed market can be resubscribed by a stale rejection;
+give-up is not honoured inside one change or remedy list; the park fingerprint is compared by `hashCode`; the jitter is re-drawn on
+every pacing check; the severity lint misses `.at(...)`. Each to be checked and fixed or recorded moot.
+
+## B55 — The launcher's edge cases seen during E11-T4
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the launcher
+(`market-data-service/.../marketdata/launcher/`), or one of these seen live · **Relates to** E11-T4 (PR #52) · E10-T5 · B48
+
+**What:** seen during T4, none changed by it: a killed predecessor's successor meets the lock; `health()` blocks during `stopAll`; an
+interrupted hook leaves the lock open; a refused restart drops the crash count. Each to be checked and fixed or recorded moot.
+
+## B56 — The heal's read-path costs
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the heal's run time growing
+noticeably, or the next change to the heal's store (`market-data-service/.../marketdata/heal/`) · **Relates to** E11-T4 (PR #54) · B53
+
+**What:** seen during T4, none changed by it: the heal reads all `service_start` history on every heal; the heal's reads create
+instrument rows; `runs()` resolves an id it does not use.
+
+## B57 — The belt's recorded detail: three small gaps in what its events say
+
+**Captured** 2027-01-01 (E11-T6's B15 re-check) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the
+belt's events or the heartbeat, or the 20 (d) query below · **Relates to** B15 (review 20 (b), (c), (d)) · E11-T6
+
+**What:** from B15, none changed by E11-T6:
+- **20 (b):** `Observation.Subscribed` carries no stamp, so a late confirm from a pair a Retry replaced is credited to the new attempt. Harmful only under a flap that alternates legs.
+- **20 (c):** a re-asked `SUBSCRIPTION_REJECTED`, `CONNECTION_DEAD` or `UNSUBSCRIBE_REFUSED` row names no epic and no detail, because the ladder keeps only the reason. Keep the epic and detail beside it.
+- **20 (d):** the DEAL flag is only taught by a full tick parse (`StreamParsers` needs TIMESTAMP, BID, ASK and DLG_FLAG), so a flag sent with blank prices would never re-teach the stand-down. Its check: one SQL query on the box for a weekend `TICK_SILENT`, or malformed rows, after a `STAND_DOWN_TEACHING`. If there are none, recorded moot by observation.
+- **The heartbeat's two exits** (lock and backstop) print their FATAL line without `CollectorExit`'s restart wording.
