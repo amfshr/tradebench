@@ -34,7 +34,6 @@ final class RebuildLadder {
     // A rebuild whose connect failed leaves no connection to report anything: the sweep asks
     // again, paced, until one connects — and only connected rebuilds count toward the ceiling, so
     // an unreachable broker ends by the budget, the clock, not the count.
-    private boolean streamDown;
     private @Nullable EventType downReason;
     private int rebuildsConnected;
 
@@ -80,13 +79,11 @@ final class RebuildLadder {
 
     /** The rebuild left no connection: {@link #downReason()} asks again for {@code reason}. */
     void onRebuildFailed(EventType reason) {
-        streamDown = true; // no connection to report anything: the sweep asks again, paced
-        downReason = reason;
+        downReason = reason; // no connection to report anything: the sweep asks again, paced
     }
 
     /** The rebuild connected: it counts toward the ceiling. */
     void onRebuildConnected() {
-        streamDown = false;
         downReason = null;
         rebuildsConnected++;
     }
@@ -96,7 +93,6 @@ final class RebuildLadder {
         consecutiveFailures = 0; // streaming resumed — the ladder resets; the next outage's
         lastRebuildMono = Long.MIN_VALUE; // first rebuild restarts the budget clock
         rebuildsConnected = 0;
-        streamDown = false;
         downReason = null;
     }
 
@@ -137,7 +133,7 @@ final class RebuildLadder {
 
     /** Why to rebuild again while the last rebuild left no connection, or null while one is up. */
     @Nullable EventType downReason() {
-        return streamDown ? downReason : null;
+        return downReason;
     }
 
     record PendingRebuild(EventType reason, Instant occurredAt, @Nullable String epic,

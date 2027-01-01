@@ -270,12 +270,17 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
                     .withDetail(MAPPER.createObjectNode()
                             .put("action", "resubscribe")
                             .put("signal", remedy.signal().name())));
-            feed.reasking(remedy.epic());
-            witness.onSubscribeStarted(remedy.epic(), clock.monotonicNanos()); // a fresh pair, a fresh confirm window
-            stream.resubscribe(remedy.epic());
+            reask(remedy.epic());
         } else {
             rebuildOrLatch(EventType.WATCHDOG_STALE, occurredAt, null, null); // backoff-paced session rebuild
         }
+    }
+
+    /** Re-asks for one market's pair in place: a fresh pair, a fresh confirm window. */
+    private void reask(String epic) {
+        feed.reasking(epic);
+        witness.onSubscribeStarted(epic, clock.monotonicNanos());
+        stream.resubscribe(epic);
     }
 
     /** Execute a subscription-failure {@link WitnessQuarantine.Judgment} — the §3.5 blast-radius
@@ -288,9 +293,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             case WitnessQuarantine.Judgment.Retry(String epic) -> {
                 log.accept(LogLine.warn("belt RETRY " + epic + " — re-asking for the pair in place after its "
                         + error.kind() + " leg was rejected (" + error.code() + ")"));
-                witness.onSubscribeStarted(epic, clock.monotonicNanos());
-                feed.reasking(epic);
-                stream.resubscribe(epic); // surgical re-attempt of the failing pair
+                reask(epic); // surgical re-attempt of the failing pair
             }
             case WitnessQuarantine.Judgment.Wait() -> heldVerdicts.put(error.epic(), error);
             case WitnessQuarantine.Judgment.Ignored _ -> {
