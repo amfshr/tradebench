@@ -10,7 +10,7 @@ import dev.amfshr.tradebench.marketdata.events.StatusStore;
 /**
  * The stores a run writes through: the scripted fakes the policy scenarios drive (database weather
  * on cue, every write remembered), or a real Postgres in acceptance mode (E1-T12) — the same
- * replay, the real {@code PostgresStore} and observability store, the rows read back as the
+ * replay, the real {@code PostgresStore} and event, gap and status stores, the rows read back as the
  * observables. The runner never knows which.
  */
 interface Stores {

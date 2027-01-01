@@ -12,8 +12,8 @@ import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 
 import dev.amfshr.tradebench.core.domain.Bar1m;
-import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.domain.Tick;
+import dev.amfshr.tradebench.marketdata.db.BarUpsert;
 import dev.amfshr.tradebench.marketdata.db.InstrumentIds;
 import dev.amfshr.tradebench.marketdata.db.Jdbc;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
@@ -30,7 +30,7 @@ import dev.amfshr.tradebench.marketdata.db.PersistenceException;
  * failure every write and flush is <b>refused</b> until {@code recover()}: the driver drops its
  * batch on a failed {@code executeBatch}, so a retry on the same statement would send nothing and
  * acknowledge everything. Market data only (decision #1)
- * — service events and bar gaps go to the observability store, never here. Single-threaded by
+ * — service events and bar gaps go to their own stores, never here. Single-threaded by
  * contract: only the pump calls a sink.
  */
 public final class PostgresStore implements CaptureStore {
@@ -41,16 +41,6 @@ public final class PostgresStore implements CaptureStore {
             INSERT INTO ticks (user_id, source_id, instrument_id, ts_utc, bid, ask)
             VALUES (?, ?, ?, ?, ?, ?)
             ON CONFLICT ON CONSTRAINT ticks_dedupe DO NOTHING""";
-    private static final String UPSERT_BAR = """
-            INSERT INTO bars_1m (user_id, source_id, instrument_id, start_utc,
-                bid_o, bid_h, bid_l, bid_c, ask_o, ask_h, ask_l, ask_c, ltv)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ON CONFLICT (user_id, source_id, instrument_id, start_utc) DO UPDATE SET
-                bid_o = EXCLUDED.bid_o, bid_h = EXCLUDED.bid_h,
-                bid_l = EXCLUDED.bid_l, bid_c = EXCLUDED.bid_c,
-                ask_o = EXCLUDED.ask_o, ask_h = EXCLUDED.ask_h,
-                ask_l = EXCLUDED.ask_l, ask_c = EXCLUDED.ask_c,
-                ltv = EXCLUDED.ltv""";
 
     private final DataSource dataSource;
     private final short userId;
@@ -71,7 +61,7 @@ public final class PostgresStore implements CaptureStore {
             this.sourceId = Jdbc.lookupId(connection, "SELECT id FROM sources WHERE name = ?",
                     sourceName, "source");
             this.tickInsert = connection.prepareStatement(INSERT_TICK);
-            this.barUpsert = connection.prepareStatement(UPSERT_BAR);
+            this.barUpsert = connection.prepareStatement(BarUpsert.SQL);
         } catch (SQLException e) {
             throw new PersistenceException("PostgresStore initialisation failed", e);
         }
@@ -97,17 +87,7 @@ public final class PostgresStore implements CaptureStore {
     public void write(Bar1m bar) {
         refuseIfBroken();
         try {
-            barUpsert.setShort(1, userId);
-            barUpsert.setShort(2, sourceId);
-            barUpsert.setShort(3, instruments.idFor(connection, bar.epic()));
-            barUpsert.setObject(4, Jdbc.utc(bar.startUtc()));
-            setOhlc(barUpsert, 5, bar.bid());
-            setOhlc(barUpsert, 9, bar.ask());
-            if (bar.lastTradedVolume() != null) {
-                barUpsert.setLong(13, bar.lastTradedVolume());
-            } else {
-                barUpsert.setNull(13, java.sql.Types.BIGINT);
-            }
+            BarUpsert.bind(barUpsert, userId, sourceId, instruments.idFor(connection, bar.epic()), bar);
             barUpsert.executeUpdate();
         } catch (SQLException e) {
             brokenBy = e;
@@ -139,7 +119,7 @@ public final class PostgresStore implements CaptureStore {
         try {
             fresh = dataSource.getConnection();
             freshTicks = fresh.prepareStatement(INSERT_TICK);
-            freshBars = fresh.prepareStatement(UPSERT_BAR);
+            freshBars = fresh.prepareStatement(BarUpsert.SQL);
             for (Tick held : pending) {
                 bind(freshTicks, fresh, held);
                 freshTicks.addBatch();
@@ -199,13 +179,5 @@ public final class PostgresStore implements CaptureStore {
                 }
             }
         }
-    }
-
-    private static void setOhlc(PreparedStatement statement, int firstIndex, OhlcPrices prices)
-            throws SQLException {
-        statement.setBigDecimal(firstIndex, prices.open());
-        statement.setBigDecimal(firstIndex + 1, prices.high());
-        statement.setBigDecimal(firstIndex + 2, prices.low());
-        statement.setBigDecimal(firstIndex + 3, prices.close());
     }
 }

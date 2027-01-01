@@ -2,6 +2,8 @@ package dev.amfshr.tradebench.marketdata.belt;
 
 import org.jspecify.annotations.Nullable;
 
+import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
+
 /**
  * The 2h56m scar (§3.3): a client hanging in a {@code DISCONNECTED:*} substate trips no
  * disconnect handler and the SDK has given up. Measure time-not-streaming on the monotonic clock —
@@ -35,7 +37,7 @@ public final class StuckSubstateEscalator {
     }
 
     public void onStatus(String status, long monotonicNanos) {
-        if (ReconnectClassifier.isStreaming(status) || ReconnectClassifier.isTerminal(status)) {
+        if (ConnectionStatus.isStreaming(status) || ReconnectClassifier.isTerminal(status)) {
             reset();
             return;
         }
