@@ -4,9 +4,9 @@ import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Consumer;
 
 /**
- * Tier 2 by ruling (D27): a write the log refuses is counted and logged, never thrown — the
+ * Tier 2: a write the log refuses is counted and logged, never thrown — the
  * product plane never halts, and no sweep dies, to protect a breadcrumb. The one place that
- * policy lives (E1-T10 #26); a producer that takes this type cannot be handed a throwing log.
+ * policy lives; a producer that takes this type cannot be handed a throwing log.
  * One per producer, so the heartbeat can say whose writes failed.
  */
 public final class BestEffortEventLog implements EventLog {

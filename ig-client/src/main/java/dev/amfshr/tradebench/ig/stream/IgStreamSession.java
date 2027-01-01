@@ -4,7 +4,7 @@ import java.util.List;
 
 /**
  * One authenticated stream connection. Exposes IG's subscriptions as separate capabilities
- * — which to combine (e.g. E1's PRICE+CHART pair per market) is the consumer's policy, not
+ * — which to combine (e.g. the collector's PRICE+CHART pair per market) is the consumer's policy, not
  * this client's. Obtained from {@link IgStreamClient#connect}.
  */
 public final class IgStreamSession implements AutoCloseable {

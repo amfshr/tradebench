@@ -21,7 +21,7 @@ import dev.amfshr.tradebench.ig.http.HttpResult;
 import dev.amfshr.tradebench.ig.http.JdkHttpTransport;
 
 /**
- * E1-T17 (B28): capture the real wire for the two responses the fixtures only knew from the docs — the login (its
+ * Captures the real wire for the two responses the fixtures only knew from the docs — the login (its
  * {@code timezoneOffset}) and {@code GET /operations/application} (the pacer's discovery). One login, one read. The
  * raw bodies land in build/wire-capture/ (gitignored, never committed): they hold the account's ids and the API key,
  * so this prints only status codes, and the committed fixtures are made synthetic from them. Gated like the smoke:

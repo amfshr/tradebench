@@ -1,7 +1,7 @@
 package dev.amfshr.tradebench.marketdata.events;
 
 /**
- * A console line's level, carried in its text (E1-T16): {@code WARN …} and {@code ERROR …} lead the line,
+ * A console line's level, carried in its text: {@code WARN …} and {@code ERROR …} lead the line,
  * and a {@code FATAL…} line is an error by its own word. Every producer keeps its plain
  * {@code Consumer<String>}; {@code Main} reads the level back and logs at it, so Grafana can filter by level.
  * An untagged line is INFO.

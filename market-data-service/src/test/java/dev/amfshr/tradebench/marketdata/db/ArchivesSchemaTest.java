@@ -12,7 +12,7 @@ import java.sql.Statement;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The archive manifest's contract (D25 R6, E1-T6): one object per market-day per kind; a dump is no market's. */
+/** The archive manifest's contract: one object per market-day per kind; a dump is no market's. */
 class ArchivesSchemaTest extends PostgresTestBase {
 
     private static final String SHA = "a".repeat(64);

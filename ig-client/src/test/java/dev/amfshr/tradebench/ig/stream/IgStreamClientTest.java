@@ -66,7 +66,7 @@ class IgStreamClientTest {
     }
 
     @Test
-    void connectsWithTheSessionsEndpointAccountAndTokenPassword() {
+    void connectsWithEndpointAccountAndTokenPassword() {
         assertEquals("https://demo-apd.marketdatasystems.com", fake.last().serverAddress);
         assertEquals("AB12CE", fake.last().user);
         assertEquals("CST-cstA|XST-xstA", fake.last().password);
@@ -163,7 +163,7 @@ class IgStreamClientTest {
     }
 
     @Test
-    void unsubscribeDropsJustThatSubscriptionLeavingTheRestAndTheConnection() {
+    void unsubscribeDropsOnlyThatSubscription() {
         streamSession.unsubscribe(priceHandle);
 
         assertEquals(List.of(chartHandle), fake.last().active); // only the price subscription is gone

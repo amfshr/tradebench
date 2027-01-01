@@ -24,7 +24,7 @@ import dev.amfshr.tradebench.marketdata.jobs.JobRun;
 import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 
-/** The daily jobs' metrics, read from each run as it is stored (E1-T16). */
+/** The daily jobs' metrics, read from each run as it is stored. */
 class JobMetricsTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -79,7 +79,7 @@ class JobMetricsTest {
 
     @Test
     void everyJobAndHealSeriesTheDashboardsReadStartsAtZero() {
-        // B29: increase() cannot see a series' first value — the first heal after a restart once read as nothing
+        // increase() cannot see a series' first value — the first heal after a restart would read as nothing
         Collection<MetricData> all = reader.collectAllMetrics();
         var runs = metric(all, CollectorMetrics.JOB_RUNS).getLongSumData().getPoints();
         for (String job : List.of("heal", "archive")) {
@@ -144,8 +144,8 @@ class JobMetricsTest {
     }
 
     @Test
-    void aHealThatFailedPartWayStillCountsItsSpendButClaimsNothingItCannotKnow() {
-        // the review's finding 6: a heal stopped by the allowance reserve had spent 3 points; the panel must say so
+    void partWayHealCountsOnlyWhatItKnows() {
+        // a heal stopped by the allowance reserve had spent 3 points; the panel must say so
         store.record(new JobRun("heal", DAY, T0, T0, false,
                 "{\"healedMinutes\":3,\"pointsSpent\":3,\"allowanceRemaining\":1999,\"error\":\"allowance too low\"}"));
 
@@ -172,8 +172,8 @@ class JobMetricsTest {
     }
 
     @Test
-    void aMarketAddedOnTheRunningKeyStartsItsJobSeriesAtZero() {
-        // E10-T4, B29's rule: the added market's first heal must not be lost to increase()
+    void anAddedMarketStartsItsJobSeriesAtZero() {
+        // the added market's first heal must not be lost to increase()
         JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test-added"),
                 "platform", "ig-stream-demo", "platform-demo", List.of(DAX), List.of("heal"));
 

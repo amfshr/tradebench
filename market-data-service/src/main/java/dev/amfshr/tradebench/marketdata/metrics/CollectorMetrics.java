@@ -29,12 +29,12 @@ import dev.amfshr.tradebench.marketdata.belt.MarketTelemetry;
 import dev.amfshr.tradebench.marketdata.belt.MarketTelemetry.MarketCounts;
 
 /**
- * The collector's capture metrics (E1-T16, the nod of 2026-10-30), through the OpenTelemetry API: the
+ * The collector's capture metrics, through the OpenTelemetry API: the
  * agent supplies the SDK in production; without it the API is a no-op. The names below are a contract
  * with the dashboards in {@code deploy/grafana/} — Grafana sees them translated, {@code .} to {@code _},
  * counters suffixed {@code _total}, seconds {@code _seconds}. Counts and ages are read at export from the
  * ingest buffer's own telemetry, so the hot path gains nothing; the tick-gap histogram alone records on
- * the LS thread, one cheap call per tick that is news. Every series carries user, source and key (E10-T6), and market
+ * the LS thread, one cheap call per tick that is news. Every series carries user, source and key, and market
  * where it is a market's.
  */
 public final class CollectorMetrics {
@@ -55,7 +55,7 @@ public final class CollectorMetrics {
     public static final String HEAL_MINUTES = "tradebench.heal.minutes";
     public static final String HEAL_POINTS_SPENT = "tradebench.heal.points_spent";
     public static final String IG_ALLOWANCE_REMAINING = "tradebench.ig.allowance.remaining";
-    /** Seconds; from a busy second's ticks to a five-minute silence (B24's question is the tail). */
+    /** Seconds; from a busy second's ticks to a five-minute silence (the tail is the question). */
     public static final List<Double> TICK_GAP_BUCKETS =
             List.of(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0);
 
@@ -66,7 +66,7 @@ public final class CollectorMetrics {
     public static final AttributeKey<String> MARKET = stringKey("market");
     public static final AttributeKey<String> USER = stringKey("user");
     public static final AttributeKey<String> SOURCE = stringKey("source");
-    /** The IG key whose process this is (E10-T6): one key, one process, so it adds no series — the lookup's handle. */
+    /** The IG key whose process this is: one key, one process, so it adds no series — the lookup's handle. */
     public static final AttributeKey<String> KEY = stringKey("key");
     public static final AttributeKey<String> TYPE = stringKey("type");
     public static final AttributeKey<String> SEVERITY = stringKey("severity");
@@ -107,7 +107,7 @@ public final class CollectorMetrics {
         byMarket.values().forEach(this::startMarketAtZero);
     }
 
-    /** A market added to the running key (E10-T4): its series exist at 0 before its first count (B29). */
+    /** A market added to the running key: its series exist at 0 before its first count. */
     public void register(String epic) {
         Attributes market = dimensions.toBuilder().put(MARKET, epic).build();
         if (byMarket.putIfAbsent(epic, market) == null) {
@@ -122,7 +122,7 @@ public final class CollectorMetrics {
     }
 
     /**
-     * Every counter series the dashboards read exists from the start, at 0 (E1-T17, B29): Prometheus's
+     * Every counter series the dashboards read exists from the start, at 0: Prometheus's
      * {@code increase()} cannot see a series' first value, so a series born holding 1 would lose that count.
      * An event's series is its type at the severity it is recorded at — the type's own, RECONNECT's replayed INFO
      * and the watchdog's scheduled teaching resubscribe at INFO too — without a market and for each watched one; a

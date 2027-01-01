@@ -21,7 +21,7 @@ class LoginRateGateTest {
     }
 
     @Test
-    void secondLoginInsideTheWindowSleepsExactlyTheRemainder() throws InterruptedException {
+    void secondLoginInWindowSleepsExactlyTheRemainder() throws InterruptedException {
         FakeTime time = new FakeTime();
         LoginRateGate gate = new LoginRateGate(time.clock(), time.sleeper());
         gate.awaitLoginTurn();

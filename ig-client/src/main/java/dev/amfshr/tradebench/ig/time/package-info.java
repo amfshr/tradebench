@@ -1,4 +1,4 @@
-/** Injectable time seams. Null-marked: everything is non-null unless annotated @Nullable (D14). */
+/** Injectable time seams. Null-marked: everything is non-null unless annotated @Nullable. */
 @NullMarked
 package dev.amfshr.tradebench.ig.time;
 

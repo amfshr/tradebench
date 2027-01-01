@@ -14,7 +14,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
 
 /**
- * The drift gate (triage D23): the live schema (Flyway applied to a fresh Postgres) must
+ * The drift gate: the live schema (Flyway applied to a fresh Postgres) must
  * byte-match the committed snapshot. On failure the actual render is written to
  * build/schema-actual.sql — inspect the diff, and only if the change is intended copy it
  * over src/test/resources/schema/expected-schema.sql.

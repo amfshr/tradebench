@@ -27,8 +27,8 @@ import dev.amfshr.tradebench.ig.http.HttpTransport;
 import dev.amfshr.tradebench.ig.session.IgSession;
 
 /**
- * The REST endpoints E1 needs: market details (dealing-rules snapshot) and historical prices
- * (T6's heal path) on v3, and the account's real request budget on v1. Methods take the {@link IgSession} explicitly — retry/rebuild
+ * The REST endpoints the collector needs: market details (dealing-rules snapshot) and historical prices
+ * (the heal's path) on v3, and the account's real request budget on v1. Methods take the {@link IgSession} explicitly — retry/rebuild
  * policy belongs to the caller's supervisor, never to the wire layer.
  */
 public final class IgRestClient {
@@ -43,7 +43,7 @@ public final class IgRestClient {
     private final IgEnvironment environment;
     private final IgCredentials credentials;
     private final RequestPacer pacer;
-    // Exact decimals off the wire (triage D36): floats parse as BigDecimal, not double, and
+    // Exact decimals off the wire: floats parse as BigDecimal, not double, and
     // the wire's scale is kept (default Jackson strips "8.0" to "8").
     private final ObjectMapper mapper = new ObjectMapper()
             .enable(DeserializationFeature.USE_BIG_DECIMAL_FOR_FLOATS)
@@ -101,8 +101,8 @@ public final class IgRestClient {
 
     /**
      * Every {@code MINUTE} candle from {@code fromUtc} to {@code toUtc}, both inclusive — the heal's
-     * gap-sized request (E1-T6). IG reads {@code from}/{@code to} in the account's zone, not UTC
-     * (captured 2026-10-16: asked 08:00–08:10 on a UTC+1 account, served 07:00–07:10Z), so the
+     * gap-sized request. IG reads {@code from}/{@code to} in the account's zone, not UTC
+     * (asked 08:00–08:10 on a UTC+1 account, it serves 07:00–07:10Z), so the
      * window is sent shifted by the session's offset; and since that offset is IG's word at login,
      * every returned candle is checked against the UTC window asked for — one outside it means IG
      * read the window in another zone, and the call fails loud rather than heal the wrong minutes.
@@ -206,7 +206,7 @@ public final class IgRestClient {
                         + " account-timezone snapshotTime (broker playbook §4.2)");
     }
 
-    /** Every bid and ask of the four points null — IG's empty minute (captured 2026-11-26). Only that shape. */
+    /** Every bid and ask of the four points null — IG's empty minute. Only that shape. */
     private static boolean priceless(JsonNode candle) {
         for (String point : PRICE_POINTS) {
             if (candle.path(point).hasNonNull("bid") || candle.path(point).hasNonNull("ask")) {

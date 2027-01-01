@@ -7,7 +7,7 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 /**
- * The real transport: JDK HttpClient (build plan §2 — zero framework deps in this module).
+ * The real transport: JDK HttpClient (zero framework deps in this module).
  *
  * <p>Timeouts are injectable: the values here are <em>library defaults</em>, and the
  * composing application owns the policy — including any resilience decoration (retries,

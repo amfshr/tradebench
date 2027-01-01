@@ -2,7 +2,7 @@ package dev.amfshr.tradebench.marketdata.events;
 
 import java.util.Locale;
 
-/** The grouping the console filters and rolls up by (D25); each {@link EventType} carries one. */
+/** The grouping the console filters and rolls up by; each {@link EventType} carries one. */
 public enum EventCategory {
     LIFECYCLE,
     RESILIENCE,

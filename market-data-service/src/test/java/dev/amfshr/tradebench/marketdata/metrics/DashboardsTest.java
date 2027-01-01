@@ -22,12 +22,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 
 /**
- * The dashboards in deploy/grafana/ against the metric contract (E1-T16): every {@code tradebench_*} series
+ * The dashboards in deploy/grafana/ against the metric contract: every {@code tradebench_*} series
  * a panel queries is one the collector emits, under the name Grafana Cloud stores it by — OpenTelemetry's
  * Prometheus translation: dots to underscores, a unit suffix ({@code s} → {@code _seconds}, {@code min} →
  * {@code _minutes} unless the name already says it, braced units none), {@code _total} on a counter,
  * {@code _bucket}/{@code _sum}/{@code _count} on a histogram. The table below is that translation done by
- * hand from the nod's metric set — not derived from the code, so a renamed metric fails here first.
+ * hand from the agreed metric set — not derived from the code, so a renamed metric fails here first.
  */
 class DashboardsTest {
 
@@ -85,7 +85,7 @@ class DashboardsTest {
             titles.add(d.get("title").asText());
             assertTrue(d.get("uid").asText().startsWith("tradebench-"), f + ": a stable uid, so a push updates it in place");
         }
-        // E10-T6, R3: the overview and the lookup (the domain dashboard reworked), operations kept as the drill-down
+        // the overview and the lookup, operations kept as the drill-down
         assertEquals(List.of("Collector — lookup", "Collector — operations", "Collector — overview"), titles);
     }
 
@@ -133,7 +133,7 @@ class DashboardsTest {
     }
 
     @Test
-    void theDashboardsNameNoDataSourceAndNoInstanceOfTheirOwn() throws IOException {
+    void dashboardsNameNoDataSourceNorInstance() throws IOException {
         for (Path f : dashboards()) {
             String text = Files.readString(f);
             JsonNode d = MAPPER.readTree(text);
@@ -160,8 +160,8 @@ class DashboardsTest {
     }
 
     @Test
-    void eachDataSourceVariablePicksItsSourceByNameNotByAlphabet() throws IOException {
-        // live 2026-10-31: with no saved value, ${logs} took the first Loki source A–Z, the stack's alert history
+    void dataSourceVariablesPickByNameNotAlphabet() throws IOException {
+        // with no saved value, ${logs} takes the first Loki source A–Z, the stack's alert history
         for (Path f : dashboards()) {
             for (JsonNode v : MAPPER.readTree(f.toFile()).path("templating").path("list")) {
                 if (v.path("type").asText().equals("datasource")) {
@@ -174,7 +174,7 @@ class DashboardsTest {
 
     @Test
     void aLevelFilterReadsJavaLoggingsNamesForErrorsToo() throws IOException {
-        // live 2026-11-22: Loki turns JUL's WARNING into "warn" but keeps SEVERE as it is — "warn|error" missed every ERROR line
+        // Loki turns JUL's WARNING into "warn" but keeps SEVERE as it is — "warn|error" misses every ERROR line
         for (Path f : dashboards()) {
             for (String expr : expressions(MAPPER.readTree(f.toFile()))) {
                 Matcher m = Pattern.compile("detected_level=~\"([^\"]*)\"").matcher(expr);
@@ -191,7 +191,7 @@ class DashboardsTest {
 
     @Test
     void aStatPanelReadsZeroNotNoDataWhenNothingHappened() throws IOException {
-        // live 2026-10-31: no ERROR event has ever happened, so its series does not exist and a bare sum is empty
+        // while no ERROR event has happened its series does not exist, and a bare sum is empty
         for (Path f : dashboards()) {
             for (JsonNode panel : MAPPER.readTree(f.toFile()).path("panels")) {
                 if (panel.path("type").asText().equals("stat")) {
@@ -210,7 +210,7 @@ class DashboardsTest {
 
     @Test
     void aLookupTrendKeepsKeysAndMarketsApart() throws IOException {
-        // E10-T2: two markets' tick gaps summed make one meaningless distribution; E10-T6: so do two keys' — the demo and
+        // two markets' tick gaps summed make one meaningless distribution; so do two keys' — the demo and
         // the live key may capture the same market. The history points are a key's budget, so kept apart by key alone.
         // The heatmap's buckets are its axis; it reads whichever keys and markets are picked.
         Pattern byMarket = Pattern.compile("\\bby \\([^)]*\\bmarket\\b[^)]*\\)");
@@ -233,8 +233,8 @@ class DashboardsTest {
     }
 
     @Test
-    void everyLookupQueryFiltersByItsUserAndKeyAndAMarketsSeriesByItsMarket() throws IOException {
-        // E10-T6, R6: a query that ignores a variable shows every key's data under the one picked
+    void everyLookupQueryFiltersByUserKeyAndMarket() throws IOException {
+        // a query that ignores a variable shows every key's data under the one picked
         int checked = 0;
         for (String expr : expressions(MAPPER.readTree(DIR.resolve("collector-lookup.json").toFile()))) {
             if (expr.startsWith("label_values(") || Set.of("prometheus", "loki").contains(expr)) {
@@ -254,7 +254,7 @@ class DashboardsTest {
 
     @Test
     void everyOperationsQueryReadsOnlyTheProcessesPicked() throws IOException {
-        // E10-T6: from v0.3.0 the box runs the launcher and a collector a key — a log panel without the instance filter
+        // the box runs the launcher and a collector a key — a log panel without the instance filter
         // shows every process's lines under the one picked
         int checked = 0;
         for (String expr : expressions(MAPPER.readTree(DIR.resolve("collector-operations.json").toFile()))) {
@@ -269,8 +269,8 @@ class DashboardsTest {
     }
 
     @Test
-    void aLaunchersStateIsReadByTheNamesItReportsAndTheTableReadsOnlyTheStateAKeyIsIn() throws IOException {
-        // the T6 review's finding 4: the code's side of the state contract is pinned in LauncherMetricsTest; this is the
+    void launcherStatesAreReadByTheirReportedNames() throws IOException {
+        // the code's side of the state contract is pinned in LauncherMetricsTest; this is the
         // dashboards' — "runing" would read 0 keys running for ever, and the table without "== 1" six rows a key
         Set<String> states = Set.of("running", "backing_off", "parked", "refused", "stopped", "stopping");
         Pattern stateMatcher = Pattern.compile("\\bstate\\s*(=~|!~|!=|=)\\s*\"([^\"]*)\"");
@@ -283,7 +283,8 @@ class DashboardsTest {
                     matchers++;
                 }
                 if (expr.contains("by (key, state)")) {
-                    assertTrue(expr.contains("tradebench_launcher_children == 1"), f.getFileName() + ": " + expr);
+                    assertTrue(expr.contains("tradebench_launcher_children == 1"),
+                            f.getFileName() + ": the table reads only the state a key is in: " + expr);
                 }
             }
         }
@@ -292,7 +293,7 @@ class DashboardsTest {
 
     @Test
     void anOverviewChartOrTableOverKeysKeepsThemApart() throws IOException {
-        // E10-T6, R3: the overview is one row a key — a chart or table summed across keys hides the one that is down.
+        // the overview is one row a key — a chart or table summed across keys hides the one that is down.
         // Its stats are the launcher's totals; the heap is a process's, by instance.
         int checked = 0;
         for (JsonNode panel : MAPPER.readTree(DIR.resolve("collector-overview.json").toFile()).path("panels")) {

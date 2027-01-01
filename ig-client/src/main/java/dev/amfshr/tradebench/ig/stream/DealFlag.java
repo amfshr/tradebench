@@ -3,7 +3,7 @@ package dev.amfshr.tradebench.ig.stream;
 import java.util.Set;
 
 /**
- * IG's market-state flag ({@code DLG_FLAG}) read one way everywhere (E1-T15, ruled 2026-10-18): the
+ * IG's market-state flag ({@code DLG_FLAG}) read one way everywhere: the
  * belt stands down and the heal counts a minute closed by the same word. Dealing means prices are
  * live — {@code DEAL}, and {@code DEALNOEDIT} and {@code CLOSINGSONLY}, under which they still stream.
  * Every other known flag is not dealing. A flag IG has never been seen to send counts as dealing,

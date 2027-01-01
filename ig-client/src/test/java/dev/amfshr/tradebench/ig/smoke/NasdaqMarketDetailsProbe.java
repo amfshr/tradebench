@@ -27,13 +27,13 @@ import dev.amfshr.tradebench.ig.session.LoginRateGate;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 
 /**
- * E10-T2: before NASDAQ streams beside the DAX, read it off IG demo — that the epic exists there, its opening hours
- * (null for the DAX, 2026-10-16), its status and dealing rules, and that its minute history answers (the heal's
+ * Reads NASDAQ off IG demo before it streams beside the DAX — that the epic exists there, its opening hours
+ * (null for the DAX), its status and dealing rules, and that its minute history answers (the heal's
  * source). One login, the market's details, and the last five minute candles (five points of the week's 10,000). The
  * raw bodies land in build/wire-capture/ (gitignored; market data only). Gated like the smoke: IG_SMOKE=1 and
- * IG_DEMO_* set — scripts/ig-demo-probe.sh NasdaqMarketDetailsProbe. Run 2026-12-13 (a Sunday, before the open):
+ * IG_DEMO_* set — scripts/ig-demo-probe.sh NasdaqMarketDetailsProbe. Run on a Sunday before the open, it read:
  * 200, "US Tech 100", INDICES, USD, streaming prices available; {@code openingHours} null, as the DAX's; status
- * EDITS_ONLY; the minute history answered, its last candle Friday 2026-12-11 22:00Z (volume 0) — the US close.
+ * EDITS_ONLY; the minute history answered, its last candle the Friday's 22:00Z (volume 0) — the US close.
  */
 @Tag("ig-demo")
 class NasdaqMarketDetailsProbe {
