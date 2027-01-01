@@ -1,0 +1,57 @@
+# The local staging stack: a release run on this machine against the IG demo key before it reaches production.
+# Postgres is published on the loopback only, for psql and a GUI. The archive, the dead-man ping and telemetry are off:
+# with no TRADEBENCH_ARCHIVE_* set there is no archive and so no prune, with no TRADEBENCH_PING_URL no ping, and with no
+# OTEL_EXPORTER_OTLP_ENDPOINT the image attaches no agent. Nothing here reaches production's lake, backups or dashboards.
+# Its config lives outside the repo, in ${HOME}/.config/tradebench/staging/ (docs/operations/local-staging.md):
+#   staging.env           POSTGRES_PASSWORD, TRADEBENCH_DB_PASSWORD (the same value) and TRADEBENCH_INSTANCE
+#   keys/<key>.env        the demo key's credentials, as the box's keys/<key>.env
+#   streams/streams.yaml  what the demo key streams
+name: tradebench-staging
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    env_file: ${HOME}/.config/tradebench/staging/staging.env
+    environment:
+      POSTGRES_DB: market_data
+      POSTGRES_USER: postgres
+    ports:
+      - "127.0.0.1:55432:5432"
+    volumes:
+      - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U postgres -d market_data"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  market-data:
+    # built from the working tree (docs/operations/local-staging.md); a rollback rehearsal names another build
+    image: ${TRADEBENCH_LOCAL_IMAGE:-tradebench-market-data:local}
+    env_file: ${HOME}/.config/tradebench/staging/staging.env
+    environment:
+      JAVA_OPTS: "-Xmx64m"
+      TRADEBENCH_KEYS_DIR: /etc/tradebench/keys
+      TRADEBENCH_CHILD_COMMAND: /opt/market-data-service/bin/market-data-service
+      TRADEBENCH_CHILD_HEAP: 512m
+      TRADEBENCH_STREAMS_FILE: /etc/tradebench/streams/streams.yaml
+      # one superuser, so the pool's own login migrates: there is no separate migrator role here
+      TRADEBENCH_DB_URL: jdbc:postgresql://postgres:5432/market_data
+      TRADEBENCH_DB_USER: postgres
+    volumes:
+      - type: bind
+        source: ${HOME}/.config/tradebench/staging/keys
+        target: /etc/tradebench/keys
+        read_only: true
+      # the folder, not the file: an edit must reach the running collector, which re-reads it every 30 s
+      - type: bind
+        source: ${HOME}/.config/tradebench/staging/streams
+        target: /etc/tradebench/streams
+        read_only: true
+    stop_grace_period: 30s
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+volumes:
+  pg-data:
