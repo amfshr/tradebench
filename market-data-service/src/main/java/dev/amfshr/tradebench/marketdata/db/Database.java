@@ -61,7 +61,8 @@ public final class Database implements AutoCloseable {
         return connect(jdbcUrl, user, password, migrator, SOCKET_TIMEOUT);
     }
 
-    /** As above with the socket timeout chosen — a test pauses the server and must not wait 30s. */
+    /** As above with the socket timeout chosen — a test pauses the server and must not wait 30s. The driver
+     * counts it in whole seconds: a fraction is dropped, and under a second means none at all. */
     public static Database connect(String jdbcUrl, String user, String password, Duration socketTimeout) {
         return connect(jdbcUrl, user, password, null, socketTimeout);
     }
