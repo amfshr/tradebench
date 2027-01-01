@@ -109,8 +109,9 @@ docker compose -f /opt/tradebench/deploy/compose.prod.yaml exec postgres psql -U
 3. **`capture_status`** — a row a key's market (its instance `<instance>-<key>`): `updated_at_utc` within two minutes,
    `stream_state` `connected_streaming`.
 4. **The day's `job_runs`** — each key's market's `heal` and `archive` rows for yesterday `succeeded`; a missing row is the alarm. The `prune` rows cover days past the 14-day window, so
-   read them by `job_name = 'prune'`, newest first, not by yesterday's date. In a heal's `detail`, read `missing` and
-   `healedMinutes`: its `expected` also counts minutes the key did not owe.
+   read them by `job_name = 'prune'`, newest first, not by yesterday's date. In a heal's `detail`, `expected` is the minutes the
+   key owed, from the market's first record, that the heal could not rule closed (a minute nobody watched counts); `missing` those with no bar; and
+   `healedMinutes` what IG filled.
 5. **Grafana Cloud** — a glance at the JVM's memory and the log stream for anything loud.
 
 ## 3. Every week — the host (D34 R8)

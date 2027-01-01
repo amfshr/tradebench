@@ -15,11 +15,11 @@
 | App framework | **Spring Boot — apps only, never libraries** | build plan §2; `ig-client`/`core` stay framework-free |
 | JSON | Jackson (databind) | boring, universal; exact-decimal config mandatory (see §4) |
 | Null-safety | **JSpecify 1.0, `@NullMarked` packages** | D14 (see §3) |
-| Testing | JUnit 6, fakes-first; Testcontainers (T4+); golden wire fixtures | doctrine: playbook §2 / G5 |
+| Testing | JUnit 6, fakes-first; Testcontainers (T4+); golden wire fixtures; ArchUnit for the package boundaries | doctrine: playbook §2 / G5; D49 |
 | DB | PostgreSQL + Flyway from V1 | PRD §10; user + source columns from day one |
 | Messaging | Redis Streams (provisional) | D4 — Kafka is a gated re-decision |
 | Web | React/TypeScript apps, own toolchain in `web/` (`docs` live, `platform` seat) | D3/D11/D18; §6 |
-| Deploy | Docker, Linux only; staging + prod by release tag | PRD §10 — no Windows target, ever |
+| Deploy | Docker, Linux only; production by release tag, run locally on the IG demo key first (local is the staging) | PRD §10 — no Windows target, ever; D50 |
 
 ## 2. Java language & feature policy
 
@@ -41,7 +41,7 @@
   wall time explicitly distinct; UTC in storage, zone conversions in code at check-time.
 - **Comments, names, class size and packages follow `docs/design/code-standards.md`** (D48, D49, guardrail G9):
   javadoc states contracts, mainly on interfaces; inline comments only for constraints the code cannot show; no
-  ticket or decision references in code; a type's name reads when imported elsewhere (`HealRun`, not `Run`); packaged
+  ticket or decision references in code; a type's name reads when imported elsewhere (`MinuteRun`, not `Run`); packaged
   by feature, never by layer, the boundaries pinned by the build's ArchUnit test; adapters named role-with-technology
   (`PostgresHealStore`, `S3ObjectStore` — the `JdkHttpTransport` pattern).
 - **Nesting rule:** nest types that form one contract with no independent life (the
@@ -105,8 +105,10 @@ Rules of thumb:
 
 ## 5. Dependency policy
 
-Every dependency earns its place; the current production set of the whole repo is
-**two** (Jackson, JSpecify) plus the Lightstreamer SDK arriving with T3. Libraries
+Every dependency earns its place. The libraries' production set is small: `core` has JSpecify alone; `ig-client`
+adds Jackson and the Lightstreamer SDK. The collector's each answer a need of its own — the database (the Postgres
+driver, HikariCP, Flyway), the streams file (Jackson's YAML), the heal's retry (Resilience4j), the archive (DuckDB,
+the AWS S3 SDK), the OpenTelemetry API, and SLF4J's JUL binding at runtime for the libraries that log through it. Libraries
 (`core`, `ig-client`) stay framework-free — their consumers include contract tests and
 throwaway CLIs that must not drag Spring. Version catalog is the single source of
 versions; wrapper pins Gradle; toolchain pins Java.

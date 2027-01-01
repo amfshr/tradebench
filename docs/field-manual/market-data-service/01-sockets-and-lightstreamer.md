@@ -110,7 +110,7 @@ flowchart TD
   else, so if the transport ever starts calling new SDK surface, the test says so.
 - `StreamParsers` (`…/ig/stream/StreamParsers.java`) is the pure boundary: field map in, value
   out, **never throws, never blocks** — malformed input yields `null` and the caller counts
-  it, and records it — `onMalformed` carries the update's fields, and the pump writes a
+  it, and records it — `onMalformed` carries the update's fields, and the pump (its `MalformedUpdates`) writes a
   `malformed_update` event (the subscription, never the account-bearing item; each value
   kept to 64 characters; at most 100 a market a UTC day). Why that contract matters is chapter 2's whole subject. Two wire facts live here:
   timestamps (`TIMESTAMP`, `UTM`) are **epoch milliseconds as strings**, and the wire pads

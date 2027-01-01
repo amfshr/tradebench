@@ -62,7 +62,7 @@ So at steady state **six of ours** are doing work — `main` (the heartbeat), `c
 side of the boundary.
 
 The boundary crossing, concretely
-(`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/ingest/Buffers.java`):
+(`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/capture/Buffers.java`):
 the LS thread runs `IgStreamSession`'s lambda → `StreamParsers` (pure) →
 `Buffers.onTick/onSealedBar` → `StreamAdapter.toDomain` (record allocation — within the
 cheap-work budget) → `queue.offer` → **return**. Total: microseconds, no I/O, nothing that
@@ -86,9 +86,9 @@ Two lifecycle behaviours in `app/ApiKeyCapture.java` and `app/CaptureAssembly.ja
 
 - **Pump death is fatal, loudly** (`ApiKeyCapture`'s `onDeath` callback, since E1-T9): if the consumer
   died of a terminal store failure (the pump captures the cause, chapter 4), capture is void from
-  that moment, so the pump reports it at once and the process logs the cause and
-  `System.exit(1)`s from its own thread; the heartbeat's `Workers.check` is the
-  backstop. A capture that is silently not persisting is worse than a dead one — P9, fail
+  that moment, so the pump reports it at once and `CollectorExit.exitLoud` logs the cause and
+  `System.exit(1)`s from its own thread (`capture-exit`); the heartbeat's `Workers.check`, acted on by
+  `ApiKeyCapture.backstop`, is the backstop. A capture that is silently not persisting is worse than a dead one — P9, fail
   closed and loud. A *blip* is different: the pump holds and retries (chapter 10).
 - **Shutdown order is load-bearing** (`CaptureAssembly.shutdown`, run by `ApiKeyCapture.stop` from the shutdown hook once
   it has stopped the streams watcher and the jobs): stop and join the supervisor *first* — it owns the stream handles — then `control.close()` (stop the
@@ -103,8 +103,9 @@ Two lifecycle behaviours in `app/ApiKeyCapture.java` and `app/CaptureAssembly.ja
 
 This is also why `IgStreamSession` isn't in a try-with-resources block despite the IDE's
 warning: its lifetime is the process's, its close happens on a different thread (the hook)
-in a specific order — a lexical `try` can express none of that. The T5 Supervisor makes the
-ownership structural.
+in a specific order — a lexical `try` can express none of that. `IgStreamControl` makes the
+ownership structural: it holds the session (through `MarketSubscriptions`) and closes it in
+`control.close()`, once the sweep that drives it has stopped.
 
 ## The scars
 

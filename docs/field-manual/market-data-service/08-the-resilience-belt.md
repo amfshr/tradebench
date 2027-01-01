@@ -2,7 +2,7 @@
 
 Part of the Tradebench Field Manual. T5's supervision layer exists because the prototype ran
 long enough, unattended enough, to collect real outages — and every class in
-`market-data-service/.../supervise/` and `.../coverage/` is a specific incident with a
+`market-data-service/.../belt/`, and the capture feature's `GapDetector`, is a specific incident with a
 name. This chapter explains the pattern they share, tours each core, then follows the
 `Supervisor` shell (slice C) that composes them into a running service. Chapter 10 is its
 companion read the other way round — the **failure playbook**: what breaks, what we do, what it
@@ -54,8 +54,8 @@ downstream.
 
 ## Our code path — the tour
 
-**`Tuning`** — every load-bearing number from playbook §8 in one record, built via
-`Tuning.playbook()`. These are *policy constants proven against live incidents*, not
+**`BeltTuning`** — every load-bearing number from playbook §8 in one record, built via
+`BeltTuning.playbook()`. These are *policy constants proven against live incidents*, not
 machine config (the T5 nod ruled code defaults deliberate here). The compact constructor
 enforces the one cross-parameter invariant: `willRetryRebuild ≤ tryingRecoveryRebuild` —
 an abandoned recovery must never be tolerated longer than an in-progress one.
@@ -82,14 +82,14 @@ Around the signals, seven pieces of judgment, each visible in the code:
   and wrong.
 - *A snapshot is not news* (E1-T15): Lightstreamer answers every new subscription with the item's
   state — the last tick again. `Buffers` counts it as an update, never as a fresh tick, so it heals
-  no episode; but it does re-teach the flag after a re-ask, which the Supervisor orders by the
+  no episode; but it does re-teach the flag after a re-ask, which the Supervisor's `WatchdogFeed` orders by the
   update count taken at the re-ask, not by the clock.
 - *The stand-down is bounded* (`standDownTeach`, 12h — D29 (1), E1-T10 #3): a closing flag is
   dated when it arrives (`onDealFlag`); a market that has read it for the whole period gets one
   teaching resubscribe per period (`STAND_DOWN_TEACHING`), its silence counted from the fresh
   subscription. A live item re-teaches its flag within a tick; a dead one is then judged like any
-  open, silent market. The shell forgets a market's remembered flag whenever its pair is re-asked
-  for (`clearDealFlag`) and feeds a flag back only when a newer tick carries it — so a server-side
+  open, silent market. The shell's `WatchdogFeed` forgets a market's remembered flag whenever its pair is re-asked
+  for (`clearDealFlag`) and feeds a flag back only when a newer update carries it — so a server-side
   zombie cannot hide behind a weekend.
 - *No verdict while the connection is down* (`onConnection`, E1-T10 #5): a retry substate, the
   handshake, a rebuild in flight — that silence is the connection's, the escalator's domain; when
@@ -164,7 +164,7 @@ the server has abandoned recovery, so every waited second is pure loss. Before t
 escalator timed the *substate*: each `CONNECTING` between retries reset it, the watchdog stands
 down while not streaming, no death is latched and the budget is inert before the first rebuild —
 so a stale endpoint cycling every few seconds, or a boot into a hung handshake, was watched by
-nothing. A bare `DISCONNECTED` clears the stopwatch: the Supervisor's death latch owns that path.
+nothing. A bare `DISCONNECTED` clears the stopwatch: the death latch (`RebuildLadder.latchDeath`) owns that path.
 
 **`BackoffPolicy`** — `base·2^(attempt−1)`, jittered ±50% (injectable `DoubleSupplier`,
 so tests are exact), capped at 60s — then the part IG taught us: a **5s floor on every
@@ -185,11 +185,12 @@ carries `wallOutage`, `awakeOutage`, and `hostSleptDuring` (the 16-minute host s
 once logged as "0.4s offline"). One more note from `noteFor`: `CONNECTED:HTTP-POLLING` is
 flagged — a silent WebSocket→polling downgrade degrades latency and often precedes a drop. A
 torn-down connection's farewell `DISCONNECTED` never reaches the classifier at all:
-`IgStreamControl` bumps its generation before closing, and the gate drops everything the dying
+`IgStreamControl`'s `GenerationGate` supersedes the connection's generation before closing it, and drops everything the dying
 connection says from then on — the §3.6 hush, with no flag to set and no race to lose (D29 (4),
 E1-T10 #29). The principle it guards stands: **quiet must stay meaningful** (P9's inverse — if
 routine shutdowns print scare-lines, real ones stop being read). And one
-static rule beside `isStreaming`: `isTerminal` — a bare `DISCONNECTED`, the client having given up
+static rule on the classifier: `isTerminal` (its sibling `isStreaming` now lives in `events.ConnectionStatus`,
+so the belt and the heal read a status one way) — a bare `DISCONNECTED`, the client having given up
 for good (playbook §3.1), never the two retry substates the escalator paces. The Supervisor rebuilds
 on it at once, backoff-paced, because nothing else can: no substate will escalate it, and the
 watchdog stands down on closed markets (E1-T10 #2). The `onServerError` the SDK sends after it latches
@@ -210,12 +211,12 @@ first `Rebuild` resets every held verdict, so the loop stops at the first it can
 than treating the rest as a missing record (re-review 4 — the old `requireNonNull` there died the
 sweep thread as `FEED_DEAD{fatal}` and tore down the session it had just re-logged into). And the
 cores consume a verdict as they render it, so a `Rebuild` the pacing floor refuses is latched
-(`pendingRebuild`) and re-asked every sweep until a rebuild runs for any reason (re-review 8) —
+(`RebuildLadder`'s `pendingRebuild`) and re-asked every sweep until a rebuild runs for any reason (re-review 8) —
 otherwise the rejected market sat unjudged until the watchdog's 90s, and a refused unsubscribe's
 kept leg stayed an orphan on the wire.
 Strikes are per-session attempt counts — a pair's two legs are one strike, and a leg of a pair
 already replaced is none (#8) — so a flapping error code can't reset them;
-quarantine exit is the Supervisor's **back-off**, never a rebuild — retried after an hour, the wait doubling with
+quarantine exit is the Supervisor's **back-off** (kept by `QuarantineSchedule`), never a rebuild — retried after an hour, the wait doubling with
 each quarantine to a cap of a day, each retry a fresh ladder and a `MARKET_RELEASED` row (E10-T4; once restart-only, but the box has no daily restart); a refused
 unsubscribe always rebuilds (it would double-deliver every update). At N=1 the structure
 guarantees the last market dies loud, never quarantined into a silently idle service — and when a
@@ -225,7 +226,7 @@ return `Ignored` — every market is two legs, and the pair's second rejection i
 queue when the verdict falls (E1-T10 #1); `IgStreamControl.resubscribe` refuses a quarantined epic
 too, the second lock on the same door.
 
-**`coverage.GapDetector`** — sealed bars land on a minute grid, so coverage is checkable
+**`capture.GapDetector`** — sealed bars land on a minute grid, so coverage is checkable
 *online*: per epic, a watermark of the latest bar start; a bar landing more than one
 minute past it names the hole — `missing = minutesBetween − 1` (the bars at both ends
 exist). Two guards, both from live behaviour: IG re-sends completed candles, so
@@ -240,14 +241,19 @@ errors** — facts T6's heal consumes. The Sunday 17:00–17:15 outage is pinned
 Slice A is pure judgment with nowhere to run; **slice C gives it a process.** `Supervisor`
 is the *one impure shell* the title promises — it owns the threads, the clock readings, the
 event writes, and the calls into the real session. Everything hard to test was pushed into
-the cores; what is left here is composition and timing, and it is deliberately thin.
+the cores; what is left here is composition and timing, and it is deliberately thin. The state it
+keeps sits in a handful of small classes it owns, all worked on the sweep thread: `SweepInbox`
+(the hand-off queues the callback threads fill), `WatchdogFeed` (the watchdog and what it has been fed), `StreamStatusTracker`
+(each connection status recorded, classified and fed on), `RebuildLadder` (the pacing, the budget,
+the ceiling and the latches — a pure core of its own) and `QuarantineSchedule` (who is quarantined,
+and when each is retried).
 
 **Two threads, mirroring the pump.** A Lightstreamer connection calls back on its own
 thread, and chapter 2's rule is absolute: *do only cheap work there*. So `onStatusChange` /
-`onServerError` do exactly two things — read the clocks and drop an `Observation` onto a
-`ConcurrentLinkedQueue` — then return. The real work runs on a dedicated
+`onServerError` do exactly two things — read the clocks and drop an `Observation` onto
+`SweepInbox`'s `ConcurrentLinkedQueue` — then return. The real work runs on a dedicated
 `capture-supervisor` thread whose `run()` loop is just `sweep(); sleeper.sleep(interval)` at
-a ~1s cadence. That thread owns the cores, the `watched` set, and the `lastFed*` maps
+a ~1s cadence. That thread owns the cores, and `WatchdogFeed`'s `watched` set and `lastFed*` maps,
 *alone* — so the cores stay single-threaded and lock-free, exactly as the pump's consumer
 owns its state. The queue is the one hand-off, and it is the happens-before fence: what the
 callback thread wrote before `add()` is visible to the sweep thread after `poll()`
@@ -257,11 +263,11 @@ callback thread wrote before `add()` is visible to the sweep thread after `poll(
 There are *two* freshness paths, each shaped by its traffic:
 
 - *Control observations* — status changes and server errors — are **pushed** onto the
-  Supervisor's own control queue. They are rare (a handful a day) and each one matters, so
+  Supervisor's own control queue (`SweepInbox`). They are rare (a handful a day) and each one matters, so
   none may be dropped.
 - *Tick and bar freshness* is **pulled**, never queued. Ticks arrive ~90/min; the watchdog
   needs not each one but *the latest arrival time*. So `Buffers` stamps a last-seen monotonic
-  clock on the LS callback thread (O(1)), and `checkStaleness()` reads it through the `MarketFreshness` seam each
+  clock on the LS callback thread (O(1)), and `checkStaleness()` has `WatchdogFeed` read it through the `MarketFreshness` seam each
   sweep. Pushing every tick through the control queue would be pointless traffic for a value
   the watchdog overwrites ninety times a minute.
 
@@ -269,23 +275,23 @@ That push/pull split is the whole reason the control queue stays tiny and the sw
 cheap — and it is why the ticks you see flowing in chapter 4 never appear in this chapter's
 queue. One more queue sits beside it, as rare and as lossless: *market changes* — a market added
 to or removed from the key's streams file — pushed from the `capture-streams` thread through
-`Supervisor.change` and applied on the sweep thread, which owns the stream.
+`Supervisor.change` onto `SweepInbox`'s second queue and applied on the sweep thread, which owns the stream.
 
 **The sweep.** One pass does three things, in order — after it applies any market changes
 queued since the last (the removes first, freeing their subscriptions, then the adds, each a
 `MARKET_REMOVED` or `MARKET_ADDED` row; an added market is subscribed on the live connection and
 watched from now, the others untouched). First it drains the observation queue:
-each `Status` feeds `ReconnectClassifier` and `StuckSubstateEscalator` (emitting a
-`RECONNECT` or `TRANSPORT_DOWNGRADED` event when the classifier returns one); each
-`ServerError` writes an `IG_API_ERROR`; a bare `DISCONNECTED` or a `ServerError` latches a death
-(E1-T10 #2); then any quarantine whose back-off is due is released, and verdicts held for a
+each `Status` goes to `StreamStatusTracker.applyStatus`, which feeds `ReconnectClassifier` and
+`StuckSubstateEscalator` (emitting a `RECONNECT` or `TRANSPORT_DOWNGRADED` event when the classifier
+returns one); each `ServerError` writes an `IG_API_ERROR`; a bare `DISCONNECTED` or a `ServerError`
+latches a death on the `RebuildLadder` (E1-T10 #2); then any quarantine whose back-off is due is released (`readmitDue`), and verdicts held for a
 witness are rendered. Second, the recovery budget: if the first rebuild of
 this outage was `giveUpAfter` ago and streaming never resumed, give up — checked here, after
 the drain (a queued resume resets it first) and before any detector, so it never depends on
 how often a detector re-fires. Third, the detectors — a latched death first (asked again every sweep until the pacing lets the
 rebuild run, so a refusal that recurs inside the floor still climbs the ladder), a latched verdict next,
 then the escalator if a rebuild is due, then `checkStaleness()`. Every latch is cleared by
-*whichever* rebuild runs, inside `rebuild()` once the pacing check passes — any rebuild supersedes the
+*whichever* rebuild runs, inside `rebuild()` once the pacing check passes (`RebuildLadder.answerOwed`) — any rebuild supersedes the
 connection a death described and answers every verdict still waiting (re-review 7: a death latched in
 the sweep that rebuilt for a held verdict used to fire a second rebuild against the new, streaming
 session once the floor passed). Nothing in the pass waits on the database:
@@ -306,12 +312,12 @@ returns a *fixed* value — the last arrival — and keeps returning it until a 
 moves it. The watchdog's `onTick` *heals* a staleness episode. So if the sweep fed that
 last-seen value every second, a market that went silent at 14:00 would be "healed" at
 14:00:01, :02, :03 … forever, and a dead feed would read as eternally healthy. The guard is
-one comparison:
+one comparison, in `WatchdogFeed.remedies`:
 
 ```java
 long tick = freshness.lastTickMono(epic);
 if (tick != Long.MIN_VALUE && tick != lastFedTick.get(epic)) {
-    watchdog.onTick(epic, tick);  // only on ADVANCE — a replayed last-seen must not heal
+    watchdog.onTick(epic, tick); // only on advance — a replayed last-seen must not heal
     lastFedTick.put(epic, tick);
 }
 ```
@@ -319,7 +325,7 @@ if (tick != Long.MIN_VALUE && tick != lastFedTick.get(epic)) {
 A *new* tick (the value changed) heals; a *frozen* last-seen (same as last sweep) is
 ignored, and silence accrues as it should. The `aRealTickHealsThenRenewedSilence…` test pins
 it: one real tick heals, then renewed quiet trips *exactly one* resubscribe — not zero
-(healed forever), not many (re-fed each round). The same guard is why `watch` seeds the
+(healed forever), not many (re-fed each round). The same guard is why `WatchdogFeed.watch` seeds the
 `lastFed*` maps with the buffers' current values: a market added back on the key, or released
 from quarantine, is judged from its next arrival, never healed by its last one before it left.
 
@@ -335,28 +341,30 @@ freeze and re-baseline, so production's second-by-second cadence has to be model
 **Executing the remedy.** The watchdog returns `Remedy` *values*; the shell does them. A
 `RESUBSCRIBE` writes a `WATCHDOG_STALE` event for that epic (a WARN, or INFO for the scheduled
 teaching resubscribe, which is housekeeping) and calls
+`reask(epic)` — the market's remembered flag forgotten, its confirm window restarted, then
 `stream.resubscribe(epic)` — surgical, one market's PRICE+CHART pair re-subscribed in place
-via the increment-1 handles, the connection and every other market untouched (§3.5). A
+via the per-market handles `MarketSubscriptions` keeps, the connection and every other market untouched (§3.5). A
 `REBUILD` is the session-shaped remedy and goes through the paced `rebuild()`.
 
 **Pacing, and giving up loud.** `rebuild()` carries the backoff discipline the core only
-describes. It refuses to fire again inside the current backoff window (so a run of sweeps
-cannot become a re-login storm against IG, §3.2); otherwise it bumps `consecutiveFailures`,
-stamps the monotonic time, writes the reason event, and calls `stream.rebuild()`. Recovery
-ends in one of three ways — the **time budget** (`giveUpAfter`, checked every sweep, so it
+describes. It refuses to fire again inside the current backoff window (`RebuildLadder.isPacedOut` — so a run of sweeps
+cannot become a re-login storm against IG, §3.2); otherwise the ladder bumps `consecutiveFailures`
+and stamps the monotonic time (`onRebuildBegun`), and the shell writes the reason event and calls `stream.rebuild()`. Recovery
+ends in one of four ways — the **time budget** (`giveUpAfter`, checked every sweep, so it
 does not depend on how often a detector re-fires), the rebuild **ceiling** as a cap, or
 `stream.rebuild()` reporting that the broker **rejected the configuration** (never climb a
-ladder against a lockout). Each writes `FEED_DEAD` with a `reason`, latches, and calls
-`onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `exit(1)` (`exit(78)` for
-`fatal_config`, which the launcher parks rather than restarts — B48): a deliberate stop with a
+ladder against a lockout), or the sweep itself throwing (`fatal`, through `die`). Each writes `FEED_DEAD` with a `reason`, latches, and calls
+`onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `CollectorExit.onRecoveryEnded`: `exit(1)`
+(`exit(78)` for `fatal_config`, which the launcher parks rather than restarts — B48): a deliberate stop with a
 written record, restarted from a clean slate by the launcher on its back-off (an exit 0 is a
 clean stop it never restarts). It is not a crash loop: boot retries a merely-unreachable IG under the login gate,
 within the same budget, and fails loud on a rejected configuration or an exhausted budget. A
-successful reconnect (a `RECONNECT` from the classifier) resets the ladder and its budget so
-the next outage starts fresh. `rebuild()` also tells the classifier the outage is open — so
+successful reconnect (a `RECONNECT` from the classifier) resets the ladder and its budget
+(`RebuildLadder.onStreamingResumed`) so the next outage starts fresh. `rebuild()` also tells the
+classifier the outage is open (through `StreamStatusTracker.onRebuildBegun`) — so
 that reset never depends on the old connection's farewell `DISCONNECTED` beating the new
 connection's `STREAMING` to the queue — and `IgStreamControl` gates each connection's
-callbacks by generation, so nothing a superseded connection says can open a phantom outage
+callbacks by generation (`GenerationGate`), so nothing a superseded connection says can open a phantom outage
 or strike the new session.
 
 **The seams, and why they are interfaces.** The shell touches the world through exactly two
@@ -414,4 +422,4 @@ answered, so the watchdog re-asked every 90.3s whenever the host was awake — 5
 Saturday — and never climbed). The same weekend's
 two silences while streaming were the host suspended, not the belt: no verdict across a suspension
 is the design. None of these numbers are guesses; that is why they live in
-`Tuning.playbook()` under version control rather than in anyone's memory.
+`BeltTuning.playbook()` under version control rather than in anyone's memory.

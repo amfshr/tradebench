@@ -7,8 +7,8 @@
 > the system's shape (new module, new deployable, new boundary, changed dataflow). Rulings
 > trace to `docs/decisions.md`; deep design history to `docs/design/sessions/`.
 >
-> Status: v3, 2026-12-31 — the collector as built in `v0.3.1` (the launcher, one collector
-> process a key, the streams file, the daily heal, archive and prune); the control plane is design.
+> Status: v4, 2027-01-01 — the collector as built in `v0.4.0` (the launcher, one collector
+> process a key, the streams file, the daily heal, archive and prune; packaged by feature, D49); the control plane is design.
 >
 > **The system level:** [the platform](platform.md) — every deployable, what each owns, and
 > identity at three levels (people, services, database roles).
@@ -71,7 +71,8 @@ flowchart TB
     FE -->|JSON API, behind Cloudflare Access| CTL
 ```
 
-**Dependency rules (enforced from commit 1, build plan §2):** `core` and `ig-client` depend
+**Dependency rules (enforced from commit 1, build plan §2; the first pinned since E11 by the collector's ArchUnit
+`ArchitectureTest`):** `core` and `ig-client` depend
 on **nothing of ours**; apps depend on libraries, never sideways on other apps; `ig-client`
 stays **framework-free** (its consumers include the future OMS, the simulator's contract
 tests, and throwaway CLIs — none should drag Spring in). Reserved module seats for later
@@ -102,7 +103,7 @@ all non-data-product integration goes via events (D4). Writes: owner only, alway
 | root | `IgEnvironment`, `IgCredentials` | one flag picks env (base URL + credential prefix); env-var loading fails naming the missing key; regexes enforced; secrets masked in `toString` |
 | `error` | `IgErrorClass`, `IgErrorClassifier`, `IgErrors`, exceptions | the §1.6 taxonomy: FATAL_CONFIG (stop — lockout risk) vs RETRYABLE (rebuild fixes); session-dead is a **context** handled by the session manager, not an enum value |
 | `http` | `HttpCall`, `HttpResult`, **`HttpTransport`**, `JdkHttpTransport` | **the wire seam** — the app injects the transport and may decorate it (retries, circuit breaker); timeouts injectable, library defaults 10s/30s |
-| `session` | `IgSessionManager`, `LoginRateGate`, `IgSession`, `IgTokens`, `IgAccount` | login → switch → token re-read (§1.1); validate-before-relogin (§1.2); 61s stagger on monotonic clock |
+| `session` | `IgSessions` (the seam), `IgSessionManager`, `LoginRateGate`, `IgSession`, `IgTokens`, `IgAccount` | login → switch → token re-read (§1.1); validate-before-relogin (§1.2); 61s stagger on monotonic clock |
 | `rest` | `IgRestClient`, `RequestPacer`, price/market records | paced REST — a conservative 10/min start, then the budget discovered from `GET /operations/application` v1 (`ApplicationAllowance`, our key only); v3 market details + dealing rules; prices last-N and dated minute ranges (the heal's), keyed on `snapshotTimeUTC` only, an empty candle reported apart (`EmptyCandle`), allowance parsed |
 | `time` | `Sleeper` | injectable sleep seam; monotonic time enters as `LongSupplier` |
 | `stream` | **`StreamTransport`**, `LightstreamerTransport`, `IgStreamClient`, `IgStreamSession`, `StreamParsers`, DTOs | the stream seam (simulator seed) + LS impl; subscribePrice/subscribeChart1m as separate capabilities (pairing is service policy), unsubscribe for a market removed in place; pure never-throw parsers, sealed-only candles, malformed counted |
@@ -130,7 +131,7 @@ dataTime-ordered stream of mixed events so tick/bar interleaving and tie-breaks 
 defined once, identically live and in replay (idea doc §7 parity — E3-era); *readers*
 (DSL, indicators, charts) never see a stream — they read the always-current, typed,
 by-time series store (Layer 1, `step ≡ seek`); *transport* splits by criticality (bars
-unbounded and sacred, ticks shed-oldest and counted — `ingest.Buffers`, live today).
+unbounded and sacred, ticks shed-oldest and counted — `capture.Buffers`, live today).
 
 ### 3.3 `market-data-service` (state: live in production, one collector process a key under the launcher)
 
@@ -165,6 +166,13 @@ each process re-reads its streams every 30 s and `streams.StreamReconciler` hand
 supervisor, which subscribes an added market and unsubscribes a removed one on the live connection; an
 owner or environment changed is the launcher's restart.
 
+**The code is packaged by feature** (D49, E11): `app` the entry points and wiring alone, then `launcher`, `streams`,
+`capture` (the pipeline above and its gap detection), `belt` (the resilience belt), `heal`, `archive` and `jobs`, over
+`events` and `db` (the shared JDBC plumbing), with `metrics` above the features it reads; each feature's Postgres adapter
+beside its port. `ArchitectureTest` (ArchUnit, in the build) pins the boundaries — no cycles, the four features `belt`,
+`capture`, `heal` and `archive` independent of each other but for capture's two uses of the belt — and the
+[component page](components/market-data-service.md) has the map class by class.
+
 ### 3.4 The app's trajectory — from capture runner to the stream-jobs service
 
 The streams-file-configured collector is deliberately the **degenerate case** of the PRD
@@ -190,7 +198,7 @@ section exists so the trajectory stays in view.
 
 ### 3.5 Serving the data outward — the fan-out plan (provisional until the first consumer)
 
-The ingest pipeline (Buffers → Pump → CaptureStore) is deliberately **not** the
+The capture pipeline (Buffers → Pump → CaptureStore) is deliberately **not** the
 distribution mechanism — it is the get-it-off-the-socket-durably mechanism, single-consumer
 by design. Distribution starts *after* durability, in three consumer shapes (§3.2 note):
 
@@ -302,7 +310,7 @@ tickets — same keep-current duty as the backend.
   remains the sole writer of the capture record and, when the first second consumer
   exists, additionally publishes ticks/sealed-bars to Redis Streams under explicitly
   schema'd contracts; consumers follow the standing contract (at-least-once, idempotent by
-  key, ack-after-apply). The publisher is a `store.CaptureStore` fan-out — built when a real
+  key, ack-after-apply). The publisher is a `capture.CaptureStore` fan-out — built when a real
   consumer arrives, not speculatively.
 - **The collection service needs no inbound at all** (outbound-only: IG, its database, Redis,
   the control service's internal endpoint, the OpenTelemetry export and the dead-man ping —

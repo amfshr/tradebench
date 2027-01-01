@@ -4,7 +4,7 @@ The stream is the collector's main job; this is its second. Every day, for every
 owed, each key's collector looks back at what it recorded, fills the 1-minute bars it missed from IG's REST history,
 and writes the day off the box as two Parquet files. This chapter is how that works, what it
 decides, and how to read what it did. Everything here is true of the code as built in E1-T6, with the prune and the
-archive's streaming and guards from E10-T7.
+archive's streaming and guards from E10-T7, and the heal's `job_runs` detail as `v0.4.0` counts it (§7).
 
 ## 1. Three jobs, one runner
 
@@ -55,7 +55,7 @@ states (`heal.DaySpans`):
 - **Unknown** — the collector was not observing the whole minute, or IG had not yet said anything.
   The heal asks IG, whose candles answer whether the market was open.
 
-**When was the collector observing?** Only while it was *streaming*. Within each run of the key's
+**When was the collector observing?** (`heal.ObservedSpans`) Only while it was *streaming*. Within each run of the key's
 process — from its boot (`service_start`) to its last sign of life before the next boot, the latest tick or
 event row — the windows are the spans a recorded `connection_status` says streaming (D27's one rule).
 A run starts not streaming, so the handshake after a boot is not observing; a stream outage inside
@@ -74,7 +74,7 @@ end; the stream recovering from an outage does not lift it. The next run starts 
 then asks IG for those minutes, which costs nothing where IG was closed. Those two rows are
 coverage truth, so the event writer holds and retries them through a database blip (B34).
 
-**Owed is apart from observed** (E10-T4). A market added to a running key, or removed from it,
+**Owed is apart from observed** (E10-T4, `heal.OwedSpans`). A market added to a running key, or removed from it,
 changes what the key *owes*, not what it observed: an unobserved minute is one the heal asks IG for,
 so if a removal merely ended observation the heal would buy a removed market's rest-of-day, every
 day of the look-back. A market is owed from a boot whose `service_start` row lists it, or from its
@@ -83,7 +83,8 @@ too, which the heal is for. These rows are read from the key's own instance (`<b
 its first, the market is owed from the key's first tick or bar of it — history recorded under an
 earlier instance name. The heal never asks for a minute the key did not owe; a removed
 market's partial last minute is not wholly owed, so it is never asked either. The daily jobs work,
-for each day, exactly the markets owed at some point of it (`PostgresHealStore.on`, `MarketsOwed`):
+for each day, exactly the markets owed at some point of it (`jobs.MarketsOwed`, answered by `OwedSpans` through
+`PostgresHealStore.on`):
 the record says so, not a memory, so a removed market's last day is healed and archived whatever
 restart came between.
 
@@ -99,7 +100,7 @@ Holidays need no list: IG never flags them `DEAL`.
 
 1. **Classify** every minute of the day (§3).
 2. **Find the missing minutes**: open or unknown, with no bar of this key's — streamed or healed; another key on the same market keeps its own bars.
-3. **Group them into runs** of contiguous minutes, at most 720 each.
+3. **Group them into runs** of contiguous minutes, at most 720 each (`heal.MinuteRun`).
 4. **Ask IG** for each run with a dated history request
    (`IgRestClient.minuteCandlesBetween`). IG reads the window's `from` and `to` in the **account's
    local time**, not UTC (captured 2026-10-16: asked 08:00–08:10 on a UTC+1 account, served
@@ -108,7 +109,7 @@ Holidays need no list: IG never flags them `DEAL`.
    another zone — the call fails loud rather than heal the wrong minutes. Both ends are inclusive,
    and the allowance is one point per candle returned.
 5. **Write what IG has** under the REST source of the environment (`ig-rest-demo` or
-   `ig-rest-live`), so a healed minute is always told from a streamed one (P8).
+   `ig-rest-live`; `heal.HealBars`), so a healed minute is always told from a streamed one (P8).
 6. **Close each gap row** whose last minute falls in the day, with IG's answer.
 7. **Record any gap the pump could not see**, straight after healing that run, so a later stop in
    the same attempt cannot lose it. The pump writes a gap row when the first bar after it seals,
@@ -250,9 +251,10 @@ ORDER BY started_utc DESC LIMIT 20;
 ```
 
 A heal row's `detail` says how many minutes were expected and missing, how many runs were asked,
-how many minutes IG filled (`healedMinutes`), the points spent and the allowance left. Read
-`missing` and `healedMinutes`: `expected` counts every minute of the day not closed, owed or not,
-so for a market added, removed or first recorded that day it overstates what the key owed. An archive row's says how many
+how many minutes IG filled (`healedMinutes`), the points spent and the allowance left. `expected`
+counts the minutes the heal could ask for — not closed, owed by the key, from its first record of the
+market on — and `missing` is `expected` less the minutes that already hold a bar, so a market added,
+removed or first recorded that day is counted only for what the key owed. An archive row's says how many
 ticks and bars it wrote and their bytes. A prune row's says how many ticks went, or why they were kept.
 
 Chapter 11 §8 is the evening check that reads these by hand until the operator console (E9) does.

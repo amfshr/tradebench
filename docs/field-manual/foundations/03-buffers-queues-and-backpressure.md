@@ -40,7 +40,7 @@ does each stream cost to lose?*
 
 ## Our code path
 
-`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/ingest/Buffers.java` —
+`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/capture/Buffers.java` —
 one class, four queues, four counters. It *implements* `StreamEvents`, so it plugs straight
 in as the stream's consumer:
 
@@ -49,7 +49,7 @@ in as the stream's consumer:
 | bars | `LinkedBlockingQueue<Bar1m>` (unbounded) | never dropped; removed only after the store accepts (`peekBarNow`/`removeBarNow`) |
 | ticks | `ArrayBlockingQueue<Tick>` (`DEFAULT_TICK_CAPACITY = 100_000`) | shed-oldest: `while (!offer) { poll → droppedTicks++ }` |
 | state changes | `ConcurrentLinkedQueue<StateChange>` (unbounded) | never dropped; rare by construction; same `peek`/`remove` ack discipline as bars |
-| malformed updates | `ArrayBlockingQueue<Malformed>` (`MALFORMED_CAPACITY = 1_000`) | past the bound only counted; polled by the pump into `malformed_update` events |
+| malformed updates | `ArrayBlockingQueue<Malformed>` (`MALFORMED_CAPACITY = 1_000`) | past the bound only counted; polled by the pump into `malformed_update` events (`MalformedUpdates`) |
 
 The shed-oldest loop is worth reading twice: `offer` fails only when full, so we `poll` one
 victim (counting it) and retry. Between our poll and our offer *the pump may also have

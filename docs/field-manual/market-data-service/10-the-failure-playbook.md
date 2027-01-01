@@ -4,7 +4,7 @@ Part of the Tradebench Field Manual. Chapter 8 is the *tour* of the resilience b
 core, then the `Supervisor` shell that runs them — read bottom-up, class by class. This chapter
 is its companion, read top-down: **a failure happens; what does the service do, how long does
 it take, what is lost, who finds out, and how does it heal?** It also gathers in one place the
-*policy* behind every number in `Tuning.playbook()` and `CaptureAssembly`, with the rulings and their
+*policy* behind every number in `BeltTuning.playbook()` and `CaptureAssembly`, with the rulings and their
 reasons, so the design can be judged as a whole rather than one constant at a time.
 
 Where this chapter says *ruled*, the decision is recorded (the E1 plan's T5 section carries the dated nods and amendments).
@@ -37,7 +37,7 @@ re-serves them).
 
 | What breaks | How we notice | What we do | Cost | Who finds out | Heals |
 |---|---|---|---|---|---|
-| The server stops talking but the socket stays up (*silent while connected*, the 2h56m scar) | `StalenessWatchdog`: no tick for **90s** while the market's `DLG_FLAG` says open; or ticks flowing but no sealed bar for **210s** (a dead CHART leg); no verdict while the connection itself is down — that silence is the escalator's; a market reading CLOSED/SUSPEND for **12h** gets one teaching resubscribe, so a zombie cannot hide behind a weekend (D29) | per-market **resubscribe** ×2 (T+90s, then T+210s — the grace doubles before each wait: 120s, 240s), then a session **rebuild** (T+450s); ≥2 markets stale in the same round → rebuild at once, however far apart they crossed their thresholds (a lone stale market whose neighbour is one sweep from its own threshold waits that sweep, so feeds dying together earn one verdict) | ticks from the stop to the resume; a bar gap | `WATCHDOG_STALE` events; `RECONNECT{replayed=false}` on resume; `BAR_GAP` | heal backfills the bars |
+| The server stops talking but the socket stays up (*silent while connected*, the 2h56m scar) | `StalenessWatchdog`: no tick for **90s** while the market's `DLG_FLAG` says open; or ticks flowing but no sealed bar for **210s** (a dead CHART leg); no verdict while the connection itself is down — that silence is the escalator's; a market reading CLOSED/SUSPEND for **12h** gets one teaching resubscribe, so a zombie cannot hide behind a weekend (D29) | per-market **resubscribe** ×2 (T+90s, then T+210s — the grace doubles before each wait: 120s, 240s), then a session **rebuild** (T+450s); ≥2 markets stale in the same round → rebuild at once, however far apart they crossed their thresholds (a lone stale market whose neighbour is one sweep from its own threshold waits that sweep, so feeds dying together earn one verdict) | ticks from the stop to the resume; a bar gap | `WATCHDOG_STALE` events (WARN; the teaching resubscribe's, `signal=STAND_DOWN_TEACHING`, at INFO); `RECONNECT{replayed=false}` on resume; `BAR_GAP` | heal backfills the bars |
 | The SDK hangs in `DISCONNECTED:WILL-RETRY` (it gave up without saying so); or cycles `WILL-RETRY → CONNECTING → …` against a stale endpoint; or a handshake sits in `CONNECTING`/`STREAM-SENSING` from boot | `StuckSubstateEscalator`: **120s** not streaming (**300s** when the last retry substate seen was TRYING-RECOVERY — the server may still replay there); the stopwatch runs across every non-streaming status, so nothing the SDK calls the wait launders it (E1-T13 ruling 2) | **rebuild**, paced by backoff | as above | `STUCK_SUBSTATE_ESCALATED` | heal |
 | The client gives up for good — a bare `DISCONNECTED` (the server's refusal follows it as `onServerError`) | `ReconnectClassifier.isTerminal`: exactly `DISCONNECTED`, never the two retry substates | **rebuild now**, paced by backoff, the budget starts — no substate will ever escalate this, and the watchdog stands down on closed markets | the outage | `CONNECTION_DEAD{status | code, message}` + `IG_API_ERROR{code, message}` (both set one latch: one death, one rebuild — asked again every sweep until a rebuild runs, this one or any other's) | heal |
 | A normal drop and reconnect | `ReconnectClassifier` on any streaming substate | nothing — report | none if the server replayed (no WILL-RETRY seen); otherwise the outage's data | `RECONNECT{replayed, wallOutage, awakeOutage, hostSlept}` | heal when `replayed=false` |
@@ -49,10 +49,10 @@ re-serves them).
 | IG rejects the configuration itself (key, account, **wrong password**) | `IgFatalConfigException` — the §1.6 taxonomy's fatal families, now including `error.security.invalid-details` | **stop at once** — never climb a ladder against a lockout; at boot, fail before retrying | everything until a human fixes config | `FEED_DEAD{reason=fatal_config}` or a FATAL boot line, exit 78 — the launcher parks the key (B48): never retried until its key file or streams change, or a day passes | human |
 | IG unreachable at boot (we restarted into an outage) | login fails with a retryable error | **retry every 30s under the login gate, for the same 10-min budget**, then exit 1; any other exception at boot fails loud at once (exit 1 with its trace) | the outage | "boot attempt N" lines, then FATAL | heal |
 | IG enforces a smaller REST budget than it publishes (demo keys: 10/min, not 30) | `GET /operations/application` after login | start at 10/min, then apply min(`allowanceAccountOverall`, `allowanceApplicationOverall`) minus 5 headroom (≥1); an unlisted key or a failed read keeps the start | nothing — the pacer paces every REST caller | `PACER_DISCOVERED{account, application, published, used, headroom}`, or an `IG_API_ERROR` naming the read plus a "keeping the conservative start" line | — |
-| Postgres blips while we write an **event/gap/status** row | `PersistenceException` from the observability store | **count and continue** — the belt and the pump never die for a breadcrumb | the breadcrumbs written during the blip | `obsFailures=` / `eventWriteFailures=` / `statusFailures=` in the heartbeat | coverage truth is recomputed from `bars_1m` — except the rows that are coverage truth themselves (a market added, removed, quarantined or released): the event writer holds and retries those until they land (B34) |
+| Postgres blips while we write an **event/gap/status** row | `PersistenceException` from the event log, the gap store or the status store (`PostgresEventLog`, `PostgresGapStore`, `PostgresStatusStore`) | **count and continue** — the belt and the pump never die for a breadcrumb | the breadcrumbs written during the blip | `obsFailures=` / `eventWriteFailures=` / `statusFailures=` in the heartbeat | coverage truth is recomputed from `bars_1m` — except the rows that are coverage truth themselves (a market added, removed, quarantined or released): the event writer holds and retries those until they land (B34) |
 | Postgres blips while we write a **tick or bar** | a `PersistenceException` the taxonomy calls **retryable** (SQLSTATE 08 / 57 / 53 / 40, or the pool's timeout) | **hold**: bars stay queued, the store keeps its tick batch; back off 5s → 60s; `recover()` re-acquires a pooled connection and re-binds the held ticks; resume. No time budget — the queues bound the hold (ticks shed-oldest at 100 000, one queue for every market of the key — ≈ 18 h of DAX alone, less beside busier markets; bars unbounded) and the moment shedding starts is announced | nothing while the hold is lossless; ticks once the queue sheds | `sinkFailures=` in the heartbeat, the log's narration, `SINK_FAILURE{cause, outageMs, attempts, ticksShed, queuedAtRecovery}` once the episode is proven over — the recovery landing the held batch, or the first write after it; the dead-man alarm (stale `capture_status`) fires meanwhile, correctly | — (nothing to heal while lossless) |
 | Postgres rejects a tick/bar write for a reason that is **not weather** (integrity, schema, authorisation, data, an unknown or missing state) | `PersistenceException.retryable() == false` | **stop at once**: the pump dies, a best-effort `DB_ERROR{cause, queued}` is written, `onDeath` logs the cause, `exit(1)` now — not a heartbeat later | whatever was held | `DB_ERROR` + a FATAL line with the cause, exit 1 | human |
-| The pump or the supervisor thread dies for any other reason | the heartbeat's `Workers.check` | exit 1 | until restart | FATAL line | heal |
+| The pump or the supervisor thread dies for any other reason | at once: the pump's `onDeath`, the sweep's own catch (`FEED_DEAD{reason=fatal}`); the heartbeat's `Workers.check` is the backstop (`ApiKeyCapture.backstop`) | exit 1 | until restart | FATAL line | heal |
 | The event writer, the streams watcher or the daily jobs die (D44) | the heartbeat's `Workers.check` (`JobsRunner.died()`) | capture runs on — a restart would lose ticks the heal cannot refill | service events (queued, then dropped and counted); edits to the streams file, unapplied; the day's heal and archive, until a restart | an ERROR line every heartbeat | human: restart when markets allow |
 | A key's collector process exits — a give-up, a dead pump or sweep, a crash | the launcher sees its child's exit, each second's turn | **restart that key alone** after 5s, doubling to 5 min, never giving up; the ladder starts afresh once a child has run 10 min; the other keys stream on. An exit 0 is a clean stop, not restarted; 78 parks the key (above) | that key's outage, from the exit to the new process streaming | an ERROR `launcher: <key> exited 1 — restarted in …` line, `tradebench_launcher_restarts_total{key}`, `tradebench_launcher_children{key,state}`; the dead-man ping stays quiet for 5 min after any crash, so a crash loop is heard | heal |
 | A key's env file is missing or unreadable | the launcher, starting the key | refuse that key, said once; the other keys run; the next look starts it once the file is right | that key's capture | an ERROR `launcher: <key> has no env file …` line, `state="refused"`; no dead-man ping while a key is not running | human |
@@ -114,7 +114,7 @@ Every number, where it lives, and what it means:
 
 | Number | Where | Meaning |
 |---|---|---|
-| 90s / 210s | `Tuning.tickSilent` / `barSilentWhileTicksFlow` | a quiet-but-open market is dead / a dead CHART leg while PRICE lives |
+| 90s / 210s | `BeltTuning.tickSilent` / `barSilentWhileTicksFlow` | a quiet-but-open market is dead / a dead CHART leg while PRICE lives |
 | 120s / 300s | `willRetryRebuild` / `tryingRecoveryRebuild` | how long a connection may sit not streaming — less when the last retry substate seen says the server has given up (or none was seen), more when it may still replay |
 | 60s → 30 min | `watchdogGraceBase` / `watchdogGraceCap`, `watchdogMaxResubscribes` 2 | per-market remedy episodes: doubling grace so a genuinely quiet market decays to one remedy per half hour |
 | 10 min | `sessionGraceCap` | the session ladder's own cap: a session that answers "streaming" and sends nothing earns one login per cap at the limit, and a recovery that needs a rebuild is caught within it (E1-T12 ruling 4, D29 (5)) |
@@ -128,22 +128,22 @@ Every number, where it lives, and what it means:
 | 1s | `CaptureAssembly.SWEEP_INTERVAL` | the supervisor's cadence — the detectors assume it |
 | 30s / 10 min | `CaptureAssembly.BOOT_RETRY` / the same `giveUpAfter` | boot retry spacing and budget |
 | 60s | `CaptureAssembly.HEARTBEAT` | the `capture_status` cadence, and the backstop for a dead supervisor thread (a dead pump is reported by `onDeath` at once); a Postgres outage adds at most the pool's 5s timeout per heartbeat — every market's row on one pooled connection (E1-T10 #22) — plus the lock's re-verify, whose liveness check and raw re-connect are each bounded by the same 5s (`connectTimeout`, E1-T13) |
-| 5s floor → 60s cap | the belt's `BackoffPolicy`, via `Pump` | the sink's retry pacing during a hold — the floor also clears HikariCP's 500ms alive-bypass window, so the second attempt gets a validated connection |
+| 5s floor → 60s cap | the belt's `BackoffPolicy`, via the pump's `SinkHold` | the sink's retry pacing during a hold — the floor also clears HikariCP's 500ms alive-bypass window, so the second attempt gets a validated connection |
 | 5s | `Database.CONNECTION_TIMEOUT` | how long a Tier-2 write or a sink recovery waits for a pooled connection while Postgres is down — the heartbeat's worst case per publish, one connection for every market's row (E1-T10 #22) |
-| 250ms | `Pump.HOLD_SLICE` | how quickly a hold notices `stop()` |
+| 250ms | `SinkHold.HOLD_SLICE` | how quickly a hold notices `stop()` |
 | 61s | `LoginRateGate.MIN_INTERVAL` | spacing between logins — IG caches login responses, so faster re-logins get stale tokens |
 | 10/min → published − 5 | `RequestPacer.CONSERVATIVE_START` → `PacerDiscovery.HEADROOM` | the REST budget: a conservative start, then the tighter of the account's and the key's real allowance (never the published constant — demo enforces 10/min) minus headroom for T6's heal, which spends the same key |
 | 30s | `StreamPoller.INTERVAL` | how often a key's collector, and the launcher, read the streams file |
 | 20 | `StreamCatalog.MARKETS_A_KEY` | markets a key may stream — IG's 40 subscriptions a connection, two a market |
-| 5s → 5 min, 10 min | `Launcher.BACKOFF_BASE` / `BACKOFF_CAP` / `HEALTHY` | the outer loop's cadence: a crashed key's collector restarted after 5s, doubling, capped, never giving up; the ladder starts afresh once a child has run 10 min |
-| 24 h | `Launcher.PARKED_RETRY` | a parked key (exit 78) tried again — at once instead if its key file or its streams change |
+| 5s → 5 min, 10 min | `KeyChild.BACKOFF_BASE` / `BACKOFF_CAP` / `HEALTHY` | the outer loop's cadence: a crashed key's collector restarted after 5s, doubling, capped, never giving up; the ladder starts afresh once a child has run 10 min |
+| 24 h | `KeyChild.PARKED_RETRY` | a parked key (exit 78) tried again — at once instead if its key file or its streams change |
 | 25s | `Launcher.GRACE` | how long a stopping child has to drain and close before it is killed — inside compose's 30s stop grace |
 | 5 min | `Launcher.PING_QUIET` | the dead-man ping held after any crash, so one crash passes and a crash loop is heard |
 
 **A worked timeline — the server goes silent at T+0, one market open, IG down for twenty
 minutes.** T+90s the watchdog fires: `WATCHDOG_STALE`, resubscribe DAX; the market's grace
 doubles to 120s. T+210s still silent: second resubscribe; grace 240s. T+450s resubscribes
-exhausted: **rebuild #1** — `rebuilding()` opens the outage and starts the budget clock; the old
+exhausted: **rebuild #1** — `rebuilding()` opens the outage and the `RebuildLadder` starts the budget clock; the old
 connection is torn down (its generation retired), the session is validated-or-renewed, a new
 connection is opened. IG is down, so the new client reports `DISCONNECTED:WILL-RETRY`; T+570s
 the escalator forces **rebuild #2**, and so on at roughly two-minute rungs, each paced by
@@ -165,14 +165,14 @@ what there is to know.
 | Thread | Owns | Allowed to do |
 |---|---|---|
 | Lightstreamer callback threads | nothing of ours | stamp a clock, enqueue — and that is all |
-| `capture-supervisor` (the sweep) | the cores, `watched`, `IgStreamControl`'s handles | everything decided and executed |
-| `capture-pump` | the sink, the gap detector | write market data; derive gaps and state events; hold and retry through a sink outage (E1-T9) |
+| `capture-supervisor` (the sweep) | the cores and the Supervisor's parts (`WatchdogFeed` and its watched markets, `RebuildLadder`, `StreamStatusTracker`, `QuarantineSchedule`), `IgStreamControl`'s handles (`MarketSubscriptions`) | everything decided and executed |
+| `capture-pump` | the sink, the gap detector | write market data; derive gaps and state events; hold and retry through a sink outage (`SinkHold`, E1-T9) |
 | `capture-streams` (the streams watcher) | the key's markets as last read | read the streams file every 30s and queue the difference — markets removed, then added — for the sweep to apply; a refused edit changes nothing |
 | `capture-events` (the Tier-2 writer) | the event queue | hand the sweep's queued service events to Postgres, off the sweep thread (D29 (3)); a refused write is counted and dropped, never blocking a sweep — a coverage-truth row (a market added, removed, quarantined or released) held and retried each turn until it lands (B34) |
 | main (heartbeat) | the health probe | watch the sweep and the pump live; exit 1 if one dies; publish `capture_status` through the shared pool — a Postgres outage holds it at most 5s per heartbeat, every market's row on one pooled connection (`Database.CONNECTION_TIMEOUT`, E1-T10 #22); a dead pump is reported by `onDeath` at once, so this check is the backstop |
 
 Three fences make the hand-offs safe. **Queue** — what a callback wrote before `add()` is visible
-to the sweep after `poll()`; the pump has the same contract with `Buffers`. **`Thread.start()`**
+to the sweep after `poll()` (`SweepInbox`); the pump has the same contract with `Buffers`. **`Thread.start()`**
 — everything `start()` and `watch()` wrote before the supervisor thread was started is visible
 to it, so boot needs no locks. **`join()`** — on shutdown the hook stops the sweep thread and
 *waits for it* — up to five seconds — before closing the stream, exactly as it stops, joins and
@@ -196,7 +196,7 @@ sequenceDiagram
     participant S as capture-supervisor
     participant O as old LS client (gen g)
     participant N as new LS client (gen g+1)
-    participant Q as Supervisor queue
+    participant Q as SweepInbox
     S->>S: rebuilding() — outage open, resume will be a replacement
     S->>O: generation g → g+1, then disconnect()
     S->>N: connect(), subscribe
@@ -209,7 +209,7 @@ Without the gate, `[STREAMING(new), DISCONNECTED(old)]` meant: no outage open wh
 arrived → no `RECONNECT` → the budget kept running → a *healthy* feed exited ten minutes later;
 then the late farewell opened a phantom outage nothing would close; and a torn-down leg's
 `onSubscriptionError` could strike a healthy market in the new session. Two mechanisms, each
-necessary: the **generation gate** drops anything a superseded connection says (no phantoms,
+necessary: the **generation gate** (`GenerationGate`) drops anything a superseded connection says (no phantoms,
 whatever the order), and **`rebuilding()`** supplies the fact the Supervisor already knows (the
 outage is open; the resume is a replacement), so the reset is driven by our decision, not by a
 report from the thing we just killed.
@@ -221,7 +221,7 @@ Three kinds of write, three answers — decided by *what the write protects*:
 | Tier | Writes | Policy | Why |
 |---|---|---|---|
 | 1 — the product | ticks, bars (`PostgresStore`, pump thread, one pooled connection kept for the store's life — swapped by `recover()` after a blip) | **fail closed, by holding**: a retryable failure keeps bars queued and the tick batch held, backs off 5s → 60s, recovers the connection, resumes — no time budget; anything not known-transient stops the pump and the process exits 1 at once | irreplaceable data must never be silently dropped — and a restart would drop exactly what the hold protects; a broken sink must never be written into, so only a *recovered* one is |
-| 2 — observability | the Supervisor's events (queued; one writer thread hands them on — D29 (3)); the pump's `BAR_GAP` / `MARKET_STATE_CHANGE` / `SINK_FAILURE` / `DB_ERROR` and the pacer's one event, written in place on their own threads by design (the pump may wait up to the pool's 5s on one — bounded, and the bar is acked before `detectGap` runs); gaps; status (observability store, a pooled connection per write) | **best-effort, counted, continue** | breadcrumbs; the store self-heals on the next write; coverage truth is recomputed from `bars_1m`, but for the rows that are it, which the writer holds and retries (B34) |
+| 2 — observability | the Supervisor's events (queued; one writer thread hands them on — D29 (3)); the pump's `BAR_GAP` / `MARKET_STATE_CHANGE` / `SINK_FAILURE` / `DB_ERROR` and the pacer's one event, written in place on their own threads by design (the pump may wait up to the pool's 5s on one — bounded, and the bar is acked before `detectGap` runs); gaps; status (`PostgresEventLog`, `PostgresGapStore`, `PostgresStatusStore` — a pooled connection per write) | **best-effort, counted, continue** | breadcrumbs; the store self-heals on the next write; coverage truth is recomputed from `bars_1m`, but for the rows that are it, which the writer holds and retries (B34) |
 | 3 — decisions | none | never touch the DB | principle 1 |
 
 **The Tier-1 ruling (2026-10-04, E1-T9).** Stop-and-restart was *a* fail-closed answer but a
@@ -275,8 +275,8 @@ connection; a Postgres restart ends every session, and an idle connection learns
 is next asked. Pre-belt that could not matter — the database failure killed the pump and the
 restart re-ran `acquire`. Now the sink holds through exactly that restart, so the process would
 have streamed on for the rest of its life holding no lock, and a second launch would have been
-let in (P9's fail-open). So the heartbeat re-verifies it — `SingleInstanceLock.verify()`, every
-60s beside the status rows: a live session still holds its lock (nothing but session end releases
+let in (P9's fail-open). So the heartbeat re-verifies it — `SingleInstanceLock.verify()`, through
+`ApiKeyCapture.verifyLock`, every 60s beside the status rows: a live session still holds its lock (nothing but session end releases
 one), a dead session is replaced by a fresh one that takes the lock again (`advisory lock
 re-acquired on a fresh session`), a refusal — another instance took it while ours was gone — is a
 `FATAL` and `exit(1)`: whoever holds the lock runs, and the newcomer does; and while the database is
@@ -287,11 +287,13 @@ database returns streams beside us until our next check finds the lock taken and
 
 ## Giving up, loudly
 
-Recovery ends in exactly three ways, and `FEED_DEAD.detail.reason` names which: **`budget`**
+Recovery ends in exactly four ways, and `FEED_DEAD.detail.reason` names which: **`budget`**
 (ten minutes without streaming since the outage's first rebuild), **`ceiling`** (ten rebuilds,
 the cap), **`fatal_config`** (IG rejected the configuration mid-ladder — stop now, never hammer
-a lockout). Give-up latches: one event, sweeping stops, `onExhausted` runs once — in `ApiKeyCapture`,
-a FATAL line and `System.exit(1)`, or `78` for `fatal_config`, which the launcher parks.
+a lockout), and **`fatal`** (the sweep itself threw; its `cause` is in the detail). Give-up latches:
+one event, sweeping stops, `onExhausted` runs once — in the collector, `CollectorExit`'s
+`FATAL: recovery exhausted — the feed is dead` line and `System.exit(1)` from its own `capture-exit`
+thread, or `78` for `fatal_config`, which the launcher parks.
 
 What the operator sees, in order: `WATCHDOG_STALE` / `STUCK_SUBSTATE_ESCALATED` /
 `CONNECTION_DEAD` / `SUBSCRIPTION_REJECTED` reason events as rebuilds happen; `RECONNECT` with `replayed` saying
@@ -335,7 +337,7 @@ streaming rule — are logged as **D27** (`docs/decisions.md`); the dated lines 
 in-ticket record.
 
 - **2026-09-28 (E1 plan nod):** witness quarantine built now; exhaustion = clean exit(0) with the
-  container restart policy as the outer loop; all §8 timings in one `Tuning` record.
+  container restart policy as the outer loop; all §8 timings in one `Tuning` record (now `BeltTuning`).
 - **2026-10-03 — slice C step 3:** observability writes in the pump are best-effort-but-loud;
   the sink stays fail-closed.
 - **2026-10-03 — step 6:** the Supervisor ↔ `StreamControl` cycle is tied off by one `bind()`
@@ -394,7 +396,7 @@ prototype's `igtrader` tables and our own `ticks`/`bars_1m` — in
 `market-data-service/src/test/resources/replays/`). The 2026-08-04 scar is the first replay, and
 the heartbeat reading `CONNECTED_STREAMING` through the first minute of its silence is the scar,
 asserted. A scenario for a promise the code does not yet keep is written to this chapter and
-marked `@Disabled("E1-T10 <slice> — finding #n")`; its fix enables it as the exposing test.
+marked `@Disabled`, its reason saying what it exposes; its fix enables it as the exposing test.
 
 **The replay library (E1-T12).** Captured windows live beside the scar in
 `market-data-service/src/test/resources/replays/` (the README's table says what each is): the scar
@@ -410,7 +412,7 @@ every raw status transition as a `connection_status` event, so an outage Tradebe
 replays with its real sequence — every transition *that reaches the Supervisor*: a superseded connection's
 farewell is gated out (D29 (4)), so our own record of a rebuild shows the reason row and the new connection's
 statuses with no `DISCONNECTED` for the torn-down one, and a replay cut from our rows models the teardown. **Acceptance mode** runs the same replays through the real `Pump`,
-`PostgresStore` and `PostgresObservabilityStore` into a Testcontainers Postgres and reads the rows back
+`PostgresStore`, `PostgresEventLog`, `PostgresGapStore` and `PostgresStatusStore` (`PostgresStores`) into a Testcontainers Postgres and reads the rows back
 as the observables (`ReplayAcceptanceTest`, tag `acceptance`): `./gradlew
 :market-data-service:replayAcceptance`, nightly and on demand in the `replay-acceptance` workflow, out of
 the default `test` run. Red there is a finding about the belt against real life — the first run found

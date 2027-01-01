@@ -15,9 +15,12 @@ framework, D38) and **E1** (the 24/7 collection service — streaming, Postgres,
 archive, the deploy, metrics and dashboards) are complete. **E10, multi-key collection** (D41–D46), is closing: `v0.3.1` has been live on
 the production box since 2026-12-30 — a launcher runs one collector process per IG key (the demo key and Alex's live key),
 each key's markets read from `/etc/tradebench/streams/streams.yaml` and changed in place, 14 days of ticks in Postgres with
-older days only in the Parquet lake (D43), per-key metrics and three Grafana dashboards. Its last steps — T8's live checks and
-T11, the docs made true (D47) — are on the board. Next: **E11** (the readable collector — the refactor) and **E12** (the docs
-overhaul), then `control-service` (E9, D45's control-plane pattern). The board holds the history; this paragraph only the
+older days only in the Parquet lake (D43), per-key metrics and three Grafana dashboards. It closes before `v0.4.0` deploys, once
+`v0.3.1` has run a full trading session. **E11, the readable collector** (D48–D50), is built and releases as `v0.4.0`
+(T7): the collector packaged by feature with its boundaries pinned by an ArchUnit test, its largest classes split, and the
+code standard (G9) applied — no history in code comments, names that read out of their package; the release is proved
+locally on the demo key first, local being the only staging (D50). Next: **E12** (the docs overhaul), B51, then
+`control-service` (E9, D45's control-plane pattern); **E13** (the pipelines) after E12. The board holds the history; this paragraph only the
 state.
 
 ## Read-first order

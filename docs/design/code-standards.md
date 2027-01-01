@@ -36,23 +36,23 @@ for (String epic : markets) { … }
 
 ## Names
 
-**A type's name reads when imported elsewhere.** A generic noun takes its domain word: `HealRun`, not
-`Run`; `OwedWindow`, not `Window`; `BeltTuning`, not `Config`. The package does not travel with the
+**A type's name reads when imported elsewhere.** A generic noun takes its domain word: `MinuteRun`, not
+`Run`; `ObservedWindow`, not `Window`; `BeltTuning`, not `Tuning`. The package does not travel with the
 name into another file's imports, field types and logs. Stutter is fine where it reads better
-(`heal.HealRun`); a role suffix with its technology names an adapter (`PostgresHealStore`,
+(`belt.BeltTuning`); a role suffix with its technology names an adapter (`PostgresHealStore`,
 `S3ObjectStore`).
 
-**Methods and fields say what, not how.** A boolean reads as a question (`isOwed`, `hasStarted`); a
+**Methods and fields say what, not how.** A boolean reads as a question (`isStreaming`, `isQuarantined`); a
 method that does work is a verb; abbreviations only where the domain uses them (`epic`, `tick`, `bar`).
 
 **Test names state the behaviour, in camelCase, under about 50 characters.** The why goes in the
 assertion message, where a failure prints it. No `@DisplayName`, no sentence-long names.
 
 ```java
-// Not this:
+// Not this (the heal's test, before the rename):
 void aMinuteTheKeyDidNotOweIsNeverAskedOfIgFromTheAddsOwnMinuteToTheRemovalsLast()
-// This:
-void unowedMinutesAreNeverAsked()   // the message carries "the add's own minute to the removal's last"
+// This (the same test now):
+void unowedMinutesAreNeverAsked()   // its assertion message: "the add's own minute first; the removal's minute is not wholly owed, …"
 ```
 
 ## Size and responsibility

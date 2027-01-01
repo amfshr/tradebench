@@ -45,10 +45,10 @@ dedicated, non-pooled session.** The pool is for statements; the lock is for the
 
 ## Our code path
 
-`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/store/SingleInstanceLock.java`:
+`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/db/SingleInstanceLock.java`:
 
 ```java
-Connection connection = database.dedicatedConnection();   // raw DriverManager session
+connection = sessions.open();   // Database::dedicatedConnection — a raw DriverManager session
 ... SELECT pg_try_advisory_lock(?, ?)                     // (0x7472_6462, the key name's hash)
 if (!result.getBoolean(1)) {
     connection.close();
@@ -71,14 +71,16 @@ and a Postgres restart ends every session, while an idle connection learns nothi
 next asked (keep-alive and `socketTimeout` only bite during a read). The capture sink holds
 through exactly such a restart (D28), so without a second look the process would stream on for the
 rest of its life holding no lock, and a second launch would be let in. Hence `verify()`, called
-from `ApiKeyCapture`'s heartbeat loop every 60s (E1-T13, the re-review's finding 1): a live session still
+from `ApiKeyCapture`'s heartbeat loop every 60s, through `ApiKeyCapture.verifyLock` (E1-T13, the re-review's finding 1): a live session still
 holds its lock, so liveness (`isValid`) is the whole check — `HELD`; a dead session is closed and a
 fresh one takes the lock again — `REACQUIRED`; a fresh session that is *refused* means another
 instance took the lock while ours was gone, and `verify()` throws the same `IllegalStateException`
-as `acquire` for `ApiKeyCapture` to exit loud — whoever holds the lock runs; and a fresh session that cannot
+as `acquire` for `ApiKeyCapture.verifyLock` to exit loud (`FATAL: … — it was taken while our session was gone`,
+then exit 1) — whoever holds the lock runs; and a fresh session that cannot
 be opened at all means the database is still down, so nobody can take the lock either —
 `UNVERIFIABLE`, reported and asked again next heartbeat, never an exit (which would drop what the
-sink is holding). The session source is a one-method seam (`SessionSource`,
+sink is holding). What the heartbeat does with each standing is pinned apart from the database by
+`ApiKeyCaptureExitsTest` (`aTakenLockEndsTheProcessLoud`, `anUnverifiableLockWarnsAndCarriesOn`, …). The session source is a one-method seam (`SessionSource`,
 `Database::dedicatedConnection` in production) so the database-down case can be tested without
 stopping the container.
 
@@ -110,9 +112,9 @@ The tests, `SingleInstanceLockTest`, are shaped by the scar below:
   from another session (`pg_terminate_backend` on the pid holding our key in `pg_locks` — what a
   database restart does to the session, without restarting the container); `verify()` reports
   `REACQUIRED` and a second launch is refused again.
-- `aLockTakenByAnotherInstanceWhileOurSessionWasDeadIsRefusedLoud` — the same death, but a second
+- `aLockTakenWhileOursWasDeadIsRefused` — the same death, but a second
   `acquire` lands in the gap: `verify()` throws, the newcomer keeps the lock.
-- `aLockUnverifiableWhileTheDatabaseIsDownIsAskedAgainNotAbandoned` — a `SessionSource` that
+- `unverifiableLockIsAskedAgainNotAbandoned` — a `SessionSource` that
   refuses connections while a flag is set: `UNVERIFIABLE` twice, then `REACQUIRED` when it clears.
 - `aHeartbeatOnAHeldLockFindsItHeld` — the ordinary minute: `HELD`, and still exclusive.
 
