@@ -136,7 +136,7 @@ class HealthProbeTest {
         probe.publish();
 
         assertEquals(List.of(DAX, FTSE), store.rows.stream().map(CaptureStatus::epic).toList());
-        assertEquals(1, store.publishes, "every market in one batch — one connection wait, not one per market (E1-T10 #22)");
+        assertEquals(1, store.publishes, "every market in one batch — one connection wait, not one per market");
         assertEquals(0, probe.statusFailures());
     }
 

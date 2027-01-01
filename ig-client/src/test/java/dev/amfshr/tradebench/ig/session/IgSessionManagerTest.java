@@ -65,7 +65,7 @@ class IgSessionManagerTest {
                 new IgAccount("AB12CE", "SPREADBET", false)), session.accounts());
         assertEquals("CST-switchedCst|XST-switchedXst", session.tokens().lightstreamerPassword());
         assertEquals(java.time.Duration.ofHours(1), session.accountUtcOffset(),
-                "timezoneOffset, in hours as IG sends it — the zone a dated request is read in (E1-T6)");
+                "timezoneOffset, in hours as IG sends it — the zone a dated request is read in");
     }
 
     @Test

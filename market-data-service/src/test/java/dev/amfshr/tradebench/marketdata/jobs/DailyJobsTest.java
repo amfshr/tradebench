@@ -147,7 +147,7 @@ class DailyJobsTest {
         assertFalse(store.last("archive", D).succeeded(), "the failure is a row");
         assertTrue(store.last("archive", D).detailJson().contains("UnsatisfiedLinkError"));
         assertTrue(log.stream().anyMatch(l -> LogLine.severityOf(l) == Severity.ERROR
-                && LogLine.text(l).startsWith("jobs: archive " + DAX)), "a failed run is an error line (E1-T16): " + log);
+                && LogLine.text(l).startsWith("jobs: archive " + DAX)), "a failed run is an error line: " + log);
         assertTrue(heal.ran(D.minusDays(6)), "and every other day was still worked");
     }
 

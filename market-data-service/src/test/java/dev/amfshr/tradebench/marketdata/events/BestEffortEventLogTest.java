@@ -47,6 +47,6 @@ class BestEffortEventLogTest {
 
         assertEquals(1, log.size());
         assertEquals(LogLine.warn("event not written (IG_API_ERROR): java.lang.IllegalStateException:"
-                + " service_events unavailable"), log.get(0), "a warning (E1-T16)");
+                + " service_events unavailable"), log.get(0), "a warning");
     }
 }

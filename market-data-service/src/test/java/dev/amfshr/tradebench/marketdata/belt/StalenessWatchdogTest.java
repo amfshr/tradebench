@@ -95,7 +95,7 @@ class StalenessWatchdogTest {
         dog.onDealFlag(DAX, "SOMETHINGNEW", 0);
         runTo(95);
         assertEquals(90, fired.get(0).second(),
-                "a word IG has never sent keeps the watchdog watching (E1-T15, P9): judged like an open market"
+                "a word IG has never sent keeps the watchdog watching (P9): judged like an open market"
                         + " until the word is added to DealFlag");
     }
 

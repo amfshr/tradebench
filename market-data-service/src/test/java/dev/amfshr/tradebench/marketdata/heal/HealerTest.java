@@ -145,7 +145,7 @@ class HealerTest {
 
         assertEquals(List.of(at("12:30") + "→" + at("12:59")), ig.asked);
         assertEquals(1, detail.get("gapRowsAdded").asInt());
-        assertEquals(30, detail.get("gapMinutesAdded").asLong(), "12:30–12:59: the row's minutes, for gap minutes by origin (E1-T16)");
+        assertEquals(30, detail.get("gapMinutesAdded").asLong(), "12:30–12:59: the row's minutes, for gap minutes by origin");
         assertEquals(List.of(at("12:30") + "→" + at("12:59") + " " + Healer.HEALED), store.added,
                 "the pump could not see a gap across its own restart: the heal records it");
     }

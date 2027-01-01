@@ -66,7 +66,7 @@ class LauncherMetricsTest {
             expected.put(DEMO + " " + state, state.equals("backing_off") ? 1L : 0L);
             expected.put(LIVE + " " + state, state.equals("parked") ? 1L : 0L);
         }
-        assertEquals(expected, children, "every state's series from the key's first export (B29), exactly one at 1");
+        assertEquals(expected, children, "every state's series from the key's first export, exactly one at 1");
         assertEquals(Map.of(DEMO, 3L, LIVE, 0L), read(LauncherMetrics.RESTARTS), "each key's own restarts, a new key's at 0");
     }
 

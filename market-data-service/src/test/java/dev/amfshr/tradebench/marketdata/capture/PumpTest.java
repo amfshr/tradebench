@@ -130,7 +130,7 @@ class PumpTest {
         int worked = pump.drainOnce();
 
         assertEquals(List.of("bar@60", "tick@10", "tick@11"), sink.order,
-                "the sink carries market data only (decision #1) — no state row");
+                "the sink carries market data only — no state row");
         assertEquals(1, events.written.size(), "the DLG_FLAG transition becomes one event");
         ServiceEvent stateEvent = events.written.get(0);
         assertEquals(EventType.MARKET_STATE_CHANGE, stateEvent.type());
@@ -285,7 +285,7 @@ class PumpTest {
         pump.run();
 
         assertNull(pump.failure(),
-                "a derived-observability write must never halt capture (ruled 2026-10-03)");
+                "a derived-observability write must never halt capture");
         assertEquals(1, pump.gapWriteFailures(),
                 "but the failure is counted — loud, not silent");
         assertEquals(List.of("bar@0", "bar@180"), sink.order,
@@ -308,7 +308,7 @@ class PumpTest {
         pump.run();
 
         assertNull(pump.failure(),
-                "a failing market_state_change write must not halt capture (ruled 2026-10-03)");
+                "a failing market_state_change write must not halt capture");
         assertEquals(1, events.failures(),
                 "the state-event failure is counted — loud, not silent");
         assertEquals(List.of("bar@60", "tick@10"), sink.order,
@@ -488,7 +488,7 @@ class PumpTest {
         assertEquals(1, event.detail().get("queuedAtRecovery").asInt(), "the bar, still queued");
         assertTrue(event.detail().get("cause").asText().contains("bar write failed"));
         assertTrue(r.log().get(0).contains("holding 1 queued write"), r.log().get(0));
-        assertEquals(Severity.WARN, LogLine.severityOf(r.log().get(0)), "a held outage is a warning (E1-T16)");
+        assertEquals(Severity.WARN, LogLine.severityOf(r.log().get(0)), "a held outage is a warning");
     }
 
     @Test

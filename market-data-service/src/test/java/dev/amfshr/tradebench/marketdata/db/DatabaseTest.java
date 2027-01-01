@@ -18,7 +18,7 @@ class DatabaseTest extends PostgresTestBase {
         HikariDataSource pool = (HikariDataSource) database.dataSource();
 
         assertEquals(5_000, pool.getConnectionTimeout(),
-                "E1-T9 ruling: a Tier-2 write or a sink recovery fails fast into backoff");
+                "a Tier-2 write or a sink recovery fails fast into backoff");
         assertEquals(4, pool.getMaximumPoolSize(), "tiny on purpose — chapter 5");
     }
 

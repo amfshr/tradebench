@@ -18,7 +18,7 @@ class ArchiveLayoutTest {
                 new ArchiveLayout(1, "ig-demo").prefix("IX.D.NASDAQ.CASH.IP", DAY));
         assertEquals("user=7/feed=ig-live/market=IX.D.DAX.DAILY.IP/date=2026-12-15",
                 new ArchiveLayout(7, "ig-live").prefix("IX.D.DAX.DAILY.IP", DAY), "another user, the live feed");
-        assertEquals("bars_1m.parquet", ArchiveLayout.BARS_FILE, "the timeframe in the name: other frames derive on read (D15)");
+        assertEquals("bars_1m.parquet", ArchiveLayout.BARS_FILE, "the timeframe in the name: other frames derive on read");
         assertEquals("ticks.parquet", ArchiveLayout.TICKS_FILE);
     }
 

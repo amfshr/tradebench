@@ -112,8 +112,8 @@ class IgStreamClientTest {
 
         assertTrue(events.ticks.isEmpty());
         assertEquals(List.of("PRICE:AB12CE:" + DAX), events.malformed);
-        assertEquals(List.of(DAX), events.malformedEpics, "charged to the market it was subscribed for (E1-T10 #31)");
-        assertEquals(List.of(Map.of("TIMESTAMP", "garbage")), events.malformedFields, "the update as it came (B32)");
+        assertEquals(List.of(DAX), events.malformedEpics, "charged to the market it was subscribed for");
+        assertEquals(List.of(Map.of("TIMESTAMP", "garbage")), events.malformedFields, "the update as it came");
     }
 
     @Test

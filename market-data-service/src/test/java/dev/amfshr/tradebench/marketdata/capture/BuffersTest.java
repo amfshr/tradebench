@@ -196,7 +196,7 @@ class BuffersTest {
         MarketTelemetry.MarketCounts dax = queues.countsFor(DAX);
         assertEquals(2, dax.ticks());
         assertEquals(1, dax.bars());
-        assertEquals(Instant.ofEpochSecond(2), dax.lastTickAt(), "the tick's own time (D38), not arrival");
+        assertEquals(Instant.ofEpochSecond(2), dax.lastTickAt(), "the tick's own time, not arrival");
         assertEquals(Instant.ofEpochSecond(60), dax.lastBarAt(), "the bar's label — its start");
         MarketTelemetry.MarketCounts ftse = queues.countsFor(FTSE);
         assertEquals(1, ftse.ticks());

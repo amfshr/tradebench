@@ -186,7 +186,7 @@ class SupervisorTest {
         assertEquals(1, stream.rebuilds);
         assertTrue(exhausted.get(), "never climb a ladder against a lockout");
         assertEquals("fatal_config", single(EventType.FEED_DEAD).detail().get("reason").asText());
-        assertEquals("fatal_config", supervisor.gaveUpFor(), "the runner's exit says why (B48)");
+        assertEquals("fatal_config", supervisor.gaveUpFor(), "the runner's exit says why");
 
         clock.advance(Duration.ofSeconds(120));
         supervisor.sweep();
@@ -225,7 +225,7 @@ class SupervisorTest {
         assertEquals(List.of(DAX), stream.resubscribed);
         assertEquals(List.of("WARN belt RETRY " + DAX
                 + " — re-asking for the pair in place after its PRICE leg was rejected (40)"), log,
-                "a rejected leg is a warning (Alex, 2026-10-30)");
+                "a rejected leg is a warning");
     }
 
     @Test

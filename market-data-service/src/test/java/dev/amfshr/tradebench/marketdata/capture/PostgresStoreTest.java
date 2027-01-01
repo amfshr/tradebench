@@ -107,7 +107,7 @@ class PostgresStoreTest extends PostgresTestBase {
 
         assertEquals(PostgresStore.TICK_BATCH_LIMIT, count("ticks"),
                 "the limit-th write must flush — under a busy stream this is the ONLY"
-                        + " flush trigger (review F2)");
+                        + " flush trigger");
     }
 
     @Test
@@ -123,7 +123,7 @@ class PostgresStoreTest extends PostgresTestBase {
             r.next();
             assertEquals(new BigDecimal("24510.5"), r.getBigDecimal(1));
             assertEquals(new BigDecimal("24511.70"), r.getBigDecimal(2),
-                    "numeric preserves the wire's scale (D36)");
+                    "numeric preserves the wire's scale");
         }
     }
 
@@ -157,7 +157,7 @@ class PostgresStoreTest extends PostgresTestBase {
                 ResultSet r = s.executeQuery("SELECT bid_c, ltv FROM bars_1m")) {
             r.next();
             assertEquals(new BigDecimal("24512.5"), r.getBigDecimal(1),
-                    "a heal overwrites in place (D36: heals recompute forward)");
+                    "a heal overwrites in place: heals recompute forward");
             assertEquals(400L, r.getLong(2));
         }
     }

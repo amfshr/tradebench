@@ -174,7 +174,7 @@ class IgStreamControlTest {
                 "the Supervisor hears every connection");
         assertEquals("CST-boot|XST-xst", fake.last().password);
         assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART),
-                subscribedItems(fake.last()), "the dual pair per market — E1 doctrine");
+                subscribedItems(fake.last()), "the dual pair per market");
         assertEquals(1, sessions.currentCalls);
         assertTrue(sleeps.isEmpty(), "a clean boot never waits");
     }

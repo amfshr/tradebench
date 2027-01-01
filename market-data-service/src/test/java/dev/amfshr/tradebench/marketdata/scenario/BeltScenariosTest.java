@@ -64,7 +64,7 @@ class BeltScenariosTest {
         assertTrue(o.remedies("unsubscribe").isEmpty());
         assertEquals(List.of(EventType.SERVICE_START, EventType.CONNECTION_STATUS, EventType.MARKET_STATE_CHANGE),
                 o.events.stream().map(Observed.Seen::type).toList(),
-                "the boot's start (E1-T6: the record's word that the collector observes from here), its one"
+                "the boot's start (the record's word that the collector observes from here), its one"
                         + " status transition and the first DEAL flag are the only events");
         assertEquals(o.ticksDelivered + o.barsDelivered, o.landed.size(), "every tick and bar landed");
         assertEquals(0, o.ticksHeldAtEnd);
