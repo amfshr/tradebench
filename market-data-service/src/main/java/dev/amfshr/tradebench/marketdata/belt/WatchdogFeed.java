@@ -24,10 +24,10 @@ final class WatchdogFeed {
     private final Map<String, Long> lastFedTick = new HashMap<>();
     private final Map<String, Long> lastFedBar = new HashMap<>();
     // When each market's pair was last re-asked for: a remembered flag older than that is the old
-    // subscription's and is not fed back (D29 (1)).
+    // subscription's and is not fed back.
     private final Map<String, Long> flagClearedAtUpdate = new HashMap<>();
 
-    WatchdogFeed(Tuning tuning, Duration sweepInterval, MarketFreshness freshness) {
+    WatchdogFeed(BeltTuning tuning, Duration sweepInterval, MarketFreshness freshness) {
         this.watchdog = new StalenessWatchdog(tuning, sweepInterval);
         this.freshness = freshness;
     }
@@ -37,12 +37,12 @@ final class WatchdogFeed {
         watched.add(epic);
         watchdog.track(epic, now);
         // only an advance from here feeds the watchdog: a market back on the key, or out of quarantine, is judged from
-        // now — never by its last tick before it left, which the buffers still hold (E10-T4)
+        // now — never by its last tick before it left, which the buffers still hold
         lastFedTick.put(epic, freshness.lastTickMono(epic));
         lastFedBar.put(epic, freshness.lastBarMono(epic));
     }
 
-    /** Stop watching a market (e.g. once it is quarantined — slice C step 2b). */
+    /** Stop watching a market (e.g. once it is quarantined). */
     void forget(String epic) {
         watched.remove(epic);
         watchdog.forget(epic);
@@ -105,7 +105,7 @@ final class WatchdogFeed {
             String flag = freshness.dealFlag(epic);
             Long cleared = flagClearedAtUpdate.get(epic);
             if (flag != null && (cleared == null || freshness.updates(epic) > cleared)) {
-                // the flag rides the update: only one after the re-ask teaches — its snapshot does (E1-T15);
+                // the flag rides the update: only one after the re-ask teaches — its snapshot does;
                 // counted from before the new subscription went out, so a snapshot cannot be mistaken for an
                 // old update, whatever the clock reads; a dead item sends nothing, so stays untaught
                 watchdog.onDealFlag(epic, flag, now);

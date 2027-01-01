@@ -8,19 +8,19 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-/** Every line to the console and to java.util.logging, at its own level (E1-T7, E1-T16). */
+/** Every line to the console and to java.util.logging, at its own level. */
 class ConsoleLogTest {
 
     @Test
     void theLibrariesSlf4jLogsReachJavaLoggingNotTheVoid() {
-        // E1-T16: HikariCP and the AWS SDK log through SLF4J; with no binding their warnings were dropped
+        // HikariCP and the AWS SDK log through SLF4J; with no binding their warnings were dropped
         // ("No SLF4J providers were found"). The JUL binding routes them to the console and the agent.
         assertTrue(org.slf4j.LoggerFactory.getILoggerFactory().getClass().getName().contains("JDK14"),
                 "SLF4J is bound to java.util.logging: " + org.slf4j.LoggerFactory.getILoggerFactory().getClass().getName());
     }
     @Test
     void aLineIsExportedAtItsOwnLevelWithoutItsTag() {
-        // E1-T16: Grafana filters by level, so a warning or an error must not arrive as INFO
+        // Grafana filters by level, so a warning or an error must not arrive as INFO
         List<java.util.logging.LogRecord> seen = new ArrayList<>();
         java.util.logging.Handler capture = new java.util.logging.Handler() {
             @Override
@@ -52,8 +52,8 @@ class ConsoleLogTest {
                 seen.stream().map(java.util.logging.LogRecord::getMessage).toList(), "the level is the record's, not its text's");
     }
     @Test
-    void theCollectorsLinesGoThroughJavaLoggingSoTheAgentCanExportThem() {
-        // E1-T7, in-ticket ruling 2: the OpenTelemetry agent exports java.util.logging records, not println
+    void linesGoThroughJavaLoggingForTheAgent() {
+        // the OpenTelemetry agent exports java.util.logging records, not println
         List<java.util.logging.LogRecord> seen = new ArrayList<>();
         java.util.logging.Handler capture = new java.util.logging.Handler() {
             @Override
@@ -80,8 +80,8 @@ class ConsoleLogTest {
         assertEquals(java.util.logging.Level.INFO, seen.getFirst().getLevel());
     }
     @Test
-    void aLineReachesTheConsoleEvenAfterTheLoggingSystemShutsDown() throws Exception {
-        // the doctrine review's finding 2: at exit the JDK's logging hook closes every handler — a console
+    void aLineReachesTheConsoleAfterLoggingShutsDown() throws Exception {
+        // at exit the JDK's logging hook closes every handler — a console
         // handler would close System.out and lose the shutdown hook's own last lines
         java.io.PrintStream real = System.out;
         java.io.ByteArrayOutputStream captured = new java.io.ByteArrayOutputStream();

@@ -101,7 +101,7 @@ class HealthProbeTest {
 
     @Test
     void snapshotAssemblesEveryColumnFromItsSource() {
-        // Every value distinct, so a swapped or dropped column cannot hide (the slice-B upsert trick).
+        // Every value distinct, so a swapped or dropped column cannot hide.
         telemetry.counts.put(DAX, new MarketTelemetry.MarketCounts(10, 2, 1, 4,
                 Instant.parse("2026-09-28T09:19:59Z"), Instant.parse("2026-09-28T09:19:00Z")));
         telemetry.flags.put(DAX, "DEAL");
@@ -136,7 +136,7 @@ class HealthProbeTest {
         probe.publish();
 
         assertEquals(List.of(DAX, FTSE), store.rows.stream().map(CaptureStatus::epic).toList());
-        assertEquals(1, store.publishes, "every market in one batch — one connection wait, not one per market (E1-T10 #22)");
+        assertEquals(1, store.publishes, "every market in one batch — one connection wait, not one per market");
         assertEquals(0, probe.statusFailures());
     }
 

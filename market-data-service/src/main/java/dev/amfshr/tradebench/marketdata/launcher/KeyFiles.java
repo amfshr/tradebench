@@ -9,7 +9,7 @@ import java.util.Map;
 import java.util.Optional;
 
 /**
- * Each key's credentials, one env file a key in the keys folder ({@code <dir>/<key>.env}, mounted read-only — E10-T5, R4):
+ * Each key's credentials, one env file a key in the keys folder ({@code <dir>/<key>.env}, mounted read-only):
  * {@code NAME=value} lines, blank lines and {@code #} comments skipped; a value read as the shell reads it — inside its
  * quotes (a backslash-escaped quote kept in double quotes), else up to a {@code  #} comment — the way G1's own value check
  * reads the same files ({@code scripts/guardrails/env-value-check.py}). Only the launcher reads them, and each child is handed its own key's alone.
@@ -46,7 +46,7 @@ public final class KeyFiles {
             }
             return Optional.of(entries);
         } catch (IOException e) {
-            throw new UncheckedIOException("a key's env file could not be read", e); // never its path or values (G1)
+            throw new UncheckedIOException("a key's env file could not be read", e); // never its path or values
         }
     }
 

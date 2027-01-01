@@ -8,6 +8,7 @@ import java.util.Optional;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.BooleanSupplier;
 import java.util.function.Consumer;
+import java.util.function.IntConsumer;
 import java.util.function.Supplier;
 
 import org.jspecify.annotations.Nullable;
@@ -38,15 +39,14 @@ import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
 import dev.amfshr.tradebench.marketdata.streams.StreamReconciler;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 import dev.amfshr.tradebench.marketdata.belt.PacerDiscovery;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 
 /**
- * Everything the collector runs for one IG API key (D44): its one streaming connection, its markets stored, healed and
+ * Everything the collector runs for one IG API key: its one streaming connection, its markets stored, healed and
  * archived, and its heartbeat. {@link #open} migrates the database and takes the single-instance lock before any IG
  * contact, then composes the pipeline ({@link CaptureAssembly}) and the daily jobs; {@link #run} boots the stream,
  * starts the workers and beats until a fatal exit; {@link #stop} is the shutdown hook's body. A fatal condition exits the
- * process for its supervisor to restart — or, for a configuration IG rejected, refused (78), for the launcher to park
- * (B48).
+ * process for its supervisor to restart — or, for a configuration IG rejected, refused (78), for the launcher to park.
  */
 final class ApiKeyCapture {
 
@@ -77,14 +77,14 @@ final class ApiKeyCapture {
         this.pingUrl = config.pingUrl();
         this.exit = new CollectorExit(log);
         // first, before the database and the lock: an orphan must never come to hold them
-        tieToLauncher(config.launcherPid(), () -> exit.exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
+        tieToLauncher(config.launcherPid(), () -> exit.exitLoud("FATAL: the launcher is gone — a child never outlives it"));
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
         log.accept("streams: the configured key streams " + epics.size() + " market" + (epics.size() == 1 ? "" : "s")
                 + " in " + config.igEnvironment().name().toLowerCase(java.util.Locale.ROOT) + " for " + streamCount
-                + " stream" + (streamCount == 1 ? "" : "s")); // never the key's name or the file's path: .env values (G1)
-        // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise (E1-T16)
+                + " stream" + (streamCount == 1 ? "" : "s")); // never the key's name or the file's path: .env values
+        // the agent's meter when it is attached (OTEL_EXPORTER_OTLP_ENDPOINT set); a no-op otherwise
         CaptureAssembly.Telemetry telemetry = config.telemetry(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"));
         clock = new SystemClock();
 
@@ -93,7 +93,7 @@ final class ApiKeyCapture {
         lock = SingleInstanceLock.acquire(database, config.keyAssignment().key());
         eventLog = new PostgresEventLog(
                 database.dataSource(), user, config.source(), instance);
-        log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value (G1)
+        log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value
 
         JdkHttpTransport http = new JdkHttpTransport();
         pacer = new RequestPacer(RequestPacer.CONSERVATIVE_START,
@@ -103,7 +103,7 @@ final class ApiKeyCapture {
         rest = new IgRestClient(http, config.igEnvironment(), config.credentials(), pacer);
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
-                Tuning.playbook(), sessions, new LightstreamerTransport(),
+                BeltTuning.playbook(), sessions, new LightstreamerTransport(),
                 new PostgresStore(database.dataSource(), user, config.source()), eventLog,
                 new PostgresGapStore(database.dataSource(), user, config.source()),
                 new PostgresStatusStore(database.dataSource(), instance), log,
@@ -113,7 +113,7 @@ final class ApiKeyCapture {
                 Buffers.DEFAULT_TICK_CAPACITY,
                 telemetry));
         jobs = JobsAssembly.compose(config, database, capture, telemetry, sessions, rest, clock, log);
-        // the key's markets kept to its streams file, in place (E10-T4): a look every 30 s, applied on the sweep thread
+        // the key's markets kept to its streams file, in place: a look every 30 s, applied on the sweep thread
         streams = new StreamPoller(reconciler(capture, config.keyAssignment(), new YamlStreamSource(config.streamsFile()),
                 log, clock::wallInstant), Sleeper.SYSTEM, log);
         enlist(workers, capture, jobs::died, streams);
@@ -125,7 +125,7 @@ final class ApiKeyCapture {
         return new ApiKeyCapture(config, log);
     }
 
-    /** The key's markets kept to its streams (E10-T4): each look's difference handed to the sweep, its refusals counted
+    /** The key's markets kept to its streams: each look's difference handed to the sweep, its refusals counted
      * and queued for the writer like every service event. */
     static StreamReconciler reconciler(CaptureAssembly capture, KeyAssignment atBoot, StreamSource source,
             Consumer<String> log, Supplier<Instant> now) {
@@ -133,7 +133,7 @@ final class ApiKeyCapture {
                 new BestEffortEventLog(capture.metrics.counting(capture.events), log), log, now);
     }
 
-    /** The workers and what each one's death means (D44): the pump and the sweep are capture and its resilience, so
+    /** The workers and what each one's death means: the pump and the sweep are capture and its resilience, so
      * their death ends the process; the event writer's, the streams watcher's and the daily jobs' leave capture running,
      * said every beat. */
     static void enlist(Workers workers, CaptureAssembly capture, BooleanSupplier jobsDied, Runnable streams) {
@@ -154,7 +154,7 @@ final class ApiKeyCapture {
         workers.start();
         jobs.start();
         // Log-only: discovery runs once, here at boot, so a refused breadcrumb is a console line,
-        // never a heartbeat term (doctrine review 2026-10-10, finding 3).
+        // never a heartbeat term.
         new PacerDiscovery(rest::applicationAllowance, pacer::setPerMinute,
                 new BestEffortEventLog(capture.metrics.counting(eventLog), log), log, clock)
                 .discover(sessions.current());
@@ -166,16 +166,12 @@ final class ApiKeyCapture {
                 capture::summary, log);
         while (true) {
             Sleeper.SYSTEM.sleep(CaptureAssembly.HEARTBEAT);
-            String fatal = workers.check(log); // the backstop — a dying pump has normally exited already
-            if (fatal != null) {
-                log.accept(fatal);
-                System.exit(1);
-            }
+            backstop(workers.check(log), log, System::exit); // a dying pump has normally exited already
             heartbeat.beat();
         }
     }
 
-    /** A launched child's tie to its launcher (E10-T5, R3): when the launcher is gone, so is the child — an orphan
+    /** A launched child's tie to its launcher: when the launcher is gone, so is the child — an orphan
      * would hold the key's IG connection and its lock, refusing the next launcher's child. Gone already: at once. */
     static void tieToLauncher(@Nullable Long launcherPid, Runnable onGone) {
         if (launcherPid != null) {
@@ -215,12 +211,25 @@ final class ApiKeyCapture {
         log.accept(capture.summary());
     }
 
-    /** The lock's session dies with the database restart the sink holds through (D28); a live session still holds it, a
-     * dead one is replaced, a refusal means another instance took it while ours was gone — fail closed, the newcomer runs
-     * (E1-T13, re-review finding 1). */
+    /** The lock's session dies with the database restart the sink holds through; a live session still holds it, a
+     * dead one is replaced, a refusal means another instance took it while ours was gone — fail closed, the newcomer runs. */
     private void verifyLock() {
+        verifyLock(lock::verify, log, System::exit);
+    }
+
+    /** A dead worker's fatal line, if any, logged and the process ended. */
+    static void backstop(@Nullable String fatal, Consumer<String> log, IntConsumer exit) {
+        if (fatal != null) {
+            log.accept(fatal);
+            exit.accept(1);
+        }
+    }
+
+    /** The heartbeat's lock check: a lock taken by another instance ends the process; a re-acquired or unverifiable
+     * one is a warning, asked again next beat. */
+    static void verifyLock(Supplier<SingleInstanceLock.Standing> verify, Consumer<String> log, IntConsumer exit) {
         try {
-            switch (lock.verify()) {
+            switch (verify.get()) {
                 case HELD -> { }
                 case REACQUIRED -> log.accept(LogLine.warn("advisory lock re-acquired on a fresh session — the"
                         + " database restarted under us and took the old session with it"));
@@ -230,7 +239,7 @@ final class ApiKeyCapture {
         } catch (IllegalStateException refused) {
             log.accept("FATAL: " + refused.getMessage()
                     + " — it was taken while our session was gone");
-            System.exit(1);
+            exit.accept(1);
         }
     }
 

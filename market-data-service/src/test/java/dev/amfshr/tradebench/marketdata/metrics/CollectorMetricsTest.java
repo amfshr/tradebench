@@ -38,7 +38,7 @@ import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 import dev.amfshr.tradebench.marketdata.capture.CaptureStore;
 import dev.amfshr.tradebench.marketdata.events.EventLog;
 
-/** What the collector records, read back from an in-memory OpenTelemetry SDK (E1-T16). */
+/** What the collector records, read back from an in-memory OpenTelemetry SDK. */
 class CollectorMetricsTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -78,7 +78,7 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void theCountsArePerMarketWithItsUserAndSourceAndARepeatIsNotCounted() {
+    void countsArePerMarketAndARepeatIsNotCounted() {
         buffers.onTick(tick(DAX, 0, "25000.0"));
         buffers.onTick(tick(DAX, 1, "25000.5"));
         buffers.onTick(tick(DAX, 1, "25000.5")); // a snapshot's repeat: not news
@@ -93,7 +93,7 @@ class CollectorMetricsTest {
         assertTrue(ticks.isMonotonic(), "a counter, so Grafana sees _total");
         assertEquals(1, ticks.getPoints().size(), "one series: the watched market");
         assertEquals(3, ticks.getPoints().iterator().next().getValue());
-        assertEquals(DAX_DIMS, ticks.getPoints().iterator().next().getAttributes());
+        assertEquals(DAX_DIMS, ticks.getPoints().iterator().next().getAttributes(), "the market's, with its user and source");
         assertEquals(2, metric(all, CollectorMetrics.BARS).getLongSumData().getPoints().iterator().next().getValue());
         assertEquals(1, metric(all, CollectorMetrics.UPDATES_MALFORMED).getLongSumData().getPoints().iterator().next().getValue());
         assertEquals(0, metric(all, CollectorMetrics.TICKS_DROPPED).getLongSumData().getPoints().iterator().next().getValue());
@@ -113,7 +113,7 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void theAgesAreSecondsSinceTheLastArrivalAndAbsentBeforeTheFirst() {
+    void agesAreSecondsSinceTheLastArrival() {
         assertTrue(reader.collectAllMetrics().stream().noneMatch(m -> m.getName().equals(CollectorMetrics.TICK_AGE)
                 && !m.getDoubleGaugeData().getPoints().isEmpty()), "no tick yet, no age");
         now = 10_000_000_000L;
@@ -140,7 +140,7 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void theTickGapIsIgsTimeBetweenTicksThatAreNewsInTheRuledBuckets() {
+    void tickGapIsIgTimeBetweenNewsTicks() {
         buffers.onTick(tick(DAX, 0, "1.0"));     // the first: no gap yet
         buffers.onTick(tick(DAX, 2.5, "2.0"));   // 2.5 s
         buffers.onTick(tick(DAX, 2.5, "2.0"));   // a repeat: not news, no gap
@@ -153,7 +153,8 @@ class CollectorMetricsTest {
         assertEquals(1, points.size(), "one series — the watched market; the unwatched one records nothing");
         HistogramPointData p = points.iterator().next();
 
-        assertEquals(List.of(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0), p.getBoundaries());
+        assertEquals(List.of(0.1, 0.25, 0.5, 1.0, 2.0, 5.0, 10.0, 30.0, 60.0, 90.0, 120.0, 300.0), p.getBoundaries(),
+                "the agreed buckets");
         assertEquals(2, p.getCount());
         assertEquals(62.5, p.getSum(), 1e-9);
         // buckets are (lower, upper]: 2.5 lands in (2, 5], 60 in (30, 60]
@@ -162,7 +163,7 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void anEventIsCountedByTypeAndSeverityAndAVerdictByItsAction() {
+    void eventsCountByTypeSeverityAndAction() {
         List<ServiceEvent> written = new ArrayList<>();
         EventLog log = metrics.counting(written::add);
         log.write(ServiceEvent.of(EventType.WATCHDOG_STALE, T0).forEpic(DAX)
@@ -269,8 +270,8 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void everyEventAndGapSeriesTheDashboardsReadStartsAtZero() {
-        // B29, seen live 2026-11-02: increase() cannot see a series' first value — a series born at 1 lost that count
+    void everyDashboardSeriesStartsAtZero() {
+        // increase() cannot see a series' first value — a series born at 1 loses that count
         var events = metric(reader.collectAllMetrics(), CollectorMetrics.EVENTS).getLongSumData().getPoints();
         Attributes platform = Attributes.builder().put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo").build();
         // the types the operations dashboard names, at the severities they are recorded at
@@ -288,9 +289,9 @@ class CollectorMetricsTest {
                 .put("action", "resubscribe").build()), "the scheduled teaching resubscribe, on the market");
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "BAR_GAP").put("severity", "WARN").build()));
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MALFORMED_UPDATE").put("severity", "WARN").build()),
-                "a malformed update's event, on its market (E10-T1)");
+                "a malformed update's event, on its market");
         assertEquals(0, value(events, DAX_DIMS.toBuilder().put("type", "MARKET_QUARANTINED").put("severity", "WARN").build()),
-                "the Problems panel's quarantine, on its market (E10-T2)");
+                "the Problems panel's quarantine, on its market");
         assertEquals(0, value(metric(reader.collectAllMetrics(), CollectorMetrics.GAP_MINUTES).getLongSumData().getPoints(),
                 DAX_DIMS.toBuilder().put("origin", "stream").build()));
         assertTrue(events.stream().allMatch(p -> p.getValue() == 0), "nothing has happened yet");
@@ -311,7 +312,7 @@ class CollectorMetricsTest {
         Set<String> contract = new TreeSet<>();
         reader.collectAllMetrics().forEach(m -> contract.add(m.getName() + " " + m.getUnit() + " " + m.getType()));
 
-        // anchored on the nod of 2026-10-30, not on the constants: a renamed metric, a changed unit (Prometheus
+        // anchored on the agreed metric set, not on the constants: a renamed metric, a changed unit (Prometheus
         // suffixes it) or a changed kind (_total, _bucket) each break deploy/grafana/
         assertEquals(new TreeSet<>(List.of(
                 "tradebench.capture.ticks {tick} LONG_SUM",
@@ -331,7 +332,7 @@ class CollectorMetricsTest {
                 "tradebench.heal.points_spent {point} LONG_SUM",
                 "tradebench.ig.allowance.remaining {point} LONG_GAUGE")), contract);
 
-        // E10-T6, R1: the lookup filters every panel by user and key — a series without either drops out of it
+        // the lookup filters every panel by user and key — a series without either drops out of it
         for (MetricData m : reader.collectAllMetrics()) {
             for (var p : m.getData().getPoints()) {
                 assertEquals(List.of("platform", "ig-stream-demo", "platform-demo"), java.util.Arrays.asList(
@@ -371,8 +372,8 @@ class CollectorMetricsTest {
     }
 
     @Test
-    void aMarketAddedOnTheRunningKeyStartsItsSeriesAtZeroAndARemovedOnesAgesStop() {
-        // E10-T4, B29's rule: a series born holding 1 loses that count to increase(); a removed market is not a stale one
+    void addedMarketStartsAtZeroRemovedOneStops() {
+        // a series born holding 1 loses that count to increase(); a removed market is not a stale one
         metrics.register(NDX);
         Attributes ndx = Attributes.builder().put("market", NDX).put("user", "platform").put("source", "ig-stream-demo").put("key", "platform-demo").build();
 

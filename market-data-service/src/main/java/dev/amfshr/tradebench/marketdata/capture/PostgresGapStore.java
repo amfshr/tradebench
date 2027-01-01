@@ -29,10 +29,8 @@ public final class PostgresGapStore implements GapStore {
     public PostgresGapStore(DataSource dataSource, String userName, String sourceName) {
         this.dataSource = dataSource;
         try (Connection connection = dataSource.getConnection()) {
-            this.userId = Jdbc.lookupId(connection, "SELECT id FROM users WHERE name = ?", userName,
-                    "user");
-            this.sourceId = Jdbc.lookupId(connection, "SELECT id FROM sources WHERE name = ?",
-                    sourceName, "source");
+            this.userId = Jdbc.userId(connection, userName);
+            this.sourceId = Jdbc.sourceId(connection, sourceName);
         } catch (SQLException e) {
             throw new PersistenceException("observability store initialisation failed", e);
         }

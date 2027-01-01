@@ -80,7 +80,7 @@ class PostgresStatusStoreTest extends PostgresTestBase {
 
     @Test
     void statusUpsertLandsEveryMarketOfTheBatch() throws SQLException {
-        // E1-T10 #22: the heartbeat sends every market's row in one call — each must land.
+        // the heartbeat sends every market's row in one call — each must land.
         store.upsert(List.of(
                 new CaptureStatus("test-run", DAX, Instant.parse("2026-09-28T09:23:00Z"),
                         StreamState.CONNECTED_STREAMING, "DEAL", null, null, 11, 1, 0, 0, 0, 0),
@@ -103,8 +103,8 @@ class PostgresStatusStoreTest extends PostgresTestBase {
 
 
     @Test
-    void aMarketLeftOutOfTheHeartbeatsRowsHasItsRowDeletedAndAnotherInstancesRowsStay() throws SQLException {
-        // E10-T4: a removed market's row would read as stale forever
+    void aLeftOutMarketsRowIsDeletedOthersStay() throws SQLException {
+        // a removed market's row would read as stale forever
         CaptureStatus dax = new CaptureStatus("test-run", DAX, Instant.parse("2026-09-28T09:23:00Z"),
                 StreamState.CONNECTED_STREAMING, "DEAL", null, null, 11, 1, 0, 0, 0, 0);
         store.upsert(List.of(dax, new CaptureStatus("test-run", "IX.D.FTSE.DAILY.IP", Instant.parse("2026-09-28T09:23:00Z"),

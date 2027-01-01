@@ -6,8 +6,8 @@ import java.util.function.Consumer;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 
-/** The file source's trigger (E10-T4, R1): a look every {@link #INTERVAL} on the {@code capture-streams} thread.
- * {@code control-service}'s nudge replaces it at E9-T8; the reconcile stays. A look that throws is said and the next
+/** The file source's trigger: a look every {@link #INTERVAL} on the {@code capture-streams} thread.
+ * {@code control-service}'s nudge will replace it; the reconcile stays. A look that throws is said and the next
  * one tries again. */
 public final class StreamPoller implements Runnable {
 

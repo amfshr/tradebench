@@ -23,7 +23,7 @@ class RequestPacerTest {
     }
 
     @Test
-    void requestOverTheBudgetWaitsExactlyUntilTheOldestGrantExpires() throws InterruptedException {
+    void overBudgetWaitsUntilTheOldestGrantExpires() throws InterruptedException {
         FakeTime time = new FakeTime();
         RequestPacer pacer = new RequestPacer(2, time.clock(), time.sleeper());
         pacer.acquire();

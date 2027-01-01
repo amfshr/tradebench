@@ -29,7 +29,7 @@ import dev.amfshr.tradebench.marketdata.events.PostgresStatusStore;
 import dev.amfshr.tradebench.marketdata.events.StatusStore;
 
 /**
- * Acceptance mode (E1-T12): the real {@link PostgresStore}, {@link PostgresEventLog}, {@link PostgresGapStore}
+ * Acceptance mode: the real {@link PostgresStore}, {@link PostgresEventLog}, {@link PostgresGapStore}
  * and {@link PostgresStatusStore} over a migrated Postgres — the same replay, the production write path, the rows read back as
  * the observables. Database weather is the scripted stores' to enact; a replay that asks for it
  * here is refused as a harness error, never answered by pretending.

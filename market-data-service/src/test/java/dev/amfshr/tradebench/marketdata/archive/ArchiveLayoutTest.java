@@ -7,18 +7,18 @@ import java.time.LocalDate;
 
 import org.junit.jupiter.api.Test;
 
-/** E10-T9: the lake's keys, written out by hand — the layout DuckDB, the mirror and the backtester read (D43). */
+/** The lake's keys, written out by hand — the layout DuckDB, the mirror and the backtester read. */
 class ArchiveLayoutTest {
 
     private static final LocalDate DAY = LocalDate.of(2026, 12, 15);
 
     @Test
-    void aMarketDayLivesUnderItsUsersIdItsFeedItsMarketAndItsDate() {
+    void aMarketDayLivesUnderUserFeedMarketAndDate() {
         assertEquals("user=1/feed=ig-demo/market=IX.D.NASDAQ.CASH.IP/date=2026-12-15",
                 new ArchiveLayout(1, "ig-demo").prefix("IX.D.NASDAQ.CASH.IP", DAY));
         assertEquals("user=7/feed=ig-live/market=IX.D.DAX.DAILY.IP/date=2026-12-15",
                 new ArchiveLayout(7, "ig-live").prefix("IX.D.DAX.DAILY.IP", DAY), "another user, the live feed");
-        assertEquals("bars_1m.parquet", ArchiveLayout.BARS_FILE, "the timeframe in the name: other frames derive on read (D15)");
+        assertEquals("bars_1m.parquet", ArchiveLayout.BARS_FILE, "the timeframe in the name: other frames derive on read");
         assertEquals("ticks.parquet", ArchiveLayout.TICKS_FILE);
     }
 

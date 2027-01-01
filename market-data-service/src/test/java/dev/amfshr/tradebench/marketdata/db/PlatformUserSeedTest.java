@@ -12,7 +12,7 @@ import java.sql.Statement;
 
 import org.junit.jupiter.api.Test;
 
-/** E1-T14 (D31, R10): the seed user is renamed in place — same row, same id, nothing keyed by it moves. */
+/** The seed user is renamed in place — same row, same id, nothing keyed by it moves. */
 class PlatformUserSeedTest extends PostgresTestBase {
 
     @Test

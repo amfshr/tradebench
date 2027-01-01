@@ -33,7 +33,7 @@ class StalenessWatchdogTest {
 
     @BeforeEach
     void setUp() {
-        dog = new StalenessWatchdog(Tuning.playbook(), Duration.ofSeconds(1));
+        dog = new StalenessWatchdog(BeltTuning.playbook(), Duration.ofSeconds(1));
         dog.track(DAX, 0);
         clockSecond = 0;
         fired.clear();
@@ -95,13 +95,13 @@ class StalenessWatchdogTest {
         dog.onDealFlag(DAX, "SOMETHINGNEW", 0);
         runTo(95);
         assertEquals(90, fired.get(0).second(),
-                "a word IG has never sent keeps the watchdog watching (E1-T15, P9): judged like an open market"
+                "a word IG has never sent keeps the watchdog watching (P9): judged like an open market"
                         + " until the word is added to DealFlag");
     }
 
     @Test
     void igsWeekendAndAuctionFlagsStandTheWatchdogDown() {
-        // E1-T15: the 2026-10-16 close read CALL then EDIT, and the watchdog re-asked every 90s all weekend
+        // a weekend close can read CALL then EDIT: a watchdog that judged them would re-ask every 90s all weekend
         for (String flag : new String[] {"CALL", "EDIT", "AUCTION", "AUCTIONNOEDIT"}) {
             setUp();
             dog.onDealFlag(DAX, flag, 0);
@@ -121,7 +121,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void healingTickResetsTheEpisodeIncludingItsResubscribeBudget() {
+    void aHealingTickResetsTheEpisodeAndItsBudget() {
         runTo(90);                       // resub #1 fires
         dog.onTick(DAX, 91 * S);         // heals the TICK_SILENT episode
         runTo(180);                      // 89s of new silence — not stale yet
@@ -207,8 +207,8 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void noVerdictWhileTheConnectionIsDownAndAFreshWindowOnResume() {
-        // E1-T10 #5: silence on a down connection is the connection's, not a market's — the
+    void noVerdictWhileDownAndAFreshWindowOnResume() {
+        // Silence on a down connection is the connection's, not a market's — the
         // escalator's domain; when streaming resumes every stopwatch starts afresh.
         dog.onConnection(false, 0);
         runTo(300);
@@ -222,7 +222,7 @@ class StalenessWatchdogTest {
 
     @Test
     void twoMarketsDyingWithinASweepEarnOneSessionVerdict() {
-        // E1-T10 #33: the scar's feeds died 584ms apart. At 90 only DAX has crossed; NASDAQ is
+        // Two feeds dying 584ms apart. At 90 only DAX has crossed; NASDAQ is
         // within a sweep of crossing, so the round holds — at 91 they are stale together: one verdict.
         dog.track(NDX, 0);
         dog.onTick(NDX, 600_000_000L);
@@ -235,8 +235,8 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aMarketClosedForTheWholePeriodIsTaughtOncePerPeriod() {
-        // D29 (1): one teaching resubscribe per twelve hours of stand-down; still closed afterwards
+    void aClosedMarketIsTaughtOncePerPeriod() {
+        // One teaching resubscribe per twelve hours of stand-down; still closed afterwards
         // (the snapshot re-taught the flag) means the next one is a period later, not a sweep later.
         dog.onDealFlag(DAX, "CLOSED", 0);
         runTo(43_199);
@@ -250,7 +250,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aTaughtMarketThatStaysSilentClimbsTheOrdinaryLadderFromTheFreshSubscription() {
+    void aSilentTaughtMarketClimbsTheOrdinaryLadder() {
         // The zombie: nothing answers the teaching resubscribe, the shell forgets the old flag, and
         // the market is judged like any open, silent one — +90 resubscribe, +210 resubscribe, +450 rebuild.
         dog.onDealFlag(DAX, "CLOSED", 0);
@@ -258,7 +258,7 @@ class StalenessWatchdogTest {
         dog.clearDealFlag(DAX); // what the shell does as it re-asks for the pair
         runTo(43_650);
         assertEquals(List.of(43_200L, 43_290L, 43_410L, 43_650L),
-                fired.stream().map(Fired::second).toList());
+                fired.stream().map(Fired::second).toList(), "the ordinary ladder, from the fresh subscription");
         assertEquals(Action.REBUILD, fired.get(3).remedy().action());
     }
 
@@ -273,7 +273,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void theHoldsBoundaryIsExactlyOneSweepBeforeTheNeighboursThreshold() {
+    void aNeighbourExactlyOneSweepShortHoldsTheRound() {
         // NASDAQ's last tick one full second after DAX's: at 90 it is 89.0s silent — within one sweep
         // of its own 90 — so the round holds, and 91 renders the one session verdict.
         dog.track(NDX, 0);
@@ -286,7 +286,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aNeighbourOneNanosecondOutsideTheSweepDoesNotHoldTheRound() {
+    void aNeighbourANanosecondOutsideDoesNotHold() {
         dog.track(NDX, 0);
         dog.onTick(NDX, 1 * S + 1);
         runTo(90);
@@ -295,10 +295,10 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aSessionThatAnswersAndSendsNothingClimbsTheLadderToItsCap() {
-        // E1-T12 ruling 4 (from the extended scar replay): every rebuilt connection says it streams
-        // and nothing follows. The connection does not reset the session ladder — only data does —
-        // so it doubles from 60s to the 10-minute session cap instead of re-firing every 90s.
+    void aMuteSessionClimbsTheLadderToItsCap() {
+        // Every rebuilt connection says it streams and nothing follows. The connection does not reset
+        // the session ladder — only time does — so it doubles from 60s to the 10-minute session cap
+        // instead of re-firing every 90s.
         dog.track(NDX, 0);
         List<Long> verdicts = new ArrayList<>();
         while (clockSecond < 2200) {
@@ -315,8 +315,8 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aMarketReturningFromAJudgedSilenceIsNotJudgedBarSilentAsItReturns() {
-        // E1-T12 finding 1 (the 2026-08-10 dawn replay): DAX silent long enough for the tick verdict,
+    void aReturningMarketIsNotJudgedBarSilent() {
+        // DAX silent long enough for the tick verdict,
         // NASDAQ alive throughout. When DAX's ticks return, no candle was owed for the silent stretch
         // — the CHART leg's clock restarts with the ticks, so the only remedy is the tick one.
         dog.track(NDX, 0);
@@ -341,8 +341,8 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void aMarketLeavingItsStandDownIsNotJudgedBarSilentAsItReopens() {
-        // The T12 review's finding 1 (ruled 2026-10-10): DAX reads CLOSED from 10s and stands down
+    void aReopeningMarketIsNotJudgedBarSilent() {
+        // DAX reads CLOSED from 10s and stands down
         // for an hour while NASDAQ trades; at 3610s it reopens with ticks flagged DEAL. No candle
         // was owed while closed — its CHART clock starts at the opening, not at boot.
         dog.track(NDX, 0);
@@ -372,7 +372,7 @@ class StalenessWatchdogTest {
     @Test
     void aLiveThirdMarketsTicksDoNotCloseTheSessionLadder() {
         // Three markets: DAX and NASDAQ dead, FTSE alive through every rebuild. Data never resets the
-        // session ladder (E1-T13 — only time does), so FTSE's ticks say nothing about the dead two and
+        // session ladder (only time does), so FTSE's ticks say nothing about the dead two and
         // the ladder keeps climbing — not a rebuild every ~95s for as long as the two stay silent.
         String ftse = "IX.D.FTSE.DAILY.IP";
         dog.track(NDX, 0);
@@ -396,7 +396,7 @@ class StalenessWatchdogTest {
 
     @Test
     void aThinButOpenPairConvergesToOneRebuildPerCap() {
-        // E1-T13 (the re-review's finding 6, ruled 2026-10-11): both markets open and ticking together
+        // Both markets open and ticking together
         // every 200s, each tick-bearing minute sealing its candle — so tick-stale for the last 110s of
         // every gap, never bar-stale. Data does not reset the session ladder; its grace doubles per
         // verdict to the 10-minute cap, so the pair settles at one rebuild per cap. Derived from the
@@ -459,7 +459,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void theLadderForgetsExactlyWhenTheGraceAndACapHavePassed() {
+    void theLadderForgetsExactlyAtGracePlusCap() {
         // The horizon is grace + cap after the verdict, inclusive: one verdict at 90 (grace → 120), then
         // the pair streams until 720 and both fall silent exactly 90 + 120 + 600 = 810 later than the
         // verdict's second. At the horizon the rung is forgotten — the outage is judged at base and its
@@ -493,7 +493,7 @@ class StalenessWatchdogTest {
 
     @Test
     void aMarketsLadderSurvivesTheRebuildItEarned() {
-        // E1-T13 (the re-review's finding 3): DAX dead from 0, NASDAQ alive. Resubscribe at 90 and 210,
+        // DAX dead from 0, NASDAQ alive. Resubscribe at 90 and 210,
         // REBUILD at 450 (grace now 480s). The rebuilt session streams; DAX is still dead. Its episode
         // must survive the rebuild it earned, so the next REBUILD waits the doubled grace — 930 — and the
         // one after that 960 more (1890), not a fresh ladder from base every ~450s.
@@ -522,11 +522,11 @@ class StalenessWatchdogTest {
                 "the per-market ladder keeps doubling across the rebuilds it causes: 480, then 960");
     }
 
-    // --- B14 (E10-T4, R8): the session verdict relative to the session's size ---------------------
+    // --- the session verdict relative to the session's size ------------------------------------------
 
     /** {@code markets} judged, the first {@code silent} of them never ticking; the rest tick every second to 95s. */
     private List<Remedy> verdictsWith(int markets, int silent) {
-        dog = new StalenessWatchdog(Tuning.playbook(), Duration.ofSeconds(1));
+        dog = new StalenessWatchdog(BeltTuning.playbook(), Duration.ofSeconds(1));
         List<String> epics = new ArrayList<>();
         for (int i = 0; i < markets; i++) {
             epics.add("IX.D.MARKET" + i + ".IP");
@@ -543,7 +543,7 @@ class StalenessWatchdogTest {
     }
 
     @Test
-    void twoSilentAmongFiveAreTwoMarketsRemediesNeverARebuild() {
+    void twoSilentAmongFiveAreTwoMarketsRemedies() {
         List<Remedy> verdicts = verdictsWith(5, 2);
 
         assertEquals(List.of(Action.RESUBSCRIBE, Action.RESUBSCRIBE), verdicts.stream().map(Remedy::action).toList(),

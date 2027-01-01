@@ -35,13 +35,13 @@ import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
 import dev.amfshr.tradebench.marketdata.belt.HealthProbe;
 import dev.amfshr.tradebench.marketdata.belt.IgStreamControl;
 import dev.amfshr.tradebench.marketdata.belt.Supervisor;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 
 /**
  * The capture pipeline's composition root — queues, pump, stream control, supervisor and health
  * probe wired exactly once, in one place, with the boot and shutdown <i>orders</i> that keep them
  * safe. {@link Main} composes it from the environment and gives it real threads, a real
- * Lightstreamer transport and real stores; the scenario harness (E1-T11) composes the same object
+ * Lightstreamer transport and real stores; the scenario harness composes the same object
  * over fakes at the edges and drives {@link Supervisor#sweep()} and {@link Pump#cycle()} itself,
  * so what the harness exercises is the production wiring, not a copy that can drift.
  */
@@ -55,20 +55,20 @@ public final class CaptureAssembly {
     /** Between boot attempts while IG is merely unreachable — the login gate paces the logins
      * themselves; this keeps a restart during an outage from spinning. */
     public static final Duration BOOT_RETRY = Duration.ofSeconds(30);
-    /** The Tier-2 event queue's bound (D29 (3)) — hours of normal traffic; past it, drops are counted. */
+    /** The Tier-2 event queue's bound — hours of normal traffic; past it, drops are counted. */
     public static final int EVENT_QUEUE_CAPACITY = 1_000;
     private static final ObjectMapper MAPPER = new ObjectMapper();
 
     /** Everything the pipeline is composed from — the application supplies the real ones, a test
      * the fakes; nothing here is machine-specific. */
     public record Ports(String instance, List<String> epics, Clock clock, Sleeper sleeper,
-            DoubleSupplier jitter, Tuning tuning, IgSessions sessions, StreamTransport transport,
+            DoubleSupplier jitter, BeltTuning tuning, IgSessions sessions, StreamTransport transport,
             CaptureStore sink, EventLog events, GapStore gaps, StatusStore status,
             Consumer<String> log, Runnable onExhausted, Consumer<RuntimeException> onPumpDeath,
             int tickCapacity, Telemetry telemetry) {
     }
 
-    /** Where the collector's metrics go (E1-T16): the OpenTelemetry meter and the dimensions every series
+    /** Where the collector's metrics go: the OpenTelemetry meter and the dimensions every series
      * carries. {@code Main} passes the agent's global meter; a test passes {@link #none()} or an in-memory SDK. */
     public record Telemetry(Meter meter, String user, String source, String key) {
 
@@ -85,10 +85,10 @@ public final class CaptureAssembly {
     public final HealthProbe probe;
     /** The supervisor's events, queued for one writer thread — never written on the sweep thread. */
     public final QueuedEventLog events;
-    /** The markets this key captures now (E10-T4): the boot's, then changed in place on the sweep thread. */
+    /** The markets this key captures now: the boot's, then changed in place on the sweep thread. */
     public final CapturedMarkets markets;
 
-    // Best-effort by type (E1-T10 #26): one per producer, so the heartbeat says whose writes failed.
+    // Best-effort by type: one per producer, so the heartbeat says whose writes failed.
     private final BestEffortEventLog pumpEvents;
     private final BestEffortEventLog beltEvents;
     private final BestEffortEventLog lifecycleEvents;
@@ -182,16 +182,16 @@ public final class CaptureAssembly {
         return pumpStopped;
     }
 
-    /** The heartbeat line — the honest numbers, every minute. */
     private ServiceEvent lifecycle(EventType type) {
         ObjectNode detail = MAPPER.createObjectNode().put("instance", instance);
         if (type == EventType.SERVICE_START) {
-            // the boot's markets: what the key owed from here, until a market_added or market_removed row (E10-T4)
+            // the boot's markets: what the key owed from here, until a market_added or market_removed row
             markets.now().forEach(detail.putArray("markets")::add);
         }
         return ServiceEvent.of(type, clock.wallInstant()).withDetail(detail);
     }
 
+    /** The heartbeat line — the honest numbers, every minute. */
     public String summary() {
         return "ticks=" + queues.tickCount() + " bars=" + queues.barCount()
                 + " written=" + pump.writtenCount()

@@ -19,7 +19,7 @@ import dev.amfshr.tradebench.ig.error.IgFatalConfigException;
 import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.streams.InMemoryStreamSource;
 
-/** The environment, read and checked once (D44): every refusal names its setting, and no value is ever shown. */
+/** The environment, read and checked once: every refusal names its setting, and no value is ever shown. */
 class CollectorConfigTest {
 
     @Test
@@ -27,7 +27,7 @@ class CollectorConfigTest {
         assertEquals(null, CollectorConfig.archiveConfig(Map.of("TRADEBENCH_INSTANCE", "capture-demo-01")));
     }
     @Test
-    void halfAnArchiveConfigurationRefusesToStartNamingWhatIsMissing() {
+    void halfAnArchiveConfigRefusesNamingWhatIsMissing() {
         IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class, () -> CollectorConfig.archiveConfig(Map.of(
                 "TRADEBENCH_ARCHIVE_ENDPOINT", "https://bucket.example", "TRADEBENCH_ARCHIVE_BUCKET", "archive")));
         assertTrue(thrown.getMessage().contains("TRADEBENCH_ARCHIVE_ACCESS_KEY_ID"), thrown.getMessage());
@@ -58,7 +58,7 @@ class CollectorConfigTest {
         assertEquals("Credentials[user=owner, password=***]", new Database.Credentials("owner", "a-synthetic-secret").toString());
     }
 
-    // --- the streams file (E10-T3) -------------------------------------------------------------------
+    // --- the streams file ----------------------------------------------------------------------------
 
     private static final InMemoryStreamSource STREAMS = new InMemoryStreamSource(List.of(new UncheckedMarketStream(1L, 1L, "a-synthetic-owner",
             "demo", "synthetic-key", List.of("IX.D.SYNTHA.CASH.IP", "IX.D.SYNTHB.CASH.IP"), null)));
@@ -72,7 +72,7 @@ class CollectorConfigTest {
     }
     @Test
     void aRetiredEntryStillSetRefusesToStart() {
-        // one source of truth: the streams file (E10-T3, R2) — each entry it replaced is refused on its own
+        // one source of truth: the streams file — each entry it replaced is refused on its own
         for (String retired : List.of("TRADEBENCH_EPICS", "TRADEBENCH_USER", "TRADEBENCH_IG_ENV")) {
             IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
                     () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "x"), STREAMS), retired);
@@ -87,7 +87,7 @@ class CollectorConfigTest {
     }
     @Test
     void refusedStreamsStopTheStartAsACrashNeverAParkedKey() {
-        // B48: the launcher checked the file before starting the child, so a refusal raced an edit — read it again
+        // the launcher checked the file before starting the child, so a refusal raced an edit — read it again
         StreamsRefusedException thrown = assertThrows(StreamsRefusedException.class,
                 () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "another-key"), STREAMS));
 
@@ -115,18 +115,18 @@ class CollectorConfigTest {
 
     @Test
     void theRetiredSinkSettingsRefuseToStart() {
-        // D44: the collector always writes to the database; a sink setting left in an env file is a second word on it
+        // the collector always writes to the database; a sink setting left in an env file is a second word on it
         for (String retired : List.of("TRADEBENCH_SINK", "TRADEBENCH_CAPTURE_DIR")) {
             IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
                     () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "db"), STREAMS), retired);
             assertTrue(thrown.getMessage().startsWith(
-                    retired + " is set, but the collector always writes to the database now (D44) — remove it"), thrown.getMessage());
+                    retired + " is set, but the collector always writes to the database now — remove it"), thrown.getMessage());
         }
     }
 
     @Test
     void theMetricsCarryTheKeysUserSourceAndName() {
-        // E10-T6, R1: the lookup's handle is the key's name — the process's own, from the launcher
+        // the lookup's handle is the key's name — the process's own, from the launcher
         CollectorConfig config = new CollectorConfig("capture-synthetic-01", java.nio.file.Path.of("/synthetic/streams.yaml"),
                 CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key"), STREAMS),
                 new IgCredentials("synthetic-ig-user", "synthetic-ig-secret", "synthetic-api-key", "SYNTH1"),
@@ -143,7 +143,7 @@ class CollectorConfigTest {
 
     @Test
     void theConfigsTextNamesItsSettingsAndNeverShowsAValue() {
-        // every value is an .env value (G1): a config that reaches a log line must not carry one with it
+        // every value is an .env value: a config that reaches a log line must not carry one with it
         List<String> values = List.of("capture-synthetic-01", "jdbc:postgresql://db.example:5432/synthetic", "synthetic-app",
                 "synthetic-db-secret", "synthetic-owner", "synthetic-owner-secret", "https://bucket.example",
                 "synthetic-region", "synthetic-bucket", "synthetic-access-key", "synthetic-archive-secret",
@@ -169,8 +169,8 @@ class CollectorConfigTest {
     }
 
     @Test
-    void aMalformedUrlIsRefusedByItsSettingsNameAndNeverShowsItsValue() {
-        // the JDK's URI message quotes the whole value — a ping URL carries its check's token (G1)
+    void aMalformedUrlIsRefusedByNameNeverByValue() {
+        // the JDK's URI message quotes the whole value — a ping URL carries its check's token
         String value = "https://hc-ping.example/a synthetic-check";
         IgFatalConfigException ping = assertThrows(IgFatalConfigException.class,
                 () -> CollectorConfig.pingUrl(Map.of("TRADEBENCH_PING_URL", value)));
@@ -188,7 +188,7 @@ class CollectorConfigTest {
     }
 
     @Test
-    void theLaunchersPidMakesAProcessALaunchedChildAndAnythingElseIsRefused() {
+    void theLaunchersPidIsReadOrRefused() {
         assertEquals(4242L, CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "4242")));
         assertEquals(null, CollectorConfig.launcherPid(Map.of()), "a process run by hand watches no launcher");
         assertThrows(IgFatalConfigException.class, () -> CollectorConfig.launcherPid(Map.of("TRADEBENCH_LAUNCHER_PID", "yes")));

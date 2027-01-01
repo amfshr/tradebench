@@ -2,7 +2,7 @@ package dev.amfshr.tradebench.marketdata.belt;
 
 /** What a connection reports to the Supervisor, each report naming the connection generation
  * that made it — so a superseded connection's last words, enqueued before its gate closed, are
- * never applied to the session that replaced it (E1-T10 #11). */
+ * never applied to the session that replaced it. */
 public interface StreamObserver {
 
     void onStatusChange(int generation, String status);

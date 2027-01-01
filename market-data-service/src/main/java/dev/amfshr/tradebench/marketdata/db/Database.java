@@ -18,10 +18,10 @@ import com.zaxxer.hikari.HikariDataSource;
  * Pooled Postgres access; Flyway migrates at connect — no persistence ⇒ do not run. The pool waits
  * {@link #CONNECTION_TIMEOUT} for a connection, not Hikari's 30s: while Postgres is down a Tier-2
  * write or the sink's recovery fails fast into its caller's backoff, and the heartbeat is held at
- * most that long per market (ruled 2026-10-04, E1-T9). Every connection — pooled or dedicated —
+ * most that long per market. Every connection — pooled or dedicated —
  * carries a {@link #SOCKET_TIMEOUT}, a {@code connectTimeout} of {@link #CONNECTION_TIMEOUT} (so a raw
- * connect against a host that drops packets — the lock's heartbeat re-connect, E1-T13 — is bounded by
- * us, not the driver's default) and TCP keep-alive (D29 (2)): a half-open connection must
+ * connect against a host that drops packets — the lock's heartbeat re-connect — is bounded by
+ * us, not the driver's default) and TCP keep-alive: a half-open connection must
  * surface as a {@link PersistenceException} the hold can see, never a silent hang in a socket
  * read. The longest statements are the prune's delete of one market-day's ticks and the archive's read of them
  * (a busy day's delete took 0.4 s on a laptop); one that overran would fail and roll back, keeping the day.
@@ -41,7 +41,7 @@ public final class Database implements AutoCloseable {
         this.connectionProperties = connectionProperties;
     }
 
-    /** A login for the database's owner, kept apart from the app's (E1-T7): Flyway's DDL needs it, the
+    /** A login for the database's owner, kept apart from the app's: Flyway's DDL needs it, the
      * running service never should. */
     public record Credentials(String user, String password) {
         @Override
@@ -61,7 +61,8 @@ public final class Database implements AutoCloseable {
         return connect(jdbcUrl, user, password, migrator, SOCKET_TIMEOUT);
     }
 
-    /** As above with the socket timeout chosen — a test pauses the server and must not wait 30s. */
+    /** As above with the socket timeout chosen — a test pauses the server and must not wait 30s. The driver
+     * counts it in whole seconds: a fraction is dropped, and under a second means none at all. */
     public static Database connect(String jdbcUrl, String user, String password, Duration socketTimeout) {
         return connect(jdbcUrl, user, password, null, socketTimeout);
     }

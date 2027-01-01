@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.capture.Buffers;
 import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
@@ -47,15 +47,15 @@ class CaptureAssemblyTest {
     private CaptureAssembly compose(CaptureAssembly.Telemetry telemetry) {
         FakeClock clock = new FakeClock();
         return CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
-                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(),
                 new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
                 new RecordingStatusStore(), message -> { }, () -> exhausted.set(true), cause -> { },
                 Buffers.DEFAULT_TICK_CAPACITY, telemetry));
     }
 
     @Test
-    void theSupervisorsEventsReachTheLogOnlyThroughTheWriter() {
-        // D29 (3), E1-T10 #12: nothing the sweep records is written on the sweep thread. It is
+    void supervisorEventsReachTheLogOnlyThroughTheWriter() {
+        // nothing the sweep records is written on the sweep thread. It is
         // queued, and lands when the writer takes its turn — here, when the test drains in its place.
         CaptureAssembly capture = compose();
 
@@ -69,9 +69,9 @@ class CaptureAssemblyTest {
     }
 
     @Test
-    void theHeartbeatCountsThePumpsRefusedEventsAsObsFailures() throws InterruptedException {
-        // E1-T10 #26: the pump's log is best-effort by type; what it swallows must still reach the
-        // heartbeat under D27's word for the pump's Tier-2 failures.
+    void heartbeatCountsThePumpsRefusedEventsAsObsFailures() throws InterruptedException {
+        // the pump's log is best-effort by type; what it swallows must still reach the
+        // heartbeat, counted as the pump's Tier-2 failures.
         CaptureAssembly capture = compose();
         log.failWrites = true;
         capture.queues.onTick(new TickUpdate(DAX, Instant.parse("2026-09-28T09:00:00Z"),
@@ -84,8 +84,8 @@ class CaptureAssemblyTest {
     }
 
     @Test
-    void theHeartbeatCountsTheBeltsRefusedEventsAsEventWriteFailures() {
-        // A full queue refuses the sweep's event (D29 (3)); the belt's decorator counts it, and the
+    void heartbeatCountsTheBeltsRefusedEventWrites() {
+        // A full queue refuses the sweep's event; the belt's decorator counts it, and the
         // heartbeat sums it with the writer's own refusals.
         CaptureAssembly capture = compose();
         for (int i = 0; i < CaptureAssembly.EVENT_QUEUE_CAPACITY; i++) {
@@ -99,7 +99,7 @@ class CaptureAssemblyTest {
 
     @Test
     void theMetricsSeeWhatTheComposedPipelineDoes() throws InterruptedException {
-        // E1-T16: each decorator is tested alone in metrics/; this pins that the assembly puts them in the path
+        // each decorator is tested alone in metrics/; this pins that the assembly puts them in the path
         InMemoryMetricReader reader = InMemoryMetricReader.create();
         SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
         CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo", "platform-demo"));
@@ -120,7 +120,7 @@ class CaptureAssemblyTest {
                 .anyMatch(p -> "FEED_DEAD".equals(p.getAttributes().get(AttributeKey.stringKey("type")))),
                 "the belt's event is counted at the queue's door, before the writer runs");
         assertEquals("platform-demo", metric(all, "tradebench.capture.tick.gap").getHistogramData().getPoints().iterator().next()
-                .getAttributes().get(AttributeKey.stringKey("key")), "the key's own series (E10-T6)");
+                .getAttributes().get(AttributeKey.stringKey("key")), "the key's own series");
     }
 
     private static MetricData metric(List<MetricData> all, String name) {
@@ -133,23 +133,24 @@ class CaptureAssemblyTest {
     }
 
     @Test
-    void theBootsRowNamesItsMarketsSoTheHealKnowsWhatTheKeyOwedFromThere() throws Exception {
-        // E10-T4: a market removed and put back by a restart is owed again from the boot that lists it
+    void theBootsRowNamesItsMarkets() throws Exception {
+        // a market removed and put back by a restart is owed again from the boot that lists it
         CaptureAssembly capture = compose();
         capture.boot();
         capture.events.drainRemainder();
 
         ServiceEvent start = log.written.stream().filter(e -> e.type() == EventType.SERVICE_START).findFirst().orElseThrow();
-        assertEquals("[\"" + DAX + "\"]", start.detail().get("markets").toString());
+        assertEquals("[\"" + DAX + "\"]", start.detail().get("markets").toString(),
+                "the heal's word for what the key owed from here");
     }
 
     @Test
-    void theHeartbeatPublishesTheMarketsCapturedNowNotTheBootsOnly() {
-        // E10-T4: a market added on the running key has its capture_status row from the next beat
+    void heartbeatPublishesTheMarketsCapturedNow() {
+        // a market added on the running key has its capture_status row from the next beat
         RecordingStatusStore status = new RecordingStatusStore();
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
-                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(),
                 new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
                 status, message -> { }, () -> exhausted.set(true), cause -> { },
                 Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
@@ -162,7 +163,7 @@ class CaptureAssemblyTest {
 
     @Test
     void aMarketAddedOrRemovedReachesTheMetrics() {
-        // the review's finding 4: the listeners are the wiring — an added market's series at 0, a removed one's age gone
+        // the listeners are the wiring — an added market's series at 0, a removed one's age gone
         InMemoryMetricReader reader = InMemoryMetricReader.create();
         SdkMeterProvider provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
         CaptureAssembly capture = compose(new CaptureAssembly.Telemetry(provider.get("test"), "platform", "ig-stream-demo", "platform-demo"));

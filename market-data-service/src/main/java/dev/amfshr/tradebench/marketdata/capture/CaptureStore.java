@@ -6,7 +6,7 @@ import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 
 /**
  * Where captured market data lands: the database ({@link PostgresStore}). Market
- * data only (decision #1) — service events and bar gaps go to the observability seams, never
+ * data only — service events and bar gaps go to the observability seams, never
  * here.
  */
 public interface CaptureStore extends AutoCloseable {

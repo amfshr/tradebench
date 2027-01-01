@@ -25,7 +25,7 @@ import dev.amfshr.tradebench.marketdata.jobs.JobRunStore;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 
 /**
- * The daily jobs' metrics (E1-T16), read from each run as it is recorded — the {@code job_runs} row is
+ * The daily jobs' metrics, read from each run as it is recorded — the {@code job_runs} row is
  * the truth, so a run is counted once it is stored, and a heal's numbers come from its own detail. The IG
  * allowance is the account's, whoever spends it: the heal's points spent stand beside it to tell them apart.
  */
@@ -68,8 +68,8 @@ public final class JobMetrics {
         epics.forEach(this::register);
     }
 
-    /** Every counter series the dashboards read for a market, at 0 from its start (B29: increase() cannot see a first
-     * value) — at boot, and for a market added to the running key (E10-T4). Adding at 0 twice changes nothing. */
+    /** Every counter series the dashboards read for a market, at 0 from its start (increase() cannot see a first
+     * value) — at boot, and for a market added to the running key. Adding at 0 twice changes nothing. */
     public void register(String epic) {
         Attributes market = dimensions.toBuilder().put(MARKET, epic).build();
         for (String job : jobs) {

@@ -5,7 +5,7 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Everything the heartbeat reads from the ingest side to publish {@code capture_status} (D25):
+ * Everything the heartbeat reads from the ingest side to publish {@code capture_status}:
  * the watchdog's freshness ({@link MarketFreshness}) plus per-market lifetime counts, data-time
  * last-seen, and the pump's backlog. Pulled on the heartbeat thread; {@code Buffers} implements
  * it, the probe's tests fake it.

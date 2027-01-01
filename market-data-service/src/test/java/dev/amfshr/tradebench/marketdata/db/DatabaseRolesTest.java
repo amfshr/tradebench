@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 
 /**
- * E1-T7: the production roles script (deploy/postgres/roles.sql) run on a fresh database, then the service
+ * The production roles script (deploy/postgres/roles.sql) run on a fresh database, then the service
  * connected as production will — migrating as the owner, running as the DML-only app role — and each
  * role's reach checked: the app writes rows but creates nothing; the reader reads and writes nothing.
  */
@@ -101,7 +101,7 @@ class DatabaseRolesTest extends PostgresTestBase {
 
     @Test
     void withoutAMigratorThePoolsOwnLoginMigratesAsBefore() throws Exception {
-        // the local case: one superuser, no separate owner — unchanged by E1-T7; a database of its own, so
+        // the local case: one superuser, no separate owner; a database of its own, so
         // the migration seen is this connect's
         try (Connection admin = superuser(postgres.getJdbcUrl()); Statement s = admin.createStatement()) {
             s.execute("CREATE DATABASE local_check");

@@ -18,7 +18,7 @@ import dev.amfshr.tradebench.marketdata.db.Jdbc;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 
 /**
- * A restore's second step (D39, E1-T17): an archived market-day's ticks put back into {@code ticks}. The dump
+ * A restore's second step: an archived market-day's ticks put back into {@code ticks}. The dump
  * leaves the ticks out; the Parquet archive holds them. Each tick is inserted against {@code ticks_dedupe}, so
  * a tick already there is skipped and a second reload changes nothing; afterwards the day is counted back from
  * the database, so a restore says whether every archived tick is home rather than trusting the inserts.
@@ -40,17 +40,17 @@ public final class TickReload {
     private final String user;
     private final String epic;
 
-    /** @param user the user every reloaded tick belongs to — its id is the archive's {@code user=} folder (E10-T9) */
+    /** @param user the user every reloaded tick belongs to — its id is the archive's {@code user=} folder */
     public TickReload(DataSource db, String user, String epic) {
         this.db = db;
         this.user = user;
         this.epic = epic;
     }
 
-    /** The user's immutable id: where the user's files sit in the lake (E10-T9). */
+    /** The user's immutable id: where the user's files sit in the lake. */
     public short userId() {
         try (Connection c = db.getConnection()) {
-            return Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
+            return Jdbc.userId(c, user);
         } catch (SQLException e) {
             throw new PersistenceException("the user could not be looked up", e);
         }
@@ -64,7 +64,7 @@ public final class TickReload {
      * archiver's, [00:00, 24:00). */
     public Day reload(LocalDate day, DayParquet.Feed<ArchivedTick> ticks) {
         try (Connection c = db.getConnection()) {
-            short userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
+            short userId = Jdbc.userId(c, user);
             short instrumentId = new InstrumentIds(new HashMap<>()).idFor(c, epic);
             Map<String, Short> sources = new HashMap<>();
             c.setAutoCommit(false);
@@ -78,7 +78,7 @@ public final class TickReload {
                         try {
                             Short sourceId = sources.get(t.source());
                             if (sourceId == null) {
-                                sourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", t.source(), "source");
+                                sourceId = Jdbc.sourceId(c, t.source());
                                 sources.put(t.source(), sourceId);
                             }
                             s.setShort(1, userId);

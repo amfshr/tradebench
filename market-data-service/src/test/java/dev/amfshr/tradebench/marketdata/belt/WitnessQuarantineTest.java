@@ -23,7 +23,7 @@ class WitnessQuarantineTest {
 
     @BeforeEach
     void setUp() {
-        quarantine = new WitnessQuarantine(Tuning.playbook());
+        quarantine = new WitnessQuarantine(BeltTuning.playbook());
     }
 
     private void healthyWitness(String epic) {
@@ -48,7 +48,7 @@ class WitnessQuarantineTest {
     }
 
     @Test
-    void thirdStrikeWithAHealthyWitnessQuarantinesJustThatMarket() {
+    void thirdStrikeWithAWitnessQuarantinesThatMarket() {
         healthyWitness(NDX);
         quarantine.onSubscribeStarted(DAX, 0);
         retried(DAX, 1 * S);
@@ -69,7 +69,7 @@ class WitnessQuarantineTest {
 
     @Test
     void bothLegsOfOneAttemptAreOneStrike() {
-        // E1-T10 #8: a bad epic has both legs refused per attempt. The second leg is not a second
+        // A bad epic has both legs refused per attempt. The second leg is not a second
         // strike, and a straggler from a pair already replaced is not a strike at all.
         healthyWitness(NDX);
         quarantine.onSubscribeStarted(DAX, 0);
@@ -85,7 +85,7 @@ class WitnessQuarantineTest {
     }
 
     @Test
-    void aRebuiltPairsFirstRejectionCountsEvenWhenStampedBeforeTheShellReadItsClock() {
+    void aRebuiltPairsEarlyStampedRejectionCounts() {
         // The shell stamps a rebuilt session's attempts after the subscribes went out (a paced
         // re-login blocks first); a rejection landing in that gap is the attempt's first, not a
         // straggler — the old session's legs are gated out before the new one exists.
@@ -109,7 +109,7 @@ class WitnessQuarantineTest {
 
     @Test
     void aHeldVerdictIsRenderedWhenItsWitnessConfirms() {
-        // E1-T10 #4: the strike stands while the verdict waits; the witness confirming renders it
+        // The strike stands while the verdict waits; the witness confirming renders it
         // at once — market-shaped, since the witness proves the session fine.
         quarantine.onSubscribeStarted(NDX, 0);
         quarantine.onSubscribeStarted(DAX, 0);
@@ -125,7 +125,7 @@ class WitnessQuarantineTest {
     }
 
     @Test
-    void aHeldVerdictIsSessionShapedWhenTheWindowLapsesUnconfirmed() {
+    void aHeldVerdictRebuildsWhenTheWindowLapses() {
         quarantine.onSubscribeStarted(NDX, 0);
         quarantine.onSubscribeStarted(DAX, 0);
         retried(DAX, 1 * S);

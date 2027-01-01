@@ -21,9 +21,9 @@ import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
 /**
- * The belt against real captured outages, through the real stores into a real Postgres (E1-T12):
- * the gold standard short of the live IG socket. Expectations are anchored on what the source
- * recorded — never on a reconstructed connection sequence (the T12 nod, 2026-10-10). Tagged out
+ * The belt against real captured outages, through the real stores into a real Postgres: the gold
+ * standard short of the live IG socket. Expectations are anchored on what the source recorded —
+ * never on a reconstructed connection sequence. Tagged out
  * of the default run: {@code ./gradlew :market-data-service:replayAcceptance}.
  */
 @Tag("acceptance")
@@ -42,7 +42,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     @Test
     void theScarLandsEveryTickAndBarExactlyOnceInPostgres() throws Exception {
         // Recorded: six healthy minutes, then both feeds dead within 584ms while the session read
-        // streaming (chapter 10's scar). Modelled: the healthy server's answers. Claims: the rows.
+        // streaming (chapter 10). Modelled: the healthy server's answers. Claims: the rows.
         Scenario scar = Replays.load("/replays/2026-08-04-silent-while-connected.jsonl").build();
 
         Observed o = ScenarioRunner.accept(scar, database);
@@ -63,10 +63,10 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void theScarToTheCeilingCostsALoginEveryTenMinutesAtTheLimitAndNeverGivesUp() throws Exception {
+    void theCeilingReplayClimbsToTheCapAndNeverGivesUp() throws Exception {
         // Recorded: 60s of health, then both feeds dead within 584ms of the anchor (NASDAQ's last tick
         // at 60.584s) and silent for 23 minutes; the prototype sat CONNECTED:WS-STREAMING for 2h56m.
-        // Modelled: every rebuilt connection answers "streaming". Ruled (E1-T12 ruling 4): the session
+        // Modelled: every rebuilt connection answers "streaming". By design, the session
         // ladder climbs across such rebuilds — 60s → 120 → 240 → 480 → 600 (the cap) — and the belt
         // never gives up a feed that may return.
         Scenario scar = Replays.load("/replays/2026-08-04-silent-while-connected-ceiling.jsonl").build();
@@ -86,7 +86,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void daxThinAtDawnEarnsOneResubscribeAndTheGapTheRecordShows() throws Exception {
+    void daxThinAtDawnEarnsOneResubscribeAndItsGap() throws Exception {
         // Recorded (2026-08-05): DAX silent 157s from the anchor (05:07:23.539Z), then 72s and 64s,
         // while NASDAQ ticked; the prototype's watchdog resubscribed DAX once (05:08:53.662Z, silent
         // 90.1s) and recorded bar_gap missing_bars 2 at 05:11:00Z. Only the first silence crosses 90s.
@@ -112,12 +112,12 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void daxQuietAtDawnIsMarketSurgeryWhileNasdaqIsLeftAlone() throws Exception {
+    void daxQuietAtDawnIsMarketSurgeryOnDaxAlone() throws Exception {
         // Recorded (2026-08-10): NASDAQ wakes at the anchor (10s) and ticks ~200/min; DAX, silent since
         // before the window, stays silent 207s into it with the flag reading DEAL; the prototype
         // resubscribed DAX twice on a flat 90s grace. Ours doubles the grace, so the second re-ask
         // (not before 210s) is overtaken by DAX's return at 207.5s: one resubscribe, no session verdict.
-        // Finding 1 (fixed here): DAX's return must not be judged bar-silent at 210s — its CHART clock
+        // DAX's return must not be judged bar-silent at 210s — its CHART clock
         // restarts with its ticks. No bar_gaps row: the window holds no DAX candle before the silence.
         Scenario dawn = Replays.load("/replays/2026-08-10-dax-quiet-at-dawn.jsonl").build();
 
@@ -127,7 +127,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
         assertEquals(List.of(90L, 90L), o.remedies("subscribe").stream().filter(r -> r.at().toSeconds() > 0)
                 .map(r -> r.at().toSeconds()).toList(), "DAX's pair, 90s after boot — its silence is older than the window");
         assertTrue(o.remedies("subscribe").stream().filter(r -> r.at().toSeconds() > 0)
-                .allMatch(r -> r.item().contains(DAX)));
+                .allMatch(r -> r.item().contains(DAX)), "NASDAQ, streaming throughout, is left alone");
         assertTrue(o.events(EventType.BAR_GAP).isEmpty());
         assertEquals(0, rows("bar_gaps"));
         assertEquals(distinctTicks(dawn), o.landed.stream().filter(l -> l.startsWith("tick@")).count());
@@ -136,7 +136,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void aBusyTenMinutesLandsExactlyOnceWithNothingRemediedAndNothingRecorded() throws Exception {
+    void aBusyTenMinutesLandsOnceWithNothingRemedied() throws Exception {
         // Recorded (2026-09-23 11:00–11:10Z): 4,384 ticks, 16 candles, not one service event 10:50–11:20Z.
         Scenario busy = Replays.load("/replays/2026-09-23-busy-ten-minutes.jsonl").build();
 
@@ -146,7 +146,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
         assertTrue(o.remedies("subscribe").stream().noneMatch(r -> r.at().toSeconds() > 0), "no remedy");
         assertTrue(o.events.stream().allMatch(e -> e.type() == EventType.MARKET_STATE_CHANGE
                 || e.type() == EventType.CONNECTION_STATUS || e.type() == EventType.SERVICE_START),
-                "the boot's start (E1-T6), its status transition and the two DEAL flags are the only rows"
+                "the boot's start, its status transition and the two DEAL flags are the only rows"
                         + " — nothing else was recorded");
         assertEquals(1, o.events(EventType.SERVICE_START).size(), "one boot, one start row");
         assertEquals(1, o.events(EventType.CONNECTION_STATUS).size(), "one connection, one transition");
@@ -158,7 +158,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void theFridayCloseStandsTheWatchdogDownFromCallThroughEdit() throws Exception {
+    void theFridayCloseStandsTheWatchdogDown() throws Exception {
         // Recorded (2026-10-16): DAX's flag DEAL → CALL (21:00:00.039Z) → EDIT (.082), each on a tick; the
         // last tick 21:18:24.212Z. The live collector resubscribed every 90.3s from 21:01:31Z all weekend.
         // Modelled: the server's answers and Lightstreamer's snapshot to each new subscription.
@@ -176,16 +176,16 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     }
 
     @Test
-    void theFirstSilenceWhileStreamingIsJudgedOnAHostThatStaysAwake() throws Exception {
+    void theFirstSilenceIsJudgedOnAnAwakeHost() throws Exception {
         // Recorded (2026-10-16): the last tick at 19:40:43.101Z (offset 240s), CONNECTED:WS-STREAMING throughout.
-        // The live collector rendered no verdict: its host was suspended (the power log, E1-T15 finding 2),
+        // The live collector rendered no verdict: its host was suspended (its power log shows it),
         // and no verdict across a suspension is the design. The box does not sleep, so the record alone
         // must earn the ladder from the last tick: +90, +210, the session at +450.
         assertTheLadderFromTheLastTick("/replays/2026-10-16-silent-while-streaming-1.jsonl");
     }
 
     @Test
-    void theSecondSilenceWhileStreamingIsJudgedOnAHostThatStaysAwake() throws Exception {
+    void theSecondSilenceIsJudgedOnAnAwakeHost() throws Exception {
         // Recorded: the last tick at 20:30:38.208Z (offset 240s); the host again suspended at 20:30:37Z.
         assertTheLadderFromTheLastTick("/replays/2026-10-16-silent-while-streaming-2.jsonl");
     }
@@ -205,7 +205,7 @@ class ReplayAcceptanceTest extends PostgresTestBase {
     @Test
     void databaseWeatherIsNotAcceptanceModesToScript() {
         // A real Postgres cannot be made to misbehave on cue; a replay that asks is a fixture error,
-        // never answered by pretending (the T12 nod: model nothing that can be real).
+        // never answered by pretending: model nothing that can be real.
         Scenario blip = Scenario.named("a database blip in acceptance mode").markets(DAX)
                 .at(Duration.ofSeconds(1), new Event.DbDown())
                 .until(Duration.ofSeconds(2)).build();

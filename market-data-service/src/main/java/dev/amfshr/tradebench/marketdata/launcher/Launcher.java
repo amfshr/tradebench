@@ -19,14 +19,14 @@ import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 
 /**
- * One collector process a key (E10-T5, D42). {@link #reconcile} compares the keys the streams name with the children it
- * runs — level-triggered (D45): a key added starts its child, a key gone stops it, a key whose owner or environment changed
- * restarts it once the old child has let go of the key's lock; a key's markets are its child's own to change in place
- * (E10-T4). {@link #tick} restarts a crashed child on a back-off — 5 s, doubling to 5 minutes, never giving up, reset once a
- * child ran 10 minutes (R2) — and kills a stopping child that overran the grace; a child that exits 0 stopped cleanly and is
+ * One collector process a key. {@link #reconcile} compares the keys the streams name with the children it
+ * runs — level-triggered: a key added starts its child, a key gone stops it, a key whose owner or environment changed
+ * restarts it once the old child has let go of the key's lock; a key's markets are its child's own to change in place.
+ * {@link #tick} restarts a crashed child on a back-off — 5 s, doubling to 5 minutes, never giving up, reset once a
+ * child ran 10 minutes — and kills a stopping child that overran the grace; a child that exits 0 stopped cleanly and is
  * not restarted. Stopping never blocks the loop. Each child gets the launcher's environment less every credential and the
  * launcher's own settings, plus its key's env file alone, its key, its instance {@code <box>-<key>}, the launcher's pid and
- * its heap (R3–R6). The shutdown hook's {@link #stopAll} runs beside the loop thread, so every entry point holds the monitor
+ * its heap. The shutdown hook's {@link #stopAll} runs beside the loop thread, so every entry point holds the monitor
  * and nothing starts once it has begun.
  */
 public final class Launcher {
@@ -37,7 +37,7 @@ public final class Launcher {
      * (a minute's period, five minutes' grace — runbook §1), so one crash passes and a crash loop is heard (P9). */
     public static final Duration PING_QUIET = Duration.ofMinutes(5);
 
-    /** A child's exit when IG rejected its key's credentials or account, or it refused a setting — EX_CONFIG (B48): a
+    /** A child's exit when IG rejected its key's credentials or account, or it refused a setting — EX_CONFIG: a
      * restart cannot help and a rejected login retried risks the key (broker playbook §1.6), so the key is parked — started
      * again at once when its key file or its streams change, else once {@link KeyChild#PARKED_RETRY} has passed (a fix made at IG,
      * an account re-enabled, changes nothing here: one rejected login a day at most, as a quarantine's retry is capped). */
@@ -46,8 +46,8 @@ public final class Launcher {
     private record Leaving(String key, String name, ChildProcess process, long deadline) {
     }
 
-    /** Where a key stands (E10-T6): its child running; waiting out its back-off after a crash; parked, refused by IG or
-     * refusing a setting (B48); refused here, its env file missing or unreadable; stopped cleanly (exit 0); or stopping —
+    /** Where a key stands: its child running; waiting out its back-off after a crash; parked, refused by IG or
+     * refusing a setting; refused here, its env file missing or unreadable; stopped cleanly (exit 0); or stopping —
      * its key gone from the streams, or its child being replaced. */
     public enum KeyState {
         RUNNING, BACKING_OFF, PARKED, REFUSED, STOPPED, STOPPING
@@ -114,7 +114,7 @@ public final class Launcher {
             if (child == null) {
                 start(key);
             } else if (!child.assignment.user().equals(key.user()) || child.assignment.environment() != key.environment()) {
-                log.accept("launcher: restarting " + key.key() + " — its owner or environment changed (D42)");
+                log.accept("launcher: restarting " + key.key() + " — its owner or environment changed");
                 KeyChild next = new KeyChild(key);
                 children.put(key.key(), next);
                 if (child.process != null) {
@@ -129,7 +129,7 @@ public final class Launcher {
                 }
             } else {
                 String parkedOn = child.parkedOn;
-                child.assignment = key; // its markets: the child's own to change in place (E10-T4)
+                child.assignment = key; // its markets: the child's own to change in place
                 String current = parkedOn == null ? null : fingerprint(key);
                 if (child.isParkedOnOtherThan(current)) {
                     log.accept("launcher: " + key.key() + " — its key file or its streams changed; started again");

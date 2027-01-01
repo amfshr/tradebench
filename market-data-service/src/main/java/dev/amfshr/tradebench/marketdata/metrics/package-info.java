@@ -1,4 +1,4 @@
-/** The collector's own metrics, through the OpenTelemetry API (E1-T16; D14 null-marked). */
+/** The collector's own metrics, through the OpenTelemetry API (null-marked). */
 @NullMarked
 package dev.amfshr.tradebench.marketdata.metrics;
 

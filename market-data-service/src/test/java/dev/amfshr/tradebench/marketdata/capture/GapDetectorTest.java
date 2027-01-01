@@ -34,7 +34,7 @@ class GapDetectorTest {
 
     @Test
     void theLiveOutageSpecimenIsNamedExactly() {
-        // Today's real incident: bars 17:02 then 17:15 — 12 minutes missing.
+        // A real outage's shape: bars 17:02 then 17:15 — 12 minutes missing.
         detector.onSealedBar(DAX, t("17:02"));
         assertEquals(new Gap(DAX, t("17:03"), t("17:14"), 12),
                 detector.onSealedBar(DAX, t("17:15")));

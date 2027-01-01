@@ -15,7 +15,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * D37's convention, enforced on the sources: a log line that reports a failure carries its level
+ * The log-level convention, enforced on the sources: a log line that reports a failure carries its level
  * ({@link LogLine}), so Loki's level filter finds it. A new untagged {@code "… failed"} line fails here
  * rather than arriving in production as INFO.
  */

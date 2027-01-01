@@ -1,4 +1,4 @@
-/** The §1.6 error taxonomy. Null-marked: everything is non-null unless annotated @Nullable (D14). */
+/** The §1.6 error taxonomy. Null-marked: everything is non-null unless annotated @Nullable. */
 @NullMarked
 package dev.amfshr.tradebench.ig.error;
 

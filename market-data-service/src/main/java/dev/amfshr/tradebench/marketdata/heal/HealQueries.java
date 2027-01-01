@@ -36,9 +36,9 @@ final class HealQueries {
         this.userName = userName;
         this.restSourceName = restSourceName;
         try (Connection c = dataSource.getConnection()) {
-            this.userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
-            this.streamSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", streamSourceName, "source");
-            this.restSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", restSourceName, "source");
+            this.userId = Jdbc.userId(c, userName);
+            this.streamSourceId = Jdbc.sourceId(c, streamSourceName);
+            this.restSourceId = Jdbc.sourceId(c, restSourceName);
         } catch (SQLException e) {
             throw new PersistenceException("heal store initialisation failed", e);
         }
@@ -62,8 +62,8 @@ final class HealQueries {
 
     /** The user and the REST source looked up again on {@code c}: the first statements a healed-bar write runs. */
     void lookUpWriter(Connection c) throws SQLException {
-        Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
-        Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", restSourceName, "source");
+        Jdbc.userId(c, userName);
+        Jdbc.sourceId(c, restSourceName);
     }
 
     short idFor(Connection on, String epic) throws SQLException {

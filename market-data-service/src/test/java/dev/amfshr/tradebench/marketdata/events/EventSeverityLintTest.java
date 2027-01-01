@@ -14,7 +14,7 @@ import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 
 /**
- * B29's guarantee kept (E1-T17): the collector's metrics start every event series at zero, at the severity it will be
+ * The collector's metrics start every event series at zero, at the severity it will be
  * recorded at — the type's own, which {@link ServiceEvent#of} always uses, plus the exceptions built directly. Each
  * exception must be pre-registered in {@code CollectorMetrics.startAtZero}, or its first count after a restart is lost
  * to {@code increase()} again; a new one fails here until it is.
@@ -24,7 +24,7 @@ class EventSeverityLintTest {
     private static final Pattern DIRECT = Pattern.compile("new ServiceEvent\\(\\s*EventType\\.([A-Z_]+)");
 
     @Test
-    void theOnlyEventBuiltAtAnotherSeverityIsTheReplayedReconnect() throws IOException {
+    void onlyTheReplayedReconnectHasAnotherSeverity() throws IOException {
         List<String> direct = new ArrayList<>();
         try (Stream<Path> files = Files.walk(Path.of("src/main/java"))) {
             for (Path file : files.filter(f -> f.toString().endsWith(".java")).toList()) {

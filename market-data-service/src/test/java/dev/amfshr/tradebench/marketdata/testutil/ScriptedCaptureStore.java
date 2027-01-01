@@ -18,7 +18,7 @@ import dev.amfshr.tradebench.marketdata.db.PersistenceException;
  */
 public final class ScriptedCaptureStore implements CaptureStore {
 
-    /** Connection lost mid-statement — the blip taxonomy (D28). */
+    /** Connection lost mid-statement — the blip taxonomy. */
     private static final String BLIP = "08006";
     /** Undefined table — nothing a retry can fix. */
     private static final String SCHEMA = "42P01";

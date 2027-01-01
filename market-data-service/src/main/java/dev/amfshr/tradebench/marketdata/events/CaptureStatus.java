@@ -5,9 +5,8 @@ import java.time.Instant;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A per-(instance, market) health snapshot (capture_status, D25), UPSERTed every heartbeat. The
- * console reads the latest row; a stale {@code updatedAtUtc} is itself the box-down signal. The
- * heartbeat producer is wired in E1-T5 slice C.
+ * A per-(instance, market) health snapshot (capture_status), UPSERTed every heartbeat. The
+ * console reads the latest row; a stale {@code updatedAtUtc} is itself the box-down signal.
  */
 public record CaptureStatus(
         String instance,
