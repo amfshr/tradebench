@@ -31,7 +31,7 @@ import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.PostgresEventLog;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 
-/** E1-T6 ③: the heal's view of the record, read back from rows the stream really writes. */
+/** The heal's view of the record, read back from rows the stream really writes. */
 class PostgresHealStoreTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -59,7 +59,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aHealedBarIsWrittenUnderTheRestSourceAndCountsAsPresent() throws Exception {
+    void aHealedBarIsRestSourcedAndCountsAsPresent() throws Exception {
         stream.write(bar("2026-10-15T10:00:00Z"));
         heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
 
@@ -109,7 +109,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void theFlagsAreReadBackInOrderAndTheOneInForceBeforeADay() {
+    void theFlagsReadBackInOrderWithTheOneInForce() {
         flag("2026-10-14T21:00:00Z", "CLOSED");
         flag("2026-10-15T06:00:00Z", "DEAL");
         flag("2026-10-15T21:00:00Z", "CLOSED");
@@ -121,7 +121,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void observationRunsFromEachBootsFirstStreamingStatusToTheLastSignOfLifeBeforeTheNext() throws Exception {
+    void observationRunsFromStreamingToTheLastSignOfLife() throws Exception {
         lifecycle(EventType.SERVICE_START, "2026-10-15T10:00:00Z");
         status("2026-10-15T10:00:04Z", "CONNECTED:STREAM-SENSING");
         status("2026-10-15T10:00:05Z", "CONNECTED:WS-STREAMING");
@@ -130,16 +130,16 @@ class PostgresHealStoreTest extends PostgresTestBase {
         lifecycle(EventType.SERVICE_START, "2026-10-15T12:00:00Z");
         status("2026-10-15T12:00:06Z", "CONNECTED:WS-STREAMING");
 
-        List<Window> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
+        List<ObservedWindow> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
 
-        assertEquals(new Window(at("10:00:05"), at("11:00:30")), windows.get(0),
+        assertEquals(new ObservedWindow(at("10:00:05"), at("11:00:30")), windows.get(0),
                 "from the first streaming status — the handshake is not observing — to the last tick before the reboot");
         assertEquals(at("12:00:06"), windows.get(1).from());
         assertEquals(2, windows.size());
     }
 
     @Test
-    void aProcessRunSpansItsBootToItsLastSignOfLifeStreamingOrNot() throws Exception {
+    void aProcessRunSpansItsBootToItsLastSignOfLife() throws Exception {
         // the pump's view: it sees a gap if one process was up before and past it, outage or not
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
@@ -148,16 +148,16 @@ class PostgresHealStoreTest extends PostgresTestBase {
         stream.flush();
         lifecycle(EventType.SERVICE_START, "2026-10-16T01:00:00Z");
 
-        List<Window> runs = heal.processRuns(DAX, at("00:00:00"), Instant.parse("2026-10-17T00:00:00Z"));
+        List<ObservedWindow> runs = heal.processRuns(DAX, at("00:00:00"), Instant.parse("2026-10-17T00:00:00Z"));
 
-        assertEquals(new Window(at("08:00:00"), at("23:00:00")), runs.get(0),
+        assertEquals(new ObservedWindow(at("08:00:00"), at("23:00:00")), runs.get(0),
                 "one run from its boot through the outage to its last tick");
         assertEquals(Instant.parse("2026-10-16T01:00:00Z"), runs.get(1).from());
     }
 
     @Test
     void aStreamOutageInsideOneRunIsNotObserved() {
-        // the doctrine review's finding 1: the process stays up while the stream is down, so a
+        // The process stays up while the stream is down, so a
         // reopen during the outage must read as unknown, not as the CLOSED flag still in force
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
@@ -165,16 +165,16 @@ class PostgresHealStoreTest extends PostgresTestBase {
         status("2026-10-15T21:10:02Z", "CONNECTING");
         status("2026-10-15T22:30:00Z", "CONNECTED:WS-STREAMING");
 
-        List<Window> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
+        List<ObservedWindow> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
 
-        assertEquals(new Window(at("08:00:05"), at("21:10:00")), windows.get(0));
+        assertEquals(new ObservedWindow(at("08:00:05"), at("21:10:00")), windows.get(0));
         assertEquals(at("22:30:00"), windows.get(1).from(), "observed again only once it streamed");
     }
 
     @Test
-    void aQuarantinedMarketObservesNothingFromItsQuarantineToTheRunsEndWhileTheOtherMarketDoes() {
-        // B17: the connection streams on, so only the market's own row says it stopped observing — and only its release
-        // row lifts it (E10-T4), never the stream coming back after an outage
+    void aQuarantinedMarketObservesNothingToTheRunsEnd() {
+        // The connection streams on, so only the market's own row says it stopped observing — and only its release
+        // row lifts it, never the stream coming back after an outage
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
         quarantined(DAX, "2026-10-15T10:15:30Z");
@@ -186,21 +186,21 @@ class PostgresHealStoreTest extends PostgresTestBase {
         quarantined(NASDAQ, "2026-10-15T14:00:00Z"); // the later run's: it reaches back into no earlier one
         Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
 
-        List<Window> dax = heal.observed(DAX, at("00:00:00"), dayEnd);
-        List<Window> nasdaq = heal.observed(NASDAQ, at("00:00:00"), dayEnd);
+        List<ObservedWindow> dax = heal.observed(DAX, at("00:00:00"), dayEnd);
+        List<ObservedWindow> nasdaq = heal.observed(NASDAQ, at("00:00:00"), dayEnd);
 
-        assertEquals(List.of(new Window(at("08:00:05"), at("10:15:30"))), dax.subList(0, 1),
+        assertEquals(List.of(new ObservedWindow(at("08:00:05"), at("10:15:30"))), dax.subList(0, 1),
                 "observed up to the quarantine's own instant, and not after the outage either");
         assertEquals(2, dax.size());
         assertEquals(at("13:00:05"), dax.get(1).from(), "the next run starts afresh: a quarantine never leaks across a boot");
-        assertEquals(List.of(new Window(at("08:00:05"), at("10:30:00")), new Window(at("11:00:00"), at("12:00:00"))),
+        assertEquals(List.of(new ObservedWindow(at("08:00:05"), at("10:30:00")), new ObservedWindow(at("11:00:00"), at("12:00:00"))),
                 nasdaq.subList(0, 2), "the other market observes as the connection says");
-        assertEquals(new Window(at("13:00:05"), at("14:00:00")), nasdaq.get(2));
+        assertEquals(new ObservedWindow(at("13:00:05"), at("14:00:00")), nasdaq.get(2));
         assertEquals(3, nasdaq.size());
     }
 
     @Test
-    void aMarketQuarantinedTwiceInOneRunStoppedObservingAtTheFirst() {
+    void aMarketQuarantinedTwiceStopsAtTheFirst() {
         // the belt writes one row a process (a quarantined market is never judged again) — but should two ever exist,
         // the first is when it stopped
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
@@ -208,12 +208,12 @@ class PostgresHealStoreTest extends PostgresTestBase {
         quarantined(DAX, "2026-10-15T09:00:00Z");
         quarantined(DAX, "2026-10-15T09:20:00Z");
 
-        assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00"))),
+        assertEquals(List.of(new ObservedWindow(at("08:00:05"), at("09:00:00"))),
                 heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
     }
 
     @Test
-    void aQuarantineAtTheInstantAMarketWouldStartObservingLeavesItUnobservedAllRun() {
+    void aQuarantineAtTheFirstStreamingObservesNothing() {
         // the boundary: the quarantine row and the first streaming status at the same instant — nothing observed
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
@@ -224,8 +224,8 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aMarketAddedMidRunIsOwedFromItsAddAndARemovedOneToItsRemoval() {
-        // E10-T4: owed is not observed — a minute the key did not owe is never a gap and never asked of IG, so a market
+    void aMarketIsOwedFromItsAddAndToItsRemoval() {
+        // Owed is not observed — a minute the key did not owe is never a gap and never asked of IG, so a market
         // added at 14:32 is not owed a morning, nor a removed one the rest of its day
         boot("2026-10-15T08:00:00Z", DAX, NASDAQ);
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
@@ -233,45 +233,46 @@ class PostgresHealStoreTest extends PostgresTestBase {
         membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
         Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
 
-        assertEquals(List.of(new Window(at("14:32:00"), FAR)),
+        assertEquals(List.of(new ObservedWindow(at("14:32:00"), FAR)),
                 heal.owed(FTSE, at("00:00:00"), dayEnd), "left out of the boot, owed from its add's own instant");
-        assertEquals(List.of(new Window(at("08:00:00"), at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
+        assertEquals(List.of(new ObservedWindow(at("08:00:00"), at("16:45:10"))), heal.owed(NASDAQ, at("00:00:00"), dayEnd),
                 "owed from the boot that lists it to the removal's own instant");
-        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
-        assertEquals(List.of(new Window(at("08:00:05"), FAR)), heal.observed(NASDAQ, at("00:00:00"), dayEnd),
+        assertEquals(List.of(new ObservedWindow(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), dayEnd));
+        assertEquals(List.of(new ObservedWindow(at("08:00:05"), FAR)), heal.observed(NASDAQ, at("00:00:00"), dayEnd),
                 "what was observed is the connection's word still — owed is apart from it");
     }
 
     @Test
-    void aRemovedMarketIsOwedAgainFromABootThatListsItAndABootThatNamesNoMarketsOwesThemAll() {
+    void aRemovedMarketIsOwedAgainFromABootListingIt() {
         lifecycle(EventType.SERVICE_START, "2026-10-15T07:00:00Z"); // before boots named their markets
         boot("2026-10-15T08:00:00Z", DAX);
         membership(EventType.MARKET_REMOVED, DAX, "2026-10-15T09:00:00Z");
         boot("2026-10-15T13:00:00Z", DAX, NASDAQ); // put back in the file, picked up by a restart
         Instant dayEnd = Instant.parse("2026-10-16T00:00:00Z");
 
-        assertEquals(List.of(new Window(at("07:00:00"), at("09:00:00")), new Window(at("13:00:00"), FAR)),
+        assertEquals(List.of(new ObservedWindow(at("07:00:00"), at("09:00:00")), new ObservedWindow(at("13:00:00"), FAR)),
                 heal.owed(DAX, at("00:00:00"), dayEnd), "a downtime the market was the key's is owed — the heal is for it");
-        assertEquals(List.of(new Window(at("07:00:00"), at("08:00:00")), new Window(at("13:00:00"), FAR)),
-                heal.owed(NASDAQ, at("00:00:00"), dayEnd));
+        assertEquals(List.of(new ObservedWindow(at("07:00:00"), at("08:00:00")), new ObservedWindow(at("13:00:00"), FAR)),
+                heal.owed(NASDAQ, at("00:00:00"), dayEnd), "a boot that names no markets owes them all");
     }
 
     @Test
-    void aReleasedQuarantineObservesNothingOnlyUntilItsReleaseAndASecondQuarantineStartsAnotherSpan() {
-        // E10-T4, R7: B17's span ends at the release row — a quarantine is no longer the run's end
+    void aReleaseEndsTheQuarantinedSpan() {
+        // A quarantine's span ends at its release row, not at the run's end
         lifecycle(EventType.SERVICE_START, "2026-10-15T08:00:00Z");
         status("2026-10-15T08:00:05Z", "CONNECTED:WS-STREAMING");
         quarantined(DAX, "2026-10-15T09:00:00Z");
         membership(EventType.MARKET_RELEASED, DAX, "2026-10-15T10:00:00Z");
         quarantined(DAX, "2026-10-15T11:00:00Z");
 
-        assertEquals(List.of(new Window(at("08:00:05"), at("09:00:00")), new Window(at("10:00:00"), at("11:00:00"))),
-                heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")));
+        assertEquals(List.of(new ObservedWindow(at("08:00:05"), at("09:00:00")), new ObservedWindow(at("10:00:00"), at("11:00:00"))),
+                heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
+                "a release ends the span; a second quarantine starts another");
     }
 
     @Test
-    void aMarketRemovedOnADayIsOwedThatDayWhateverRestartCameAfterAndNotTheNext() {
-        // E10-T4: the record says what the daily jobs owe a removed market — never a memory a restart loses
+    void aRemovedMarketIsOwedItsRemovalDayOnly() {
+        // The record says what the daily jobs owe a removed market — never a memory a restart loses
         LocalDate d = LocalDate.of(2026, 10, 15);
         boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
         membership(EventType.MARKET_REMOVED, NASDAQ, "2026-10-15T16:45:10Z");
@@ -282,7 +283,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aMarketDroppedByARestartIsOwedItsLastDayAndOneAddedLaterIsNotOwedTheDaysBefore() {
+    void aMarketDroppedByARestartIsOwedItsLastDay() {
         LocalDate d = LocalDate.of(2026, 10, 15);
         boot("2026-10-14T20:00:00Z", DAX, NASDAQ);
         boot("2026-10-15T12:00:00Z", DAX); // NASDAQ left the file, picked up by a restart: no market_removed row
@@ -294,7 +295,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aMarketAddedAndRemovedBetweenTwoBootsIsFoundByItsOwnRowsAndOwedItsDay() {
+    void aMarketAddedAndRemovedBetweenBootsIsOwed() {
         LocalDate d = LocalDate.of(2026, 10, 15);
         boot("2026-10-14T20:00:00Z", DAX);
         membership(EventType.MARKET_ADDED, NASDAQ, "2026-10-15T09:00:00Z");
@@ -306,14 +307,14 @@ class PostgresHealStoreTest extends PostgresTestBase {
 
     @Test
     void anotherKeysChildsBootNeverEndsWhatThisOneOwes() {
-        // E10-T5, R5: each child its own instance — another key's boot, which lists none of this key's markets, is its own
+        // Each child its own instance — another key's boot, which lists none of this key's markets, is its own
         boot("2026-10-15T08:00:00Z", DAX);
         new PostgresEventLog(database.dataSource(), "platform", "ig-stream-live", "another-run").write(
                 ServiceEvent.of(EventType.SERVICE_START, Instant.parse("2026-10-15T12:00:00Z")).withDetail(
                         MAPPER.createObjectNode().put("instance", "another-run").set("markets",
                                 MAPPER.createArrayNode().add(NASDAQ))));
 
-        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
+        assertEquals(List.of(new ObservedWindow(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")),
                 "owed straight through the other instance's boot");
     }
 
@@ -321,33 +322,34 @@ class PostgresHealStoreTest extends PostgresTestBase {
     void aNewKeyOwesNothingBeforeItsFirstBoot() {
         boot("2026-10-15T22:13:00Z", DAX);
 
-        assertEquals(List.of(new Window(at("22:13:00"), FAR)), heal.owed(DAX, Instant.parse("2026-10-08T00:00:00Z"), FAR));
+        assertEquals(List.of(new ObservedWindow(at("22:13:00"), FAR)), heal.owed(DAX, Instant.parse("2026-10-08T00:00:00Z"), FAR));
         assertEquals(List.of(), heal.on(LocalDate.of(2026, 10, 14), List.of(DAX)), "the day before it existed is no one's");
         assertEquals(List.of(DAX), heal.on(LocalDate.of(2026, 10, 15), List.of(DAX)));
     }
 
     @Test
-    void aKeysHistoryUnderAnEarlierInstanceIsOwedFromItsFirstRecord() {
+    void aKeysEarlierInstanceIsOwedFromItsFirstRecord() {
         stream.write(new Tick(DAX, Instant.parse("2026-10-10T09:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.flush();
         boot("2026-10-15T08:00:00Z", DAX); // this instance's first row: the earlier instance's rows are not its
 
-        assertEquals(List.of(new Window(Instant.parse("2026-10-10T09:00:00Z"), FAR)),
+        assertEquals(List.of(new ObservedWindow(Instant.parse("2026-10-10T09:00:00Z"), FAR)),
                 heal.owed(DAX, Instant.parse("2026-10-08T00:00:00Z"), FAR));
         assertEquals(List.of(), heal.owed(NASDAQ, Instant.parse("2026-10-08T00:00:00Z"), FAR), "a market it never recorded");
     }
 
     @Test
-    void aMarketIsOwedFromTheBootThatListsItThoughItsFirstTickCameAfter() {
+    void aMarketIsOwedFromTheBootThatListsIt() {
         boot("2026-10-15T08:00:00Z", DAX);
         stream.write(new Tick(DAX, Instant.parse("2026-10-15T08:00:13Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.flush();
 
-        assertEquals(List.of(new Window(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), FAR));
+        assertEquals(List.of(new ObservedWindow(at("08:00:00"), FAR)), heal.owed(DAX, at("00:00:00"), FAR),
+                "from the boot, though its first tick came after");
     }
 
     @Test
-    void aFirstRecordAfterABootThatLeftTheMarketOutOwesNoBackwardSpan() {
+    void aMarketLeftOutOfTheBootOwesNoBackwardSpan() {
         boot("2026-10-15T08:00:00Z", NASDAQ);
         stream.write(new Tick(DAX, Instant.parse("2026-10-15T10:00:00Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.flush();
@@ -356,29 +358,29 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aBootRecordedBeforeBootsNamedTheirMarketsOwesTheMarketsCapturedNow() {
-        // the days before v0.3.0's first boot: their rows name no markets, so they owe every market, as before T4
+    void aBootNamingNoMarketsOwesThoseCapturedNow() {
+        // boots recorded before boots named their markets: their rows name none, so they owe every market
         lifecycle(EventType.SERVICE_START, "2026-10-14T20:00:00Z");
 
         assertEquals(List.of(DAX, NASDAQ), heal.on(LocalDate.of(2026, 10, 15), List.of(DAX, NASDAQ)));
     }
 
     @Test
-    void historyBeforeAnyBootWasRecordedIsObservedToItsLastSignOfLife() throws Exception {
-        // pre-E1-T6 history: no boot rows existed yet — taking it as unobserved would ask IG for every
+    void historyBeforeAnyBootIsObservedToItsLastSignOfLife() throws Exception {
+        // history from before boot rows were recorded: taking it as unobserved would ask IG for every
         // minute of it and spend the week's allowance on days the stream did capture
         stream.write(new Tick(DAX, Instant.parse("2026-10-15T09:30:00Z"), BigDecimal.ONE, BigDecimal.TWO));
         stream.flush();
         lifecycle(EventType.SERVICE_START, "2026-10-15T12:00:00Z");
 
-        List<Window> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
+        List<ObservedWindow> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
 
-        assertEquals(new Window(Instant.EPOCH, at("09:30:00")), windows.getFirst());
+        assertEquals(new ObservedWindow(Instant.EPOCH, at("09:30:00")), windows.getFirst());
     }
 
     @Test
     void aRecordWithNoBootsAtAllIsObservedThroughout() {
-        List<Window> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
+        List<ObservedWindow> windows = heal.observed(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
 
         assertEquals(1, windows.size());
         assertEquals(Instant.EPOCH, windows.getFirst().from());
@@ -396,7 +398,7 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void anotherKeysBarsAndGapsOnTheSameMarketAreNotThisKeys() throws Exception {
+    void anotherKeysBarsAndGapsAreNotThisKeys() throws Exception {
         stream.write(bar("2026-10-15T10:00:00Z"));
         heal.writeHealed(List.of(bar("2026-10-15T10:01:00Z")));
         PostgresStore live = new PostgresStore(database.dataSource(), "platform", "ig-stream-live");
@@ -416,15 +418,15 @@ class PostgresHealStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void anOpenGapIsClosedWithItsOutcomeAndAHealFoundGapIsRecordedOnce() throws Exception {
+    void anOpenGapClosesAndAHealFoundGapIsRecordedOnce() throws Exception {
         new PostgresGapStore(database.dataSource(), "platform", "ig-stream-demo")
                 .record(new GapDetector.Gap(DAX, at("10:00:00"), at("10:02:00"), 3));
         List<OpenGap> open = heal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z"));
         assertEquals(1, open.size());
 
         heal.closeGap(open.getFirst().id(), at("23:59:00"), "healed");
-        heal.recordHealedGap(DAX, new Run(at("12:30:00"), at("12:59:00")), at("23:59:00"), "tickless_at_source");
-        heal.recordHealedGap(DAX, new Run(at("12:30:00"), at("12:59:00")), at("23:59:30"), "healed"); // a re-run
+        heal.recordHealedGap(DAX, new MinuteRun(at("12:30:00"), at("12:59:00")), at("23:59:00"), "tickless_at_source");
+        heal.recordHealedGap(DAX, new MinuteRun(at("12:30:00"), at("12:59:00")), at("23:59:30"), "healed"); // a re-run
 
         assertTrue(heal.openGapsEnding(DAX, at("00:00:00"), Instant.parse("2026-10-16T00:00:00Z")).isEmpty());
         try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement();

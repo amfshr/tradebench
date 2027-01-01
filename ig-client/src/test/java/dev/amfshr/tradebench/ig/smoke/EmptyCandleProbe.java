@@ -30,10 +30,10 @@ import dev.amfshr.tradebench.ig.session.LoginRateGate;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 
 /**
- * E10-T1 (B31): capture the real wire for the day the heal failed on — 2026-11-26, US Thanksgiving, refused as "price
- * point missing required field 'bid'". One login and one dated read of the whole UTC day (a point a candle served). The
+ * Captures the real wire for a day the heal once refused — 2026-11-26, US Thanksgiving, as "price point missing
+ * required field 'bid'". One login and one dated read of the whole UTC day (a point a candle served). The
  * raw body lands in build/wire-capture/ (gitignored; market data only); this prints each candle that lacks a price
- * field, so the shape is read off IG, not assumed. Run 2026-12-13: 1,301 candles, one of them — 21:03Z — with all eight
+ * field, so the shape is read off IG, not assumed. It read 1,301 candles, one of them — 21:03Z — with all eight
  * bids and asks null and a volume of 8; nothing one-sided (captured-prices-empty-candle.json). Gated like the smoke:
  * IG_SMOKE=1 and IG_DEMO_* set.
  */
@@ -59,7 +59,7 @@ class EmptyCandleProbe {
         Path out = Path.of("build/wire-capture");
         Files.createDirectories(out);
 
-        // IG reads from/to in the account's zone (captured 2026-10-16), so the UTC day is sent shifted
+        // IG reads from/to in the account's zone, so the UTC day is sent shifted
         LocalDateTime from = FROM_UTC.plus(offset);
         LocalDateTime to = from.plusMinutes(1_439);
         pacer.acquire();

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.amfshr.tradebench.marketdata.testutil.RecordingEventLog;
 
-/** D29 (3): the sweep hands its events to a bounded queue; one writer takes them to the database. */
+/** The sweep hands its events to a bounded queue; one writer takes them to the database. */
 class QueuedEventLogTest {
 
     private final RecordingEventLog real = new RecordingEventLog();
@@ -49,7 +49,7 @@ class QueuedEventLogTest {
     }
 
     @Test
-    void aWriteTheLogRefusesIsCountedAndDroppedAndTheRestGoOn() {
+    void aRefusedWriteIsCountedAndDropped() {
         QueuedEventLog queued = new QueuedEventLog(real, 10);
         queued.write(event(EventType.RECONNECT, 1));
         queued.write(event(EventType.RECONNECT, 2));
@@ -65,7 +65,7 @@ class QueuedEventLogTest {
     }
 
     @Test
-    void theWriterThreadDeliversAsEventsArriveAndStopsWhenAsked() throws Exception {
+    void writerThreadDeliversAndStopsWhenAsked() throws Exception {
         QueuedEventLog queued = new QueuedEventLog(real, 10);
         Thread writer = new Thread(queued, "capture-events");
         writer.start();
@@ -83,7 +83,7 @@ class QueuedEventLogTest {
     }
 
     @Test
-    void theShutdownsDrainStopsAtTheFirstRefusalAndCountsTheRest() {
+    void shutdownDrainStopsAtTheFirstRefusal() {
         // A dead database must not hold the exit for five seconds an event: one refusal, and the
         // rest are counted as dropped without being attempted.
         int[] attempts = {0};
@@ -103,8 +103,8 @@ class QueuedEventLogTest {
     }
 
     @Test
-    void aCoverageTruthRowTheLogRefusesIsHeldAndLandsOnALaterTurnAndABreadcrumbIsNot() {
-        // B34: a lost market_quarantined row would have the heal read the quarantined span as observed
+    void aRefusedCoverageTruthRowIsHeldAndRetried() {
+        // a lost market_quarantined row would have the heal read the quarantined span as observed
         QueuedEventLog queued = new QueuedEventLog(real, 10);
         queued.write(event(EventType.MARKET_QUARANTINED, 1));
         queued.write(event(EventType.RECONNECT, 2));

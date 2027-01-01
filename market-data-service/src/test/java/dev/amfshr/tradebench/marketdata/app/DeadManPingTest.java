@@ -17,7 +17,7 @@ import com.sun.net.httpserver.HttpServer;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 
-/** E1-T7, D33: a ping reaches the check; a refusing or unreachable check is said, never thrown. */
+/** A ping reaches the check; a refusing or unreachable check is said, never thrown. */
 class DeadManPingTest {
 
     private final List<String> hits = new ArrayList<>();
@@ -57,13 +57,13 @@ class DeadManPingTest {
         assertDoesNotThrow(ping::ping);
 
         assertTrue(log.getFirst().contains("dead-man ping failed"), log.toString());
-        assertEquals(Severity.WARN, LogLine.severityOf(log.getFirst()), "a warning, never info (E1-T16)");
+        assertEquals(Severity.WARN, LogLine.severityOf(log.getFirst()), "a warning, never info");
     }
 
     @Test
     @Timeout(10) // an unbounded ping would hang here for ever; fail instead
-    void aCheckThatAcceptsButNeverAnswersIsBoundedByTheTimeout() throws Exception {
-        // the review's finding 6: the heartbeat thread carries the lock check and the thread backstops too
+    void aCheckThatNeverAnswersIsBoundedByTheTimeout() throws Exception {
+        // the heartbeat thread carries the lock check and the thread backstops too
         try (java.net.ServerSocket stalled = new java.net.ServerSocket(0, 1, java.net.InetAddress.getLoopbackAddress())) {
             DeadManPing ping = new DeadManPing(URI.create("http://127.0.0.1:" + stalled.getLocalPort() + "/ping"),
                     log::add, java.time.Duration.ofMillis(500));

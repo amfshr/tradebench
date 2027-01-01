@@ -9,7 +9,7 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-/** The markets a key captures now, changed in place (E10-T4). */
+/** The markets a key captures now, changed in place. */
 class CapturedMarketsTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -20,7 +20,7 @@ class CapturedMarketsTest {
     private final List<String> heard = new ArrayList<>();
 
     @Test
-    void theListenersHearEachRealChangeOnceAndANoOpIsNoChange() {
+    void listenersHearEachRealChangeOnce() {
         markets.onAdded(epic -> heard.add("added " + epic));
         markets.onRemoved(epic -> heard.add("removed " + epic));
 

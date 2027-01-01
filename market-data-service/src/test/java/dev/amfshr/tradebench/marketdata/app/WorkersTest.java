@@ -11,7 +11,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 
-/** The workers' threads: the shutdown hook is registered before boot (E1-T10 #24), so its joins must survive the window. */
+/** The workers' threads: the shutdown hook is registered before boot, so its joins must survive the window. */
 class WorkersTest {
 
     @Test
@@ -32,8 +32,8 @@ class WorkersTest {
     }
 
     @Test
-    void aDeadWorkerThatIsNotEssentialIsAnErrorOnEveryBeatAndCaptureRunsOn() {
-        // D44, R3: one line is easy to miss — the dead worker is said every beat until the restart
+    void aDeadNonEssentialWorkerIsAnErrorEveryBeat() {
+        // one line is easy to miss — the dead worker is said every beat until the restart
         Workers workers = new Workers();
         workers.watch(() -> false, () -> "jobs runner died");
         List<String> log = new ArrayList<>();
@@ -45,7 +45,7 @@ class WorkersTest {
     }
 
     @Test
-    void aDeadEssentialWorkerIsTheFatalLineAndTheOthersAreStillSaid() throws InterruptedException {
+    void deadEssentialWorkerIsFatalAndOthersStillSaid() throws InterruptedException {
         Workers workers = new Workers();
         workers.thread("capture-pump", () -> { }, true, () -> "capture pump died");
         workers.watch(() -> false, () -> "jobs runner died");

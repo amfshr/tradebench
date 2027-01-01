@@ -51,8 +51,8 @@ class JobsRunnerTest {
     }
 
     @Test
-    void anErrorEndsTheScheduleLoudAndTheRunnerHasDiedUntilAStop() throws InterruptedException {
-        // D44, R3: an Error is the one thing a tick does not survive; the heartbeat asks died() every beat
+    void anErrorEndsTheScheduleAndTheRunnerHasDied() throws InterruptedException {
+        // An Error is the one thing a tick does not survive; the heartbeat asks died() every beat
         Clock broken = new Clock() {
             @Override
             public Instant wallInstant() {

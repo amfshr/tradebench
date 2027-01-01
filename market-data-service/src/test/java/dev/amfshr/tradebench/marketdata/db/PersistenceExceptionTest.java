@@ -11,7 +11,7 @@ import java.util.Map;
 
 import org.junit.jupiter.api.Test;
 
-/** The blip taxonomy (ruled 2026-10-04): known-transient SQLSTATE classes retry; all else stops. */
+/** The blip taxonomy: known-transient SQLSTATE classes retry; all else stops. */
 class PersistenceExceptionTest {
 
     @Test
@@ -42,7 +42,7 @@ class PersistenceExceptionTest {
     }
 
     @Test
-    void thePoolsConnectionTimeoutIsRetryableWhateverStateItCarries() {
+    void poolTimeoutIsRetryableWhateverItsState() {
         assertTrue(new PersistenceException("x",
                 new SQLTransientConnectionException("pool - request timed out")).retryable());
     }

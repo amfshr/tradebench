@@ -14,9 +14,9 @@ import dev.amfshr.tradebench.marketdata.launcher.Launcher.KeyHealth;
 import dev.amfshr.tradebench.marketdata.launcher.Launcher.KeyState;
 
 /**
- * The launcher's health (E10-T6, R2), read at export from {@link dev.amfshr.tradebench.marketdata.launcher.Launcher#health}:
+ * The launcher's health, read at export from {@link dev.amfshr.tradebench.marketdata.launcher.Launcher#health}:
  * for each key it knows, a gauge per state — 1 for where the key stands, 0 for every other, so each state's series exists
- * from the key's first export (B29) — and its child's restarts after a crash. A key the launcher no longer knows is not
+ * from the key's first export — and its child's restarts after a crash. A key the launcher no longer knows is not
  * reported, so its series end. Its names are a contract with {@code deploy/grafana/}, as {@link CollectorMetrics}' are.
  */
 public final class LauncherMetrics {

@@ -24,7 +24,7 @@ import dev.amfshr.tradebench.ig.session.LoginRateGate;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 
 /**
- * E1-T6 nod ruling 5: capture the real wire for the two calls the heal leans on — the market's
+ * Captures the real wire for the two calls the heal leans on — the market's
  * opening hours (GET /markets/{epic}) and a dated price window (GET /prices/{epic}?from&to) —
  * so the calendar's source and the from/to timezone semantics are read off IG, not assumed. The
  * raw bodies land in build/wire-capture/ (gitignored); they carry market data only. Gated like

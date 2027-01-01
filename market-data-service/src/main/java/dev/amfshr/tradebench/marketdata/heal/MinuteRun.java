@@ -7,15 +7,15 @@ import java.util.List;
 import java.util.SortedSet;
 
 /** A contiguous run of minute starts, both ends inclusive. */
-public record Run(Instant from, Instant to) {
+public record MinuteRun(Instant from, Instant to) {
 
     public long minutes() {
         return Duration.between(from, to).toMinutes() + 1;
     }
 
     /** Group minute starts into maximal contiguous runs, none longer than {@code maxMinutes}. */
-    public static List<Run> of(SortedSet<Instant> minuteStarts, int maxMinutes) {
-        List<Run> runs = new ArrayList<>();
+    public static List<MinuteRun> of(SortedSet<Instant> minuteStarts, int maxMinutes) {
+        List<MinuteRun> runs = new ArrayList<>();
         Instant from = null;
         Instant to = null;
         for (Instant m : minuteStarts) {
@@ -24,13 +24,13 @@ public record Run(Instant from, Instant to) {
                 continue;
             }
             if (from != null) {
-                runs.add(new Run(from, to));
+                runs.add(new MinuteRun(from, to));
             }
             from = m;
             to = m;
         }
         if (from != null) {
-            runs.add(new Run(from, to));
+            runs.add(new MinuteRun(from, to));
         }
         return runs;
     }

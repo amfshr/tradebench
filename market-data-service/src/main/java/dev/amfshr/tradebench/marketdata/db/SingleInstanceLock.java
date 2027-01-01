@@ -7,16 +7,16 @@ import java.sql.SQLException;
 
 /**
  * Advisory single-instance guard (playbook §7), taken BEFORE any IG contact: a double
- * launch would add a Lightstreamer connection on the account's shared key. One lock a key
- * (E10-T5, R1): the service's half and the key name's, so keys run side by side under the
+ * launch would add a Lightstreamer connection on the account's shared key. One lock a key:
+ * the service's half and the key name's, so keys run side by side under the
  * launcher while a second collector for one key is still refused. Held on a
  * DEDICATED (non-pooled) session — a pooled connection would return to Hikari on close
- * still holding the session-level lock (doctrine-review finding, 2026-09-28); closing the
+ * still holding the session-level lock; closing the
  * raw session is what releases it, and it also releases automatically if the process dies.
  *
  * <p>Re-verified every heartbeat ({@link #verify()}): a session-scoped lock dies with its session,
- * and a Postgres restart the sink holds through (D28) ends every session without the idle lock
- * connection ever learning it (E1-T13, the re-review's finding 1).
+ * and a Postgres restart the sink holds through ends every session without the idle lock
+ * connection ever learning it.
  */
 public final class SingleInstanceLock implements AutoCloseable {
 

@@ -90,7 +90,7 @@ class PacerDiscoveryTest {
     }
 
     @Test
-    void anUnlistedKeyKeepsTheConservativeStartAndSaysSoInTheEventLog() throws Exception {
+    void anUnlistedKeyKeepsTheStartAndRecordsWhy() throws Exception {
         discovery(session -> null).discover(SESSION);
 
         assertTrue(applied.isEmpty(), "never a stand-in from another key");
@@ -113,7 +113,7 @@ class PacerDiscoveryTest {
     }
 
     @Test
-    void anIgErrorOnTheReadIsTheRealisticFailureAndIsHeldTheSameWay() throws Exception {
+    void anIgErrorOnTheReadIsHeldTheSameWay() throws Exception {
         discovery(session -> {
             throw new IgRetryableException("503 from IG", 503, null);
         }).discover(SESSION); // IgApiException is unchecked — the RuntimeException arm is load-bearing

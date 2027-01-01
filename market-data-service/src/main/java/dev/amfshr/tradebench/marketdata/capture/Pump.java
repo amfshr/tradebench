@@ -24,14 +24,14 @@ import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
  * blip taxonomy) <b>holds</b>: bars stay queued (ack-after-apply), the store keeps its tick
  * batch, and the pump backs off, asks the sink to {@link CaptureStore#recover() recover}, and
  * resumes — loud ({@link #sinkFailures()}, the log, one {@code SINK_FAILURE} on recovery), with no
- * time budget (ruled 2026-10-04: a restart would lose what is held and fix nothing about the
+ * time budget (a restart would lose what is held and fix nothing about the
  * database — the queues bound the hold, and shedding is announced the moment it starts), and
  * {@link #stop()} is honoured mid-hold. Any other failure is terminal: kept in {@link #failure()},
  * {@code onDeath} fires at once, never re-drained into a broken sink (P9 fail-closed). Each sealed
  * bar then feeds gap detection, {@code DLG_FLAG} transitions become {@code market_state_change}
  * events, and malformed updates {@code malformed_update} events (capped a market a day): all derived
- * observability, and — unlike the sink — <b>best-effort</b> (ruled
- * 2026-10-03): the event log is a {@link BestEffortEventLog}, whose failures are its own, and a
+ * observability, and — unlike the sink — <b>best-effort</b>: the event log is a
+ * {@link BestEffortEventLog}, whose failures are its own, and a
  * failing gap write is counted in {@link #gapWriteFailures()} — surfaced in the heartbeat (loud),
  * never thrown. Ticks are best-effort by design (shed-oldest queue).
  */
@@ -103,7 +103,7 @@ public final class Pump implements Runnable {
         return count;
     }
 
-    // Best-effort by ruling: the bar is already persisted and acked before we get here, so a
+    // Best-effort: the bar is already persisted and acked before we get here, so a
     // failing gap write is counted (loud) and swallowed — never allowed to halt capture.
     private void detectGap(Bar1m bar) {
         try {
@@ -161,7 +161,7 @@ public final class Pump implements Runnable {
     }
 
     /** A death in service: the cause is kept, recorded best-effort so the console learns why
-     * capture died (D28), and announced at once — unless {@link #stop()} already ran, in which case
+     * capture died, and announced at once — unless {@link #stop()} already ran, in which case
      * the shutdown path owns it. {@link #run()} does this on the pump thread; the scenario harness
      * calls it in run()'s place when {@link #cycle()} throws. */
     public void die(RuntimeException cause) {
@@ -174,7 +174,7 @@ public final class Pump implements Runnable {
 
     /** The tail after {@link #stop()}: drain everything and flush into whatever sink there is. A
      * sink broken at stop gets one recovery attempt with no wait — a restart must not lose what
-     * the database would take (E1-T10 #20) — and a failure past that is recorded, not held: the
+     * the database would take — and a failure past that is recorded, not held: the
      * process is already leaving. {@link #run()} does this on the pump thread; the scenario
      * harness calls it in run()'s place. */
     public void drainTail() {

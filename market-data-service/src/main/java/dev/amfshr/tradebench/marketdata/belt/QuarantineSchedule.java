@@ -21,13 +21,13 @@ import org.jspecify.annotations.Nullable;
 final class QuarantineSchedule {
 
     private final Set<String> quarantinedMarkets = ConcurrentHashMap.newKeySet();
-    // A quarantined market's retry (E10-T4, R7): when it is due, and how many times it has been quarantined.
+    // A quarantined market's retry: when it is due, and how many times it has been quarantined.
     private final Map<String, Long> readmitAtMono = new HashMap<>();
     private final Map<String, Integer> quarantines = new HashMap<>();
     private final Duration readmitAfter;
     private final Duration readmitCap;
 
-    QuarantineSchedule(Tuning tuning) {
+    QuarantineSchedule(BeltTuning tuning) {
         this.readmitAfter = tuning.readmitAfter();
         this.readmitCap = tuning.readmitCap();
     }
@@ -39,7 +39,7 @@ final class QuarantineSchedule {
         readmitAtMono.put(epic, now + readmitDelay(times).toNanos());
     }
 
-    /** The retry's wait: the first after {@code readmitAfter}, doubling each time, capped (R7). */
+    /** The retry's wait: the first after {@code readmitAfter}, doubling each time, capped. */
     private Duration readmitDelay(int times) {
         Duration delay = readmitAfter.multipliedBy(1L << Math.min(times - 1, 30));
         return delay.compareTo(readmitCap) > 0 ? readmitCap : delay;

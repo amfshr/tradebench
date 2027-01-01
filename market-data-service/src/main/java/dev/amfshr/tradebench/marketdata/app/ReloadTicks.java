@@ -21,10 +21,10 @@ import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.archive.TickReload;
 
 /**
- * {@code reload-ticks <archive root> <epic> <first day> <last day>} — a restore's second step (D39, E1-T17): the
+ * {@code reload-ticks <archive root> <epic> <first day> <last day>} — a restore's second step: the
  * archived ticks of each UTC day put back into the configured database, after {@code pg_restore} of a dump that
  * left them out. Reads {@code <root>/user=<id>/feed=<feed>/market=<epic>/date=<day>/ticks.parquet} — a local copy of the
- * lake, the layout the archiver writes (E10-T9). Exits non-zero, naming the day, if a day comes back short or the range holds no file.
+ * lake, the layout the archiver writes. Exits non-zero, naming the day, if a day comes back short or the range holds no file.
  */
 public final class ReloadTicks {
 
@@ -43,14 +43,14 @@ public final class ReloadTicks {
             System.exit(2);
         }
         Consumer<String> out = line -> System.out.println("[" + instance + "] " + line);
-        out.accept("reload-ticks into the configured database"); // never its URL: an .env value (G1)
+        out.accept("reload-ticks into the configured database"); // never its URL: an .env value
         try (Database db = Database.connect(CollectorConfig.required(env, "TRADEBENCH_DB_URL"),
                 CollectorConfig.required(env, "TRADEBENCH_DB_USER"), CollectorConfig.required(env, "TRADEBENCH_DB_PASSWORD"))) {
             boolean whole;
             try {
                 whole = run(Path.of(args[0]), CollectorConfig.keyAssignment(env).user(), args[1], LocalDate.parse(args[2]),
                         LocalDate.parse(args[3]), db.dataSource(), out);
-            } catch (RuntimeException e) { // an unknown user, a refused streams file: a line, not a stack trace (D37)
+            } catch (RuntimeException e) { // an unknown user, a refused streams file: a line, not a stack trace
                 out.accept(LogLine.error("reload-ticks: refused before any day — " + e.getMessage()));
                 whole = false;
             }

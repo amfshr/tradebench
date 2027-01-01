@@ -22,14 +22,14 @@ class ScenarioRunnerTest {
     private static final String DAX = "IX.D.DAX.DAILY.IP";
 
     @Test
-    void aFixtureThatCannotBeAppliedIsAHarnessErrorNotAPumpDeath() {
+    void anUnappliableFixtureIsAHarnessError() {
         Scenario broken = Scenario.named("a tick for a market nobody watches").markets(DAX)
                 .at(Duration.ZERO, streaming()).at(Duration.ZERO, subscribed(DAX))
                 .at(Duration.ofSeconds(1), tick("IX.D.NASDAQ.CASH.IP"))
                 .until(Duration.ofSeconds(5)).build();
 
         ScenarioRunner.HarnessError error = assertThrows(ScenarioRunner.HarnessError.class,
-                () -> ScenarioRunner.run(broken));
+                () -> ScenarioRunner.run(broken), "a harness error, never a pump death");
 
         assertInstanceOf(IllegalArgumentException.class, error.getCause(), "the fake wire's refusal, kept");
         assertTrue(error.getMessage().contains("PT1S"), error.getMessage());

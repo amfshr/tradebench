@@ -28,8 +28,8 @@ import dev.amfshr.tradebench.core.streams.KeyAssignment;
 import dev.amfshr.tradebench.core.streams.MarketStream;
 
 /**
- * E10-T3: the stream rules, each run against both sources — the YAML file and an in-memory list — so the interface is
- * the seam (the DoD). Users, keys and markets are synthetic (G1).
+ * The stream rules, each run against both sources — the YAML file and an in-memory list — so the interface is the
+ * seam. Users, keys and markets are synthetic.
  */
 class StreamCatalogTest {
 
@@ -95,7 +95,7 @@ class StreamCatalogTest {
 
     @ParameterizedTest
     @MethodSource("sources")
-    void twoJobsOnOneKeyStreamTheirMarketsOnceInTheOrderFirstNamed(Function<List<UncheckedMarketStream>, StreamSource> source) {
+    void twoJobsOnOneKeyStreamEachMarketOnceInOrder(Function<List<UncheckedMarketStream>, StreamSource> source) {
         KeyAssignment keyAssignment = book(source, stream(1, "owner-a", "live", "k", B, A), stream(2, "owner-a", "live", "k", A, C))
                 .forKey("k");
 
@@ -198,7 +198,7 @@ class StreamCatalogTest {
     @ParameterizedTest
     @MethodSource("sources")
     void aRefusalNamesJobsNeverAKeyOrAUser(Function<List<UncheckedMarketStream>, StreamSource> source) {
-        // the key and the user are the operator's own words — the line names the streams by id (D37, G1)
+        // the key and the user are the operator's own words — the line names the streams by id
         for (String message : List.of(
                 refusal(source, stream(1, "owner-x", "demo", "key-x", A), stream(2, "owner-x", "demo", "key-y", B)),
                 refusal(source, stream(1, "owner-x", "demo", "key-x", A), stream(2, "owner-y", "demo", "key-x", B)),
@@ -253,7 +253,7 @@ class StreamCatalogTest {
     }
 
     @Test
-    void everyKeyTheStreamsNameIsListedOnceInTheOrderFirstNamed() {
+    void everyKeyIsListedOnceInTheOrderFirstNamed() {
         StreamCatalog catalog = StreamCatalog.from(List.of(
                 new UncheckedMarketStream(1L, 1L, "platform", "demo", "platform-demo", List.of("IX.D.DAX.DAILY.IP"), null),
                 new UncheckedMarketStream(2L, 1L, "platform", "live", "platform-live", List.of("IX.D.DAX.DAILY.IP"), null),
@@ -263,8 +263,8 @@ class StreamCatalogTest {
     }
 
     @Test
-    void aKeyNameThatIsNotPlainIsRefusedAndAPlainOneAccepted() {
-        // the review's finding 4: a key name is a file name, an instance and a telemetry label
+    void onlyAPlainKeyNameIsAccepted() {
+        // a key name is a file name, an instance and a telemetry label
         for (String unsafe : List.of("../outside", "a/b", "demo,service.name=x", ".hidden", "-dash", "a".repeat(65))) {
             InvalidStreamsException thrown = assertThrows(InvalidStreamsException.class, () -> StreamCatalog.from(List.of(
                     new UncheckedMarketStream(1L, 1L, "platform", "demo", unsafe, List.of("IX.D.DAX.DAILY.IP"), null))), unsafe);

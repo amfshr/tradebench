@@ -20,8 +20,8 @@ import java.util.Properties;
 import java.util.function.Consumer;
 
 /**
- * The day-export contract (E1-T6): the two files a market-day becomes, written through an in-memory
- * DuckDB (nod ruling 3's fallback — parquet-java needs Hadoop at runtime). Timestamps are UTC
+ * The day-export contract: the two files a market-day becomes, written through an in-memory
+ * DuckDB (parquet-java needs Hadoop at runtime). Timestamps are UTC
  * ({@code TIMESTAMP WITH TIME ZONE}, microseconds); prices are {@code DECIMAL(18,6)}, exact — a
  * price needing more than six decimals fails the export rather than be rounded; every row carries
  * its source (P8). Zstandard-compressed. Rows pass through in batches, never a whole day on the heap.

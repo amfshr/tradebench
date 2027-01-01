@@ -10,7 +10,7 @@ import java.util.function.Consumer;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 
 /**
- * The dead-man ping (D33, E1-T7): one GET a minute from the heartbeat to a healthchecks.io check, which
+ * The dead-man ping: one GET a minute from the heartbeat to a healthchecks.io check, which
  * alarms when the pings stop — the deaths that leave no row (kill -9, OOM, a reboot, a database down at
  * the moment of death). No data leaves. A failed ping is said and never stops the collector: the check's
  * silence is the alarm, not the collector's.
