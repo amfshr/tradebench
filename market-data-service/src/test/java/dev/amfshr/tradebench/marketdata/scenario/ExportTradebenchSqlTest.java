@@ -33,7 +33,7 @@ import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
 /**
- * The Tradebench exporter end to end (E1-T12 ruling 3): rows written by the real stores — ticks, a
+ * The Tradebench exporter end to end: rows written by the real stores — ticks, a
  * candle, and the raw status transitions the belt now records — come back out as a replay the
  * harness loads, with the real connection sequence and no healthy-server answer modelled. The
  * psql dressing ({@code \set}, {@code :'var'}) is rendered here as the wrapper script would.
@@ -53,7 +53,7 @@ class ExportTradebenchSqlTest extends PostgresTestBase {
     }
 
     @Test
-    void aWindowWithRecordedStatusesReplaysItsRealSequenceAndModelsNoAnswer() throws Exception {
+    void recordedStatusesReplayTheirRealSequence() throws Exception {
         PostgresStore sink = new PostgresStore(database.dataSource(), "platform", "ig-stream-demo");
         sink.write(new Tick(DAX, ANCHOR.minusSeconds(30), new BigDecimal("24510.5"), new BigDecimal("24511.7")));
         sink.write(new Tick(DAX, ANCHOR.plusSeconds(5), new BigDecimal("24512.0"), new BigDecimal("24513.2")));
@@ -86,7 +86,7 @@ class ExportTradebenchSqlTest extends PostgresTestBase {
     }
 
     @Test
-    void aWindowWithoutRecordedStatusesIsAnsweredByTheHarnessAndSaysSo() throws Exception {
+    void unrecordedStatusesAreAnsweredByTheHarness() throws Exception {
         PostgresStore sink = new PostgresStore(database.dataSource(), "platform", "ig-stream-demo");
         sink.write(new Tick(DAX, ANCHOR, new BigDecimal("24510.5"), new BigDecimal("24511.7")));
         sink.close();

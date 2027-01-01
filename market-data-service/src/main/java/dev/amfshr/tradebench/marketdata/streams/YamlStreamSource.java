@@ -21,10 +21,10 @@ import dev.amfshr.tradebench.core.streams.InvalidStreamsException;
 import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 
 /**
- * The streams file on the box (E10-T3, R1): YAML, a list under {@code streams}, hand-edited until {@code control-service}
- * serves the streams. A field the model does not know is refused — so a credential typed into the file never loads —
- * and so is a field named twice. A refusal names the place and the field, never a value from the file nor the file's
- * path (an {@code .env} value) — G1.
+ * The streams file on the box: YAML, a list under {@code streams}, hand-edited until {@code control-service} serves the
+ * streams. A field the model does not know is refused — so a credential typed into the file never loads — and so is a
+ * field named twice. A refusal names the place and the field, never a value from the file nor the file's path (an
+ * {@code .env} value).
  */
 public final class YamlStreamSource implements StreamSource {
 
@@ -66,7 +66,7 @@ public final class YamlStreamSource implements StreamSource {
                     j.markets(), j.isPublic())).toList();
         } catch (JsonProcessingException e) {
             // never the parser's own message, nor the exception as a cause: both quote the file, and a value typed
-            // where it does not belong may be a secret (the E10-T3 doctrine review) — the place and the field name only
+            // where it does not belong may be a secret — the place and the field name only
             throw new InvalidStreamsException("the streams file is malformed at " + where(e) + ": " + what(e));
         }
     }

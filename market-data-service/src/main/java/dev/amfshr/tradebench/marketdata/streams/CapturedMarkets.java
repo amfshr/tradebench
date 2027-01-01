@@ -6,12 +6,11 @@ import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Consumer;
 
 /**
- * The markets this key captures now (E10-T4): the key's markets at boot, then changed in place as a reconcile is
- * applied — on the sweep thread, which owns the stream — and read from any thread. What a removed market is still owed —
- * its last day's heal and archive — is the record's to say (its {@code market_removed} row), never this memory's, so a
- * restart cannot lose it. Listeners hear
- * an add before the market is subscribed (a metric's series exists at zero before its first count, B29) and a removal
- * after it is unsubscribed.
+ * The markets this key captures now: the key's markets at boot, then changed in place as a reconcile is applied — on
+ * the sweep thread, which owns the stream — and read from any thread. What a removed market is still owed — its last
+ * day's heal and archive — is the record's to say (its {@code market_removed} row), never this memory's, so a restart
+ * cannot lose it. Listeners hear an add before the market is subscribed (so a metric's series exists at zero before its
+ * first count) and a removal after it is unsubscribed.
  */
 public final class CapturedMarkets {
 

@@ -8,7 +8,7 @@ import dev.amfshr.tradebench.core.time.Clock;
 /**
  * The one fake {@link Clock} for this module's tests: monotonic and wall advance together, or the
  * wall alone (the host slept — chapter 7's discriminator), and nothing moves unless a test moves
- * it. Replaces the hand-rolled copies the belt's tests grew (E1-T11 / T10 #27).
+ * it.
  */
 public final class FakeClock implements Clock {
 

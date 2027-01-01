@@ -27,7 +27,7 @@ import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
 /**
  * Drives the production composition ({@link CaptureAssembly}) through a {@link Scenario} with no
  * threads and no real waiting — over scripted stores ({@link #run}) or, in acceptance mode, the
- * real ones into a Postgres ({@link #accept}, E1-T12). Time is the fake clock's and passes only when the pump sleeps —
+ * real ones into a Postgres ({@link #accept}). Time is the fake clock's and passes only when the pump sleeps —
  * an idle wait, or a hold during a database outage — so between sleeps the pump cycles as fast as
  * it would on a real thread, until it has nothing left to drain. Each time the clock moves, the
  * same hook gives the other threads their turn in one deterministic order: the events now due go
@@ -77,7 +77,7 @@ public final class ScenarioRunner {
         return new ScenarioRunner(scenario, new ScriptedStores()).run();
     }
 
-    /** Acceptance mode (E1-T12): the same replay through the real stores into {@code database}
+    /** Acceptance mode: the same replay through the real stores into {@code database}
      * (migrated, empty); what landed and what was recorded are read back as rows. */
     public static Observed accept(Scenario scenario, Database database) throws InterruptedException {
         return new ScenarioRunner(scenario, new PostgresStores(database)).run();
@@ -290,7 +290,7 @@ public final class ScenarioRunner {
     private Observed finish() throws InterruptedException {
         observeWire();
         if (!stopped) {
-            // The pump's last turn (E1-T12): what the final sleep's hook delivered is drained, and the
+            // The pump's last turn: what the final sleep's hook delivered is drained, and the
             // batch flushed as its next idle cycle would have — without that cycle's sleep, so no time
             // passes and no sweep falls due past the window. A sink still down keeps its batch held.
             if (capture.queues.pendingWrites() > 0) {

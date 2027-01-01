@@ -34,8 +34,8 @@ import dev.amfshr.tradebench.marketdata.events.StreamState;
 
 /**
  * The belt as one system, under scripted outages and one captured one, asserting chapter 10's
- * promises on the five observables (E1-T11). A scenario for a promise the code does not yet keep
- * is {@code @Disabled} naming its E1-T10 finding; its fix enables it as the exposing test.
+ * promises on the five observables. A scenario for a promise the code does not yet keep is
+ * {@code @Disabled}, saying what it exposes; its fix enables it as the exposing test.
  */
 class BeltScenariosTest {
 
@@ -49,7 +49,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aQuietHealthyStretchIssuesNoRemedyAndLandsEveryWrite() throws Exception {
+    void aQuietStretchIssuesNoRemedyAndLandsEveryWrite() throws Exception {
         Scenario quiet = Scenario.named("quiet healthy stretch").markets(DAX)
                 .at(s(0), streaming()).at(s(0), subscribed(DAX))
                 .every(s(1), s(1), s(180), t -> tick(DAX))
@@ -78,7 +78,7 @@ class BeltScenariosTest {
     void aBadMarketIsQuarantinedWhileItsWitnessStreams() throws Exception {
         // §3.5: three rejections of one market's pair while another market's pair is confirmed →
         // quarantine just that market; two surgical retries first. The pair's PRICE leg is the one
-        // the server rejects each time (strikes count per leg — T10 #8 — so one leg per attempt).
+        // the server rejects each time (strikes count per leg, so one leg per attempt).
         Scenario badEpic = Scenario.named("bad epic beside a healthy witness").markets(DAX, NASDAQ)
                 .at(s(0), streaming()).at(s(0), subscribed(NASDAQ))
                 .at(s(1), reject(DAX, Event.Leg.PRICE, 40))
@@ -102,8 +102,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aBareDisconnectOvernightRebuildsAndTheResumeClosesTheOutage() throws Exception {
-        // T10 #2: every market reads CLOSED, so the watchdog stands down; the client gives up for
+    void aBareDisconnectOvernightRebuildsAndResumes() throws Exception {
+        // Every market reads CLOSED, so the watchdog stands down; the client gives up for
         // good with a bare DISCONNECTED and no server error to explain it. Only the terminal rule
         // can rebuild.
         Scenario overnight = Scenario.named("the client gives up overnight").markets(DAX, NASDAQ)
@@ -131,7 +131,7 @@ class BeltScenariosTest {
 
     @Test
     void aServerRefusalIsADeathTooAndTheFirstSignalWins() throws Exception {
-        // T10 A1: the SDK's order is the bare DISCONNECTED first, then onServerError explaining it.
+        // The SDK's order is the bare DISCONNECTED first, then onServerError explaining it.
         // Both are deaths; the first signal dates and describes the one death, the explanation is
         // its own record, the next sweep rebuilds once, the rebuilt pair is confirmed and capture
         // resumes. (The server error alone is a death too — SupervisorTest keeps that rule.)
@@ -157,7 +157,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aFeedThatCannotBeRebuiltDiesByTheBudgetNotTheCeiling() throws Exception {
+    void aFeedThatCannotBeRebuiltDiesByTheBudget() throws Exception {
         // Chapter 10: the budget is a clock, not a count. IG becomes unreachable and the client hangs
         // in WILL-RETRY; the escalator asks for a rebuild at 180, no attempt connects, and the belt
         // keeps asking — paced 5,5,5,8,16,32 then 60s: fifteen attempts by 731 — until ten minutes
@@ -173,19 +173,20 @@ class BeltScenariosTest {
 
         assertEquals(List.of("FEED_DEAD → exit(1)"), o.exits.stream().map(Observed.Exit::how).toList());
         assertEquals(780L, o.exits.get(0).at().toSeconds());
-        assertEquals("budget", o.events(EventType.FEED_DEAD).get(0).detail().get("reason").asText());
+        assertEquals("budget", o.events(EventType.FEED_DEAD).get(0).detail().get("reason").asText(),
+                "the ten-minute budget, never the ten-rebuild ceiling");
         assertEquals(15, o.events(EventType.STUCK_SUBSTATE_ESCALATED).size(), "one reason row per attempt");
         assertEquals(List.of(0L), o.secondsOf("connect"), "nothing ever came up");
         assertTrue(o.events(EventType.WATCHDOG_STALE).isEmpty(), "stood down on a dead wire");
     }
 
     @Test
-    void aRetryCycleThroughConnectingIsRebuiltByTheEscalatorNotLeftToNothing() throws Exception {
-        // Re-review 2 (ruling: the escalator measures time-not-streaming). The streaming endpoint
-        // refuses: the SDK cycles WILL-RETRY → CONNECTING → WILL-RETRY every few seconds. Each
-        // CONNECTING used to reset the escalator, the watchdog stands down while not streaming, no
-        // death is latched and no rebuild has run so the budget is inert — a connection watched by
-        // nothing. Now the stopwatch runs from the first non-streaming status: a rebuild 120s on.
+    void aConnectingRetryCycleIsRebuiltByTheEscalator() throws Exception {
+        // The escalator measures time not streaming. The streaming endpoint refuses: the SDK cycles
+        // WILL-RETRY → CONNECTING → WILL-RETRY every few seconds. Were each CONNECTING to reset the
+        // escalator, nothing would watch the connection: the watchdog stands down while not
+        // streaming, no death is latched and no rebuild has run, so the budget is inert. The
+        // stopwatch runs from the first non-streaming status: a rebuild 120s on.
         Scenario cycling = Scenario.named("retry cycle through CONNECTING").markets(DAX)
                 .at(s(0), streaming()).at(s(0), subscribed(DAX))
                 .every(s(1), s(1), s(10), t -> tick(DAX))
@@ -202,9 +203,9 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aBootIntoAHandshakeThatNeverStreamsIsRebuiltAtTheEscalatorsThreshold() throws Exception {
-        // The boot specimen: start() returns once connect is issued; a connection sitting in
-        // CONNECTED:STREAM-SENSING was never rebuilt and never declared dead. Rebuilt at 120s now.
+    void aHungBootHandshakeIsRebuiltByTheEscalator() throws Exception {
+        // The boot specimen: start() returns once connect is issued, so a connection sitting in
+        // CONNECTED:STREAM-SENSING is neither streaming nor dead — the escalator rebuilds it at 120s.
         Scenario hung = Scenario.named("boot into a hung handshake").markets(DAX)
                 .at(s(0), status("CONNECTED:STREAM-SENSING"))
                 .until(s(300)).build();
@@ -242,8 +243,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aHostThatWakesWithTheClientStuckIsRebuiltInAwakeTime() throws Exception {
-        // T5 residual 3's other half: the client reports WILL-RETRY as the socket dies, then the
+    void aClientStuckOnWakeIsRebuiltInAwakeTime() throws Exception {
+        // The client reports WILL-RETRY as the socket dies, then the
         // host is suspended sixteen minutes. On resume the wall clock says the hang is already
         // sixteen minutes old; the escalator's 120s run in awake time — the rebuild at 180, not at
         // once — and the watchdog, stood down on a dead wire, raises nothing for the jump either.
@@ -268,8 +269,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aPostgresBlipHoldsTheDataAndRecoversWithNothingLost() throws Exception {
-        // T9's drill as a fixture: Postgres away for 90s mid-capture. Bars stay queued, ticks are
+    void aPostgresBlipHoldsTheDataAndLosesNothing() throws Exception {
+        // Postgres away for 90s mid-capture. Bars stay queued, ticks are
         // held by the store, the pump backs off and recovers, everything lands; the heartbeat's
         // status writes fail meanwhile (Tier 2), and one SINK_FAILURE records the episode.
         Scenario blip = Scenario.named("postgres blip").markets(DAX)
@@ -287,7 +288,7 @@ class BeltScenariosTest {
         assertEquals(1, o.events(EventType.SINK_FAILURE).size(), "one episode, however many retries");
         Observed.Seen episode = o.events(EventType.SINK_FAILURE).get(0);
         assertEquals(100L, episode.at().toSeconds(), "dated from the first failure, not the recovery");
-        // The ladder (§3.2 reused, D28): 1,2,4,8,16,32,64 → floor 5s, cap 60s → 5,5,5,8,16,32,60;
+        // The ladder (§3.2 reused): 1,2,4,8,16,32,64 → floor 5s, cap 60s → 5,5,5,8,16,32,60;
         // attempts at 105,110,115,123,139,171 fail (Postgres is back at 190), the seventh at 231 lands.
         assertEquals(131_000L, episode.detail().get("outageMs").asLong());
         assertEquals(7, episode.detail().get("attempts").asInt());
@@ -304,8 +305,7 @@ class BeltScenariosTest {
     void aStreamBlinkDuringAHoldIsStillSupervised() throws Exception {
         // The two belts are independent: while the pump holds for Postgres, the supervisor keeps
         // sweeping, so a stream blink mid-outage is seen and classified on time. Its RECONNECT
-        // breadcrumb cannot be written while the database is away — Tier 2: counted, never thrown
-        // (D29 will queue these for after the recovery; this assertion flips with that slice).
+        // breadcrumb cannot be written while the database is away — Tier 2: counted, never thrown.
         Scenario blink = Scenario.named("stream blink inside a database hold").markets(DAX)
                 .at(s(0), streaming()).at(s(0), subscribed(DAX))
                 .every(s(1), s(1), s(240), t -> tick(DAX))
@@ -330,7 +330,7 @@ class BeltScenariosTest {
 
     @Test
     void aSchemaErrorIsTerminalAndTheProcessLeavesLoud() throws Exception {
-        // D28: a failure the blip taxonomy cannot name is not held for. The pump dies at once,
+        // A failure the blip taxonomy cannot name is not held for. The pump dies at once,
         // DB_ERROR says why and what was queued, the exit hook runs the shutdown order — the stream
         // is torn down cleanly even as capture is declared void — and the tick that met the broken
         // schema is the only one that never landed.
@@ -356,7 +356,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void oneMarketGoneSilentClimbsItsOwnLadderWhileItsNeighbourStreams() throws Exception {
+    void aSilentMarketClimbsItsOwnLadder() throws Exception {
         // Chapter 10, row one, the per-market half: DAX stops ticking at 60 while NASDAQ streams on.
         // Resubscribe at +90 (150), the grace doubles to 120 → resubscribe at +210 (270), the grace
         // doubles to 240 → the session is rebuilt at +450 (510). NASDAQ is never touched until then.
@@ -371,7 +371,8 @@ class BeltScenariosTest {
         Observed o = ScenarioRunner.run(silent);
 
         assertEquals(List.of(150L, 150L, 270L, 270L), o.secondsOf("unsubscribe"), "two surgical retries, DAX only");
-        assertTrue(o.remedies("unsubscribe").stream().allMatch(r -> r.item().contains(DAX)));
+        assertTrue(o.remedies("unsubscribe").stream().allMatch(r -> r.item().contains(DAX)),
+                "NASDAQ, streaming on, is never touched");
         assertEquals(List.of(0L, 510L), o.secondsOf("connect"), "then the session");
         assertEquals(List.of("resubscribe", "resubscribe"),
                 o.events(EventType.WATCHDOG_STALE).stream().filter(e -> e.detail() != null && e.detail().has("action"))
@@ -382,7 +383,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void theScarReplaysAsCapturedAndTheHeartbeatSaysStreamingThroughTheSilence() throws Exception {
+    void theScarReplaysAsCapturedAndReadsStreaming() throws Exception {
         // The 2026-08-04 scar through the JSONL loader: six minutes of the real feed, then both
         // markets fall silent within 584ms of each other while the session reads streaming. The
         // data invariants hold, nothing is remedied before the watchdog's 90s, and the heartbeat
@@ -404,7 +405,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void theScarsTwoDeadMarketsEarnOneSessionVerdictAtNinetySeconds() throws Exception {
+    void theScarsTwoDeadMarketsEarnOneSessionVerdict() throws Exception {
         // Chapter 10: ≥2 markets stale together → rebuild at once. NASDAQ's last tick is 584ms after
         // DAX's (360.584 vs 360.000). The session verdict does come at 451, the second market's 90s
         // mark — but at 450 DAX alone is stale and gets market surgery first: a wasted pair of
@@ -421,7 +422,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void tryingRecoveryIsGivenItsThreeHundredSecondsBeforeAnyRebuild() throws Exception {
+    void tryingRecoveryIsGivenItsThreeHundredSeconds() throws Exception {
         // Chapter 10 / 08: in TRYING-RECOVERY the server may still complete a lossless replay, so
         // the escalator waits 300s. Two open markets go silent with it; the watchdog must stand
         // down while the connection is not streaming, or its 90s session verdict throws the
@@ -442,7 +443,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aDeadSocketIsTheEscalatorsToRebuildAtOneHundredAndTwentySeconds() throws Exception {
+    void aDeadSocketIsTheEscalatorsToRebuild() throws Exception {
         // ⑥ The socket dies; the SDK says WILL-RETRY and hangs. The escalator rebuilds at +120
         // (180). The watchdog must not resubscribe at +90 (150) on a connection with no session —
         // the market is not quiet, the wire is gone.
@@ -464,12 +465,12 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aRejectionHeldForAnUnconfirmedWitnessIsJudgedWhenTheWitnessConfirms() throws Exception {
+    void aHeldRejectionIsJudgedWhenItsWitnessConfirms() throws Exception {
         // §3.5: DAX strikes out at 3 while NASDAQ is still inside its confirm window — wait, never
         // race a fast rejection into a session verdict. When NASDAQ confirms at 20 the held verdict
         // is rendered at once: a confirmed witness means quarantine, not silence until the watchdog's
         // 90s. The verdict is dated when it is rendered (20), not when the strike landed (3) — a
-        // choice chapter 10 does not make; the slice may rule otherwise.
+        // choice chapter 10 does not make.
         Scenario held = Scenario.named("a verdict held for its witness").markets(DAX, NASDAQ)
                 .at(s(0), streaming())
                 .at(s(1), reject(DAX, Event.Leg.PRICE, 40))
@@ -489,7 +490,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aVerdictHeldForAWitnessThatNeverConfirmsIsSessionShapedWhenTheWindowLapses() throws Exception {
+    void aHeldVerdictIsSessionShapedWhenTheWindowLapses() throws Exception {
         // §3.5's other arm: NASDAQ never confirms. When its 30s window lapses nothing proves the
         // session innocent, so the held verdict is session-shaped — a rebuild at 30, the rejected
         // market named — not silence until the watchdog's 90s.
@@ -510,8 +511,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void everyMarketRejectedIsOneSessionShapedRebuildPerWindowNotACrash() throws Exception {
-        // Re-review 4: a config-shaped fault — every watched market rejected on every attempt. Each
+    void everyMarketRejectedIsOneRebuildPerWindow() throws Exception {
+        // A config-shaped fault — every watched market rejected on every attempt. Each
         // market's verdict waits on the other's 30s window; both lapse in one sweep and render
         // together. One rebuild per lapse, the ladder left to end it — never FEED_DEAD{fatal} from
         // the second verdict finding its record already reset by the first's rebuild. The cadence:
@@ -534,12 +535,12 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aMarketWhoseBothLegsAreRejectedGetsItsTwoSurgicalRetries() throws Exception {
+    void bothLegsRejectedStillGetTwoSurgicalRetries() throws Exception {
         // §3.5: initial subscribe + two surgical retries, a fresh pair each time. The server refuses
         // DAX outright, so both legs are rejected per attempt; that is one strike, not two. Each
         // answer is applied at the next sweep: the boot pair rejected → retry at 0, rejected → retry
-        // at 1, rejected → the verdict at 2. Today the two legs count as two strikes, two
-        // resubscribes go out in one sweep, and the verdict comes a sweep early.
+        // at 1, rejected → the verdict at 2. Counted as two strikes, two resubscribes
+        // would go out in one sweep and the verdict come a sweep early.
         Scenario badEpic = Scenario.named("both legs rejected").markets(DAX, NASDAQ)
                 .serverRejects(DAX, 40)
                 .at(s(0), streaming()).at(s(0), subscribed(NASDAQ))
@@ -557,8 +558,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aWeekendZombieBehindAClosedFlagIsFoundByTheTwelveHourTeachingResubscribe() throws Exception {
-        // D29 (1): the watchdog stands down on a market's last DLG_FLAG; a market that has read
+    void aWeekendZombieIsFoundByTheTeachingResubscribe() throws Exception {
+        // The watchdog stands down on a market's last DLG_FLAG; a market that has read
         // CLOSED for twelve hours gets one teaching resubscribe, whose snapshot re-teaches the flag.
         // Here the item is dead server-side: nothing answers, the shell forgets the old flag, and
         // the ordinary ladder runs from the fresh subscription — +90, +210, then the session at +450.
@@ -578,8 +579,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aResubscribesSnapshotIsNotNewsSoADeadFeedStillClimbsToARebuild() throws Exception {
-        // E1-T15: Lightstreamer answers every new subscription with the item's current state — the last
+    void aSnapshotIsNotNewsSoADeadFeedStillRebuilds() throws Exception {
+        // Lightstreamer answers every new subscription with the item's current state — the last
         // tick again, its timestamp unchanged. Counted as life, it healed the episode it answered, so the
         // first live weekend's closed feed was re-asked for every 90.3s (503 times in 25 hours) and never rebuilt.
         // The repeat says nothing new: the ladder runs as if it never came — +90, +210, the session at +450.
@@ -597,8 +598,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void igsWeekendEditStandsTheWatchdogDownAndTheTeachingSnapshotKeepsItDown() throws Exception {
-        // E1-T15: the 2026-10-16 close — DEAL, then CALL, then EDIT, each on a tick — and nothing until
+    void igsWeekendEditKeepsTheWatchdogStoodDown() throws Exception {
+        // The 2026-10-16 close — DEAL, then CALL, then EDIT, each on a tick — and nothing until
         // Monday. EDIT is not dealing, so the watchdog stands down; twelve hours on, the teaching
         // resubscribe's snapshot re-teaches EDIT and it stays down: one verdict in the whole night.
         Scenario close = Scenario.named("the Friday close").markets(DAX)
@@ -616,8 +617,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aDatabaseThatRefusesWritesIsOneEpisodeClimbingTheLadder() throws Exception {
-        // D28: a retryable failure is held for, backing off 5s → 60s, as one episode. A database
+    void refusedWritesAreOneEpisodeClimbingTheLadder() throws Exception {
+        // A retryable failure is held for, backing off 5s → 60s, as one episode. A database
         // that accepts connections but refuses writes (disk full) must look like the blip at 100
         // → 190: one SINK_FAILURE, seven attempts, 131s — not a new episode every five seconds.
         Scenario diskFull = Scenario.named("writes refused").markets(DAX)
@@ -652,8 +653,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aBootAndAnOrderlyStopEachLeaveTheirRowDatedWhenTheyHappened() throws Exception {
-        // E1-T6: the daily heal reads "unknown" from the last sign of life before a boot to that
+    void aBootAndAStopEachLeaveADatedRow() throws Exception {
+        // The daily heal reads "unknown" from the last sign of life before a boot to that
         // boot's start row, so both ends must be in the record — the start before anything else is
         // said, the stop dated when it began, not when the drain behind it finished.
         Scenario lifecycle = Scenario.named("a boot and a stop").markets(DAX)
@@ -670,7 +671,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aStopDuringAHoldAfterPostgresReturnedRecoversOnceAndLandsEverything() throws Exception {
+    void aStopInAHoldAfterPostgresReturnsRecoversOnce() throws Exception {
         // Postgres blinks at 30 and is back by 37; the operator stops at 38, before the next retry
         // at 40. One recovery attempt in the tail lands the held batch and the queued ticks — the
         // alternative is to forfeit data the database would have taken.
@@ -691,7 +692,7 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aStopMidHoldDrainsTheTailAndReportsWhatItCouldNotKeep() throws Exception {
+    void aStopMidHoldReportsWhatItCouldNotKeep() throws Exception {
         // Ctrl-C while Postgres is away: the shutdown order runs, the pump's tail meets the broken
         // sink, the loss is logged — and the process never calls its own death a death.
         Scenario ctrlC = Scenario.named("stop mid-hold").markets(DAX)
@@ -714,8 +715,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aSessionThatAnswersAndSendsNothingIsRebuiltOnTheLadderNotEveryNinetySeconds() throws Exception {
-        // E1-T12 ruling 4, from the extended scar replay: every rebuild is greeted CONNECTED:WS-STREAMING
+    void aMuteSessionIsRebuiltOnTheLadder() throws Exception {
+        // As in the 2026-08-04 ceiling replay: every rebuild is greeted CONNECTED:WS-STREAMING
         // and nothing follows. The watchdog's session ladder climbs across rebuilds — 60s → 120 → 240 →
         // 480 → 600, the 10-minute cap — so the silence costs a login every ten minutes at the limit,
         // not one every 90s; and the belt never gives up a feed that may return.
@@ -733,8 +734,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aDeadMarketsLadderKeepsClimbingAcrossTheRebuildItEarned() throws Exception {
-        // E1-T13 (the re-review's finding 3): DAX's last tick is at 59 (the minute of ticks ends before
+    void aDeadMarketsLadderClimbsAcrossItsOwnRebuild() throws Exception {
+        // DAX's last tick is at 59 (the minute of ticks ends before
         // 60) while NASDAQ streams on. Market surgery at 149 and 269, then DAX's own REBUILD at 509 (grace
         // now 480s). The rebuilt session answers and streams NASDAQ; DAX stays dead. Its episode survives
         // the rebuild it earned, so the next REBUILD waits the doubled grace — 989 — instead of a fresh
@@ -757,8 +758,8 @@ class BeltScenariosTest {
     }
 
     @Test
-    void aMarketAddedAndOneRemovedMidSessionLeaveTheOtherStreamingUntouched() throws Exception {
-        // E10-T4 (R9): through the production wiring and the real buffers — NASDAQ leaves at 61 with its queued ticks
+    void anAddAndARemovalLeaveTheOtherMarketUntouched() throws Exception {
+        // Through the production wiring and the real buffers — NASDAQ leaves at 61 with its queued ticks
         // stored, FTSE joins at 90 on the live connection, and DAX's capture never blinks
         String ftse = "IX.D.FTSE.DAILY.IP";
         Scenario edit = Scenario.named("a market added and one removed on the running key").markets(DAX, NASDAQ)
