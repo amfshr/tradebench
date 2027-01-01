@@ -270,7 +270,7 @@ class HealerTest {
 
     @Test
     void aRestartGapsRowIsRecordedOnceHealed() throws Exception {
-        // MinuteRun one heals a restart gap, then the allowance stops run two; on the retry run
+        // Run one heals a restart gap, then the allowance stops run two; on the retry run
         // one's minutes are present bars and form no run — so its row must already exist
         store.everyMinuteHasABarExceptBetween("01:00", "01:00");
         store.bars.remove(at("05:00"));
