@@ -20,7 +20,7 @@ import dev.amfshr.tradebench.marketdata.events.LogLine;
 final class MarketSubscriptions {
 
     /** A market's pair, leg by leg: a leg is forgotten the moment its own unsubscribe succeeds, so
-     * a refused twin never leaves an inactive handle to be re-passed to the SDK (E1-T10 #15). */
+     * a refused twin never leaves an inactive handle to be re-passed to the SDK. */
     private static final class Pair {
         StreamTransport.@Nullable SubscriptionHandle price;
         StreamTransport.@Nullable SubscriptionHandle chart;
@@ -53,7 +53,7 @@ final class MarketSubscriptions {
     }
 
     /** Both legs or neither: a CHART subscribe that throws rolls the PRICE leg back, so no handle
-     * streams without an owner and the next attempt starts clean (#16). */
+     * streams without an owner and the next attempt starts clean. */
     private Pair subscribePair(String epic, int gen) {
         StreamTransport.SubscriptionHandle price =
                 live.subscribePrice(epic, gate.legListener(epic, WitnessQuarantine.Kind.PRICE, gen));
@@ -71,7 +71,7 @@ final class MarketSubscriptions {
 
     /** Drop a market's pair, leg by leg: each leg is forgotten as its own unsubscribe succeeds, a
      * refused one is kept for the next attempt — so nothing live is ever forgotten, and nothing
-     * already gone is ever re-passed to the SDK (#15). The first refusal is rethrown. */
+     * already gone is ever re-passed to the SDK. The first refusal is rethrown. */
     void drop(String epic) {
         Pair pair = legs.get(epic);
         if (pair == null) {

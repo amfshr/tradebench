@@ -59,7 +59,7 @@ class ReconnectClassifierTest {
 
 
     @Test
-    void aRebuildOpensTheOutageSoTheResumeCountsAndIsAReplacement() {
+    void aRebuildOpensAnOutageThatEndsAsAReplacement() {
         // Status may read CONNECTED throughout (silent-while-connected): the rebuild itself is the
         // outage, and whether the torn-down connection's farewell ever arrives must not matter.
         classifier.rebuilding(0, 0);
@@ -72,7 +72,7 @@ class ReconnectClassifierTest {
     }
 
     @Test
-    void aRebuildInsideAnOutageKeepsItsStartAndMakesItAReplacement() {
+    void aRebuildInsideAnOutageKeepsItsStart() {
         classifier.onStatus(StuckSubstateEscalator.TRYING_RECOVERY, 0, 0); // alone: a lossless replay
         classifier.rebuilding(10 * S, 10_000);
 
@@ -80,11 +80,11 @@ class ReconnectClassifierTest {
 
         assertEquals(Duration.ofSeconds(30), summary.wallOutage(),
                 "the outage began at the drop, not at the rebuild");
-        assertFalse(summary.replayed());
+        assertFalse(summary.replayed(), "the rebuild makes it a replacement");
     }
 
     @Test
-    void aPollingFallbackEndsTheOutageWhileTheSensingHandshakeDoesNot() {
+    void pollingEndsTheOutageButSensingDoesNot() {
         classifier.onStatus(StuckSubstateEscalator.WILL_RETRY, 0, 0);
 
         assertNull(classifier.onStatus("CONNECTED:STREAM-SENSING", 10 * S, 10_000),

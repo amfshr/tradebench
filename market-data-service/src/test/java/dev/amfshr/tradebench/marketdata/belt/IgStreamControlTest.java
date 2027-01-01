@@ -165,7 +165,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void startConnectsAsTheObserverAndSubscribesEveryMarketsPair() throws Exception {
+    void startConnectsAndSubscribesEveryMarketsPair() throws Exception {
         boot();
 
         assertEquals(1, fake.connections.size());
@@ -181,7 +181,7 @@ class IgStreamControlTest {
 
     @Test
     void theConnectedLineNamesTheEndpointButNeverTheAccount() throws Exception {
-        // B21 (folded into E1-T16): the account id is an .env value (G1), and this line reaches Grafana
+        // the account id is an .env value, and this line reaches Grafana
         boot();
 
         List<String> connected = log.stream().filter(line -> line.startsWith("stream connected")).toList();
@@ -256,7 +256,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void eachLegReportsItsOutcomeToTheObserverWithEpicAndKind() throws Exception {
+    void eachLegReportsItsOutcomeWithEpicAndKind() throws Exception {
         boot();
         List<StreamTransport.StateListener> legs = fake.last().stateListeners;
 
@@ -269,7 +269,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void rebuildClosesReconnectsViaAfterFailureAndResubscribesOnlySurvivors() throws Exception {
+    void rebuildReconnectsAndResubscribesOnlySurvivors() throws Exception {
         boot();
         control.quarantine(FTSE);
 
@@ -302,10 +302,10 @@ class IgStreamControlTest {
                 "FTSE untouched; DAX re-subscribed fresh");
     }
 
-    // --- a market added and removed on the running key (E10-T4) ------------------------------------
+    // --- a market added and removed on the running key ----------------------------------------------
 
     @Test
-    void anAddedMarketsPairIsSubscribedOnTheLiveConnectionAndTheOthersAreNeverTouched() throws Exception {
+    void anAddedMarketIsSubscribedInPlace() throws Exception {
         boot();
         FakeStreamTransport.FakeConnection connection = fake.last();
         List<StreamTransport.SubscriptionHandle> before = List.copyOf(connection.active);
@@ -321,7 +321,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aRemovedMarketsPairIsUnsubscribedAndNeverSubscribedAgain() throws Exception {
+    void aRemovedMarketIsNeverSubscribedAgain() throws Exception {
         boot();
         FakeStreamTransport.FakeConnection connection = fake.last();
 
@@ -334,7 +334,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aMarketAddedWhileTheStreamIsDownJoinsAtTheNextConnect() throws Exception {
+    void aMarketAddedWhileDownJoinsAtTheNextConnect() throws Exception {
         control.add(NASDAQ); // before the boot: no connection yet
 
         boot();
@@ -344,7 +344,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aRefusedRemoveIsReportedForTheSupervisorToRebuildAndTheMarketIsNotSubscribedAgain() throws Exception {
+    void aRefusedRemoveIsReportedForARebuild() throws Exception {
         boot();
         fake.refuseUnsubscribe = true;
 
@@ -356,7 +356,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aQuarantinedMarketRemovedAndAddedBackIsSubscribedAfresh() throws Exception {
+    void aQuarantinedMarketReAddedIsSubscribedAfresh() throws Exception {
         boot();
         control.quarantine(FTSE);
 
@@ -371,7 +371,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aReleasedMarketsPairIsSubscribedAfreshAndEveryLaterConnectionSubscribesIt() throws Exception {
+    void aReleasedMarketIsSubscribedAfresh() throws Exception {
         boot();
         control.quarantine(FTSE);
 
@@ -379,22 +379,23 @@ class IgStreamControlTest {
 
         assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), activeItems(fake.last()));
         control.rebuild();
-        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), subscribedItems(fake.last()));
+        assertEquals(List.of(DAX_PRICE, DAX_CHART, FTSE_PRICE, FTSE_CHART), subscribedItems(fake.last()),
+                "and every later connection subscribes it");
     }
 
     @Test
-    void quarantineUnsubscribesThePairAndKeepsItOutOfLaterRebuilds() throws Exception {
+    void quarantineDropsThePairAndKeepsItOut() throws Exception {
         boot();
 
         assertTrue(control.quarantine(FTSE));
 
         assertEquals(List.of(DAX_PRICE, DAX_CHART), activeItems(fake.last()));
         control.rebuild();
-        assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()));
+        assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()), "and kept out of later rebuilds");
     }
 
     @Test
-    void aRefusedUnsubscribeIsReportedButTheMarketStaysExcluded() throws Exception {
+    void aRefusedUnsubscribeStillExcludesTheMarket() throws Exception {
         boot();
         fake.refuseUnsubscribe = true;
 
@@ -409,7 +410,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aFailedReloginDuringRebuildIsSwallowedLoudAndLeavesTheStreamDown() throws Exception {
+    void aFailedReloginLeavesTheStreamDownLoudly() throws Exception {
         boot();
         sessions.afterFailureFailsWith = new IOException("IG unreachable");
 
@@ -446,7 +447,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void anInterruptedReloginReinterruptsTheThreadAndReturns() throws Exception {
+    void anInterruptedReloginReinterruptsTheThread() throws Exception {
         boot();
         sessions.afterFailureFailsWith = new InterruptedException("shutdown");
 
@@ -458,7 +459,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aRefusedUnsubscribeDuringResubscribeOrphansNothingAndNeverDoubleSubscribes() throws Exception {
+    void aRefusedDropOnResubscribeOrphansNothing() throws Exception {
         boot();
         FakeStreamTransport.FakeConnection connection = fake.last();
         fake.refuseUnsubscribe = true;
@@ -475,7 +476,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void quarantineWhileTheStreamIsDownIsAcceptedAndStillExcludesTheMarketLater() throws Exception {
+    void quarantineWhileDownStillExcludesTheMarket() throws Exception {
         boot();
         fake.failNextConnect = true;
         assertEquals(StreamControl.Outcome.FAILED, control.rebuild(), "transient — the stream is left down for the ladder");
@@ -483,7 +484,7 @@ class IgStreamControlTest {
         assertTrue(control.quarantine(FTSE), "nothing is subscribed while down — nothing to refuse");
 
         control.rebuild();
-        assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()));
+        assertEquals(List.of(DAX_PRICE, DAX_CHART), subscribedItems(fake.last()), "still excluded at the next connect");
     }
 
     @Test
@@ -498,8 +499,8 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aRefusedLegIsRetriedAloneNextTimeNeverItsAlreadyDroppedTwin() throws Exception {
-        // E1-T10 #15: the SDK refuses one leg's unsubscribe. The leg that did go is forgotten; the
+    void aRefusedLegIsRetriedAloneNeverItsDroppedTwin() throws Exception {
+        // The SDK refuses one leg's unsubscribe. The leg that did go is forgotten; the
         // refused one is kept for the next attempt, which never re-passes the gone twin (the SDK
         // throws for an inactive subscription) and so completes.
         boot();
@@ -518,8 +519,8 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aFailedSecondLegRollsBackTheFirstSoNothingStreamsUnowned() throws Exception {
-        // E1-T10 #16: the CHART subscribe throws after PRICE went up. The PRICE leg is unsubscribed
+    void aFailedSecondLegRollsBackTheFirst() throws Exception {
+        // The CHART subscribe throws after PRICE went up. The PRICE leg is unsubscribed
         // again, the market has no pair, and the next attempt starts clean — never a second PRICE
         // delivering every tick twice.
         boot();
@@ -535,8 +536,8 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aSubscribeFailureAtBootFailsLoudAndLeavesNoHalfBuiltStream() {
-        // E1-T10 #17: a runtime failure while subscribing at boot is not retried like an outage —
+    void aSubscribeFailureAtBootFailsLoud() {
+        // A runtime failure while subscribing at boot is not retried like an outage —
         // it fails loud, and the connection it half-built is closed rather than left streaming.
         fake.failSubscribeOf.add(FTSE_CHART);
         control.bind(observer);
@@ -548,7 +549,7 @@ class IgStreamControlTest {
     }
 
     @Test
-    void aSubscribeFailureDuringRebuildLeavesTheStreamDownNotHalfBuilt() throws Exception {
+    void aSubscribeFailureOnRebuildLeavesTheStreamDown() throws Exception {
         boot();
         fake.failSubscribeOf.add(DAX_CHART);
 

@@ -25,15 +25,15 @@ final class RebuildLadder {
     private long lastRebuildMono = Long.MIN_VALUE;
     private long firstFailureMono = Long.MIN_VALUE;
     // A terminal disconnect, latched until a rebuild actually runs for it: the client gave up, so no
-    // status will ever re-fire — the latch is what re-asks past the pacing floor (E1-T10 #2).
+    // status will ever re-fire — the latch is what re-asks past the pacing floor.
     private @Nullable Instant deadAt;
     private @Nullable ObjectNode deadDetail;
     // A rebuild verdict the pacing floor refused, latched until a rebuild runs for any reason: the
-    // cores consume a verdict as they render it, so nothing else would ever re-ask (re-review 8).
+    // cores consume a verdict as they render it, so nothing else would ever re-ask.
     private @Nullable PendingRebuild pendingRebuild;
     // A rebuild whose connect failed leaves no connection to report anything: the sweep asks
     // again, paced, until one connects — and only connected rebuilds count toward the ceiling, so
-    // an unreachable broker ends by the budget, the clock, not the count (E1-T10 #18).
+    // an unreachable broker ends by the budget, the clock, not the count.
     private boolean streamDown;
     private @Nullable EventType downReason;
     private int rebuildsConnected;
@@ -80,7 +80,7 @@ final class RebuildLadder {
 
     /** The rebuild left no connection: {@link #downReason()} asks again for {@code reason}. */
     void onRebuildFailed(EventType reason) {
-        streamDown = true; // no connection to report anything: the sweep asks again, paced (#18)
+        streamDown = true; // no connection to report anything: the sweep asks again, paced
         downReason = reason;
     }
 

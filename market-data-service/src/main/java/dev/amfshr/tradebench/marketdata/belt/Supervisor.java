@@ -27,7 +27,7 @@ import dev.amfshr.tradebench.marketdata.events.BestEffortEventLog;
 import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
 
 /**
- * The resilience belt's shell (E1-T5 slice C): it composes the pure cores into a running service.
+ * The resilience belt's shell: it composes the pure cores into a running service.
  * Threading mirrors the pump — the Lightstreamer callbacks ({@code onStatusChange}/
  * {@code onServerError}) do only cheap work (capture + enqueue), and the dedicated
  * {@code capture-supervisor} thread drains that queue, feeds the cores (so the cores stay
@@ -38,7 +38,7 @@ import dev.amfshr.tradebench.marketdata.streams.CapturedMarkets;
  * (reconnect classification, stuck-substate escalation, backoff, exhaustion), the staleness
  * watchdog (quiet vs dead), witness quarantine (§3.5 blast radius), and the {@link BeltView} the
  * heartbeat reads. The console hears every event it records, and each in-place retry, as the
- * database does (E1-T10 #9).
+ * database does.
  */
 public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
@@ -68,7 +68,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     private volatile @Nullable String gaveUpFor;
     private volatile boolean running = true;
     // The connection generation the sweep listens to: a superseded connection's word, enqueued
-    // before its gate closed, is applied to nothing (E1-T10 #11).
+    // before its gate closed, is applied to nothing.
     private int expectedGeneration;
 
     public Supervisor(Clock clock, Tuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
@@ -124,7 +124,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         witness.onSubscribeStarted(epic, clock.monotonicNanos());
     }
 
-    /** A change to the key's markets (E10-T4), from any thread: applied on the sweep thread at its next pass, which owns
+    /** A change to the key's markets, from any thread: applied on the sweep thread at its next pass, which owns
      * the stream — the removes first, freeing their subscriptions, then the adds. */
     public void change(List<String> removed, List<String> added) {
         inbox.change(removed, added);
@@ -179,7 +179,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
         } catch (RuntimeException e) {
-            die(e); // never a silent death: FEED_DEAD says why and the runner acts at once (#19)
+            die(e); // never a silent death: FEED_DEAD says why and the runner acts at once
             throw e; // and the thread's default handler still prints where
         }
     }
@@ -202,7 +202,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         Observation observation;
         while (!gaveUp && (observation = inbox.nextObservation()) != null) {
             if (observation.generation() != expectedGeneration) {
-                continue; // a superseded connection's word, enqueued before its gate closed (#11)
+                continue; // a superseded connection's word, enqueued before its gate closed
             }
             if (observation instanceof Observation.Status status) {
                 streamStatus.applyStatus(status);
@@ -215,7 +215,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             }
         }
         if (gaveUp) {
-            return; // ended inside the drain: nothing after it may act (#13)
+            return; // ended inside the drain: nothing after it may act
         }
         readmitDue();
         for (WitnessQuarantine.Judgment verdict : witness.rejudge(clock.monotonicNanos())) {
@@ -331,7 +331,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     }
 
     /** Every quarantine whose retry is due: lifted, the record's word that the market observes again, its pair
-     * subscribed afresh and judged from now on a fresh ladder (R7). A rejection again quarantines it again, the wait
+     * subscribed afresh and judged from now on a fresh ladder. A rejection again quarantines it again, the wait
      * doubled. */
     private void readmitDue() {
         long now = clock.monotonicNanos();
@@ -381,7 +381,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
             return false; // not yet — space rebuilds so a re-login storm never trips IG's throttles (§3.2)
         }
         // whatever this rebuild is for, it supersedes the connection a latched death
-        // described and answers any verdict still waiting its turn (re-review 7, 8)
+        // described and answers any verdict still waiting its turn
         ladder.answerOwed();
         if (ladder.isAtCeiling()) {
             giveUp("ceiling", occurredAt); // ten connected and none streamed — the cap behind the budget
@@ -398,11 +398,11 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
         record(reasonEvent);
         streamStatus.onRebuildBegun(now, clock.wallInstant().toEpochMilli());
         // the new session subscribes inside rebuild(): its snapshots may land before it returns, so each
-        // survivor's re-ask is measured from here (E1-T15 review finding 2)
+        // survivor's re-ask is measured from here
         Map<String, Long> updatesBefore = feed.updatesNow();
         StreamControl.Outcome outcome = stream.rebuild();
         streamStatus.onRebuildDone();
-        expectedGeneration = stream.generation(); // whatever the old one still says is nobody's (#11)
+        expectedGeneration = stream.generation(); // whatever the old one still says is nobody's
         witness.onSessionRebuilt(); // strikes and held verdicts reset; quarantine persists until its back-off releases it
         heldVerdicts.clear();
         switch (outcome) {
@@ -428,14 +428,14 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     /** End recovery loud, exactly once: {@code FEED_DEAD} says why, sweeping stops, and the
      * runner takes over (in {@code ApiKeyCapture}, an orderly exit: 78 for {@code fatal_config}, which the launcher parks,
-     * else 1 for it to restart — B48). */
+     * else 1 for it to restart). */
     private void giveUp(String reason, Instant occurredAt) {
         giveUp(reason, occurredAt, null);
     }
 
     private void giveUp(String reason, Instant occurredAt, @Nullable String cause) {
         if (gaveUp) {
-            return; // once — a second signal of the same end changes nothing (#13)
+            return; // once — a second signal of the same end changes nothing
         }
         gaveUp = true;
         gaveUpFor = reason;
@@ -449,7 +449,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     }
 
     /** A sweep that threw: recovery ends loud — {@code FEED_DEAD{reason: fatal, cause}} and the
-     * runner acts at once — never a silent dead thread found a heartbeat later (#19). {@link #run()}
+     * runner acts at once — never a silent dead thread found a heartbeat later. {@link #run()}
      * does this on the sweep thread; the scenario harness calls it in run()'s place. */
     public void die(RuntimeException cause) {
         giveUp("fatal", clock.wallInstant(), String.valueOf(cause));
@@ -457,7 +457,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
 
     // Observability is downstream of the decision: the log is best-effort by type, so a refused
     // write never kills the sweep thread — and giveUp() always reaches onExhausted. The console
-    // line comes first: it is what the operator reads when the database refused the row (#9).
+    // line comes first: it is what the operator reads when the database refused the row.
     private void record(ServiceEvent event) {
         log.accept(LogLine.at(event.severity(), "belt " + event.type()
                 + (event.epic() == null ? "" : " " + event.epic())
@@ -466,7 +466,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     }
 
     /** Why recovery ended — {@code budget}, {@code ceiling}, {@code fatal_config} or {@code fatal} — or null while it has
-     * not: the runner's exit says a configuration IG rejected apart from a feed that died (B48). */
+     * not: the runner's exit says a configuration IG rejected apart from a feed that died. */
     public @Nullable String gaveUpFor() {
         return gaveUpFor;
     }

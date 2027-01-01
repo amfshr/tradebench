@@ -16,7 +16,7 @@ public interface MarketFreshness {
     long lastTickMono(String epic);
 
     /** How many price updates of any kind this market has had, a snapshot's repeat included — the
-     * count a re-ask is measured against, so only a later update re-teaches the flag (E1-T15). */
+     * count a re-ask is measured against, so only a later update re-teaches the flag. */
     long updates(String epic);
 
     /** Monotonic nanos of this market's last sealed bar, or {@link Long#MIN_VALUE} if none yet. */
