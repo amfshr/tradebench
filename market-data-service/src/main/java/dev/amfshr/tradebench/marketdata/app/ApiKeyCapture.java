@@ -52,7 +52,9 @@ import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.archive.PostgresArchiveStore;
 import dev.amfshr.tradebench.marketdata.heal.PostgresHealStore;
 import dev.amfshr.tradebench.marketdata.jobs.PostgresJobRunStore;
-import dev.amfshr.tradebench.marketdata.capture.PostgresObservabilityStore;
+import dev.amfshr.tradebench.marketdata.capture.PostgresGapStore;
+import dev.amfshr.tradebench.marketdata.events.PostgresEventLog;
+import dev.amfshr.tradebench.marketdata.events.PostgresStatusStore;
 import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.db.SingleInstanceLock;
 import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
@@ -84,7 +86,7 @@ final class ApiKeyCapture {
     private final Consumer<String> log;
     private final Database database;
     private final SingleInstanceLock lock;
-    private final PostgresObservabilityStore observability;
+    private final PostgresEventLog eventLog;
     private final JobsRunner jobs;
     private final CaptureAssembly capture;
     private final IgSessionManager sessions;
@@ -114,7 +116,7 @@ final class ApiKeyCapture {
         CollectorConfig.DbConfig db = config.db();
         database = Database.connect(db.url(), db.user(), db.password(), db.migrator());
         lock = SingleInstanceLock.acquire(database, config.keyAssignment().key());
-        observability = new PostgresObservabilityStore(
+        eventLog = new PostgresEventLog(
                 database.dataSource(), user, config.source(), instance);
         log.accept("capturing to the configured database (migrated; advisory lock held)"); // never the URL: an .env value (G1)
 
@@ -150,8 +152,9 @@ final class ApiKeyCapture {
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
                 Tuning.playbook(), sessions, new LightstreamerTransport(),
-                new PostgresStore(database.dataSource(), user, config.source()), observability, observability,
-                observability, log,
+                new PostgresStore(database.dataSource(), user, config.source()), eventLog,
+                new PostgresGapStore(database.dataSource(), user, config.source()),
+                new PostgresStatusStore(database.dataSource(), instance), log,
                 onRecoveryEnded(this::whyRecoveryEnded, this::exitLoud),
                 cause -> exitLoud("FATAL: capture pump died — capture is void from here;"
                         + " cause: " + cause),
@@ -233,7 +236,7 @@ final class ApiKeyCapture {
         // Log-only: discovery runs once, here at boot, so a refused breadcrumb is a console line,
         // never a heartbeat term (doctrine review 2026-10-10, finding 3).
         new PacerDiscovery(rest::applicationAllowance, pacer::setPerMinute,
-                new BestEffortEventLog(capture.metrics.counting(observability), log), log, clock)
+                new BestEffortEventLog(capture.metrics.counting(eventLog), log), log, clock)
                 .discover(sessions.current());
 
         DeadManPing ping = pingUrl == null ? null : new DeadManPing(pingUrl, log);
