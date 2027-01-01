@@ -58,7 +58,7 @@ class PumpTest {
     private static final Consumer<RuntimeException> NO_DEATH = cause -> {
     };
 
-    /** As the assembly wires it: the pump's log is best-effort by type (E1-T10 #26). */
+    /** As the assembly wires it: the pump's log is best-effort by type. */
     private static BestEffortEventLog bestEffort(EventLog delegate) {
         return new BestEffortEventLog(delegate, LOG_NOWHERE);
     }
@@ -117,7 +117,7 @@ class PumpTest {
     }
 
     @Test
-    void drainsBarsFirstThenTicksAndRoutesStateChangesToTheEventLog() {
+    void drainsBarsThenTicksAndStateChangesToEvents() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingSink sink = new RecordingSink();
         FakeGapStore gaps = new FakeGapStore();
@@ -134,7 +134,7 @@ class PumpTest {
         assertEquals(1, events.written.size(), "the DLG_FLAG transition becomes one event");
         ServiceEvent stateEvent = events.written.get(0);
         assertEquals(EventType.MARKET_STATE_CHANGE, stateEvent.type());
-        // Pin the catalogue pairing (D25) — the only place it is now anchored.
+        // Pin the catalogue pairing — the only place it is now anchored.
         assertEquals(EventCategory.DATA_LIVENESS, stateEvent.category());
         assertEquals(Severity.INFO, stateEvent.severity());
         assertEquals("DEAL", stateEvent.detail().get("dealFlag").asText());
@@ -143,7 +143,7 @@ class PumpTest {
                 "writtenCount is sink writes — observability events are not sink writes");
     }
 
-    // --- malformed updates become events (E10-T1, B32) ------------------------------------------
+    // --- malformed updates become events -------------------------------------------------------
 
     private static final String FTSE = "IX.D.FTSE.DAILY.IP";
     private static final String SIXTY_FOUR = "0123456789".repeat(6) + "abcd";
@@ -154,7 +154,7 @@ class PumpTest {
     }
 
     @Test
-    void aMalformedUpdateBecomesOneEventNamingItsSubscriptionNeverTheItem() {
+    void aMalformedUpdateEventNamesItsSubscription() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingEventLog events = new RecordingEventLog();
         FakeClock clock = new FakeClock(Instant.parse("2026-11-25T14:30:00Z"));
@@ -188,7 +188,7 @@ class PumpTest {
     }
 
     @Test
-    void aFieldValueIsKeptToSixtyFourCharactersAndACutOneSaysSo() {
+    void aFieldValueIsCutToSixtyFourCharacters() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingEventLog events = new RecordingEventLog();
         queues.onMalformed(DAX, "PRICE:AB12CE:" + DAX, Map.of("TIMESTAMP", SIXTY_FOUR));
@@ -201,11 +201,11 @@ class PumpTest {
         assertFalse(exactly.has("truncated"));
         JsonNode onePast = events.written.get(1).detail();
         assertEquals(SIXTY_FOUR, onePast.get("fields").get("TIMESTAMP").asText(), "one past: cut to the bound");
-        assertTrue(onePast.get("truncated").asBoolean());
+        assertTrue(onePast.get("truncated").asBoolean(), "a cut value says so");
     }
 
     @Test
-    void aMarketsHundredthMalformedEventOfTheDaySaysItIsTheLastAndTheRestAreOnlyCounted() {
+    void malformedEventsStopAtAHundredAMarketADay() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingEventLog events = new RecordingEventLog();
         FakeClock clock = new FakeClock(Instant.parse("2026-11-25T00:00:00Z"));
@@ -246,7 +246,7 @@ class PumpTest {
     }
 
     @Test
-    void aSealedBarRevealingAGapRecordsItAndEmitsABarGapEvent() {
+    void aBarRevealingAGapRecordsItAndEmitsAnEvent() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingSink sink = new RecordingSink();
         FakeGapStore gaps = new FakeGapStore();
@@ -271,7 +271,7 @@ class PumpTest {
     }
 
     @Test
-    void aFailingObservabilityWriteNeitherStopsThePumpNorStallsTheProductPlane() {
+    void aFailingGapWriteNeitherStopsNorStallsThePump() {
         Buffers queues = new Buffers(10, () -> 0L);
         RecordingSink sink = new RecordingSink();
         queues.onSealedBar(bar(0));
@@ -371,7 +371,7 @@ class PumpTest {
                 "ack-after-apply: the unwritten bar stays queued, not silently lost");
     }
 
-    // --- E1-T9: hold-and-retry -----------------------------------------------------------------
+    // --- hold-and-retry ------------------------------------------------------------------------
 
     private static PersistenceException retryable(String what) {
         return new PersistenceException(what, new SQLException(what, "08006"));
@@ -390,7 +390,7 @@ class PumpTest {
         int recoverRefusals;
         @Nullable RuntimeException recoverFailure; // thrown by the next recover(), once
         boolean recoverLands; // when true, recover() reports that it landed held writes
-        @Nullable Tick held; // a tick taken but not landed — re-sent by recover(), as PostgresStore does (E1-T10 #28)
+        @Nullable Tick held; // a tick taken but not landed — re-sent by recover(), as PostgresStore does
         private final FakeClock clock;
 
         FlakySink(FakeClock clock) {
@@ -466,7 +466,7 @@ class PumpTest {
     }
 
     @Test
-    void aRetryableSinkFailureHoldsThenRecoversAndTheBarLandsExactlyOnce() throws InterruptedException {
+    void aRetryableFailureHoldsAndTheBarLandsOnce() throws InterruptedException {
         Rig r = rig(10);
         r.queues().onSealedBar(bar(60));
         r.sink().armed.add(retryable("bar write failed"));
@@ -510,7 +510,7 @@ class PumpTest {
     }
 
     @Test
-    void aTerminalSinkFailureStopsThePumpAtOnceAndReportsTheDeath() {
+    void aTerminalFailureStopsThePumpAndReportsIt() {
         Rig r = rig(10);
         r.queues().onSealedBar(bar(60));
         PersistenceException boom = terminal("unique violation");
@@ -652,7 +652,7 @@ class PumpTest {
 
     @Test
     void aFalseRecoveryContinuesTheEpisodeUntilAWriteLands() throws InterruptedException {
-        // E1-T10 #6: the database answers connections but refuses writes. A recovery that only
+        // The database answers connections but refuses writes. A recovery that only
         // reconnected proves nothing; the next failure continues the same episode — the ladder
         // climbs, one SINK_FAILURE — instead of a fresh attempt one every five seconds forever.
         Rig r = rig(10);
@@ -674,7 +674,7 @@ class PumpTest {
     }
 
     @Test
-    void aProvisionalRecoveryIsProvenByTheBarThatLandsNotByTheReconnect() throws InterruptedException {
+    void aProvisionalRecoveryIsProvenByALandedBar() throws InterruptedException {
         // A bar failure holds nothing in the store (the bar stays queued), so its recovery only
         // reconnects — provisional. The episode closes when the re-sent bar lands, one cycle later.
         Rig r = rig(10);
@@ -689,7 +689,7 @@ class PumpTest {
     }
 
     @Test
-    void aRecoveryThatLandedTheHeldBatchClosesTheEpisodeAtOnce() throws InterruptedException {
+    void aRecoveryLandingTheHeldBatchEndsTheEpisode() throws InterruptedException {
         // The store's recovery re-sends what it held — a real round trip. When it reports that, the
         // episode needs no further proof: recorded now, not at the next write (which on a quiet
         // market could be days away).

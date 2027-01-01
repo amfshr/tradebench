@@ -78,8 +78,8 @@ class PostgresStoreTest extends PostgresTestBase {
 
     @Test
     void migrationSeedsTheDimensionRowsByName() throws SQLException {
-        // Names anchored literally — T6's healer looks up 'ig-rest-heal' by string; a
-        // seed rename must go red here, not in production (review F4).
+        // Names anchored literally — the healer looks up 'ig-rest-heal' by string; a
+        // seed rename must go red here, not in production.
         try (Connection c = database.dataSource().getConnection();
                 Statement s = c.createStatement();
                 ResultSet r = s.executeQuery(
@@ -205,7 +205,7 @@ class PostgresStoreTest extends PostgresTestBase {
         assertEquals(true, thrown.getMessage().contains("not-a-source"));
     }
 
-    // --- E1-T9: hold-and-retry — the store side ---------------------------------------------
+    // --- hold-and-retry — the store side ----------------------------------------------------
 
     /** Kill every backend but ours — the store's connection and the pool's idle ones — then make
      * the pool forget them. In production Hikari re-validates a connection idle for more than
@@ -221,7 +221,7 @@ class PostgresStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aKilledConnectionIsRetryableAndRecoverLandsEveryHeldTick() throws SQLException {
+    void recoverLandsTicksHeldOverAKilledConnection() throws SQLException {
         sink.write(tick(DAX, "2026-09-28T07:00:01Z", "1.1", "1.2"));
         sink.write(tick(DAX, "2026-09-28T07:00:02Z", "1.3", "1.4"));
         sink.write(tick(DAX, "2026-09-28T07:00:03Z", "1.5", "1.6"));
@@ -237,7 +237,7 @@ class PostgresStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aBarWriteOnAKilledConnectionIsRetryableAndTheBarLandsAfterRecover() throws SQLException {
+    void aBarOnAKilledConnectionLandsAfterRecover() throws SQLException {
         sink.write(bar("2026-09-28T07:00:00Z", "24512.0", 10L)); // warms the instrument cache
         killOtherBackends();
 
@@ -278,7 +278,7 @@ class PostgresStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void recoverWhileTheDatabaseIsStillDownThrowsRetryableAndKeepsTheBatch() throws SQLException {
+    void recoverWhileDownIsRetryableAndKeepsTheBatch() throws SQLException {
         FlakyDataSource flaky = new FlakyDataSource(database.dataSource());
         PostgresStore store = new PostgresStore(flaky, "platform", "ig-stream-demo");
         store.write(tick(DAX, "2026-09-28T07:00:01Z", "1.1", "1.2"));
@@ -380,8 +380,8 @@ class PostgresStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void recoverAgainstADatabaseThatRefusesWritesFailsRetryablyAndKeepsTheBatch() throws SQLException {
-        // E1-T10 #6: disk full answers connections and refuses writes (SQLSTATE 53100). A recovery
+    void recoverFailsWhileTheDatabaseRefusesWrites() throws SQLException {
+        // Disk full answers connections and refuses writes (SQLSTATE 53100). A recovery
         // that only reconnected would "succeed" and the next flush would start a fresh episode at
         // attempt one, every five seconds, forever. Recovery lands the held batch, so it fails here.
         execute("CREATE FUNCTION refuse_writes() RETURNS trigger AS $$ BEGIN"
@@ -406,8 +406,8 @@ class PostgresStoreTest extends PostgresTestBase {
     }
 
     @Test
-    void aPausedDatabaseSurfacesAsARetryableFailureWithinTheSocketTimeout() throws Exception {
-        // E1-T10 #7 (D29 (2)): a half-open connection — the server frozen without a RST — must
+    void aPausedDatabaseFailsRetryablyWithinTheTimeout() throws Exception {
+        // A half-open connection — the server frozen without a RST — must
         // become a PersistenceException the hold can see, not a thread parked in a socket read.
         try (Database quick = Database.connect(postgres.getJdbcUrl(), postgres.getUsername(),
                 postgres.getPassword(), Duration.ofSeconds(2))) {

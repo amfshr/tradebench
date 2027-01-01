@@ -10,7 +10,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * Bar-grid gap detection (§4.1): completed 1m bars land on a minute grid; a new bar more
  * than one minute past the watermark names the missing span. Gaps are information, not
- * errors — facts about the world that T6's heal acts on. Dedupe on start-time (IG
+ * errors — facts about the world that the heal acts on. Dedupe on start-time (IG
  * re-sends completed candles); a late re-delivery of an OLDER bar can never regress the
  * watermark and fake a gap.
  */

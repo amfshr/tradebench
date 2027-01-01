@@ -13,10 +13,10 @@ import org.jspecify.annotations.Nullable;
 import dev.amfshr.tradebench.ig.stream.DealFlag;
 
 /**
- * Every minute of a market's UTC day, classified from the record alone (D25 amended 2026-10-16).
+ * Every minute of a market's UTC day, classified from the record alone.
  * A minute is {@link MinuteState#UNKNOWN} unless one observation window covers all of it; an
  * observed minute is {@link MinuteState#OPEN} if IG's flag said dealing ({@link DealFlag} — the word the
- * belt stands down by, E1-T15) at any point in it, {@link MinuteState#CLOSED} if it said something else
+ * belt stands down by) at any point in it, {@link MinuteState#CLOSED} if it said something else
  * throughout, and unknown if IG had not yet said anything.
  */
 public final class DaySpans {

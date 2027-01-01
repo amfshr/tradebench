@@ -26,12 +26,12 @@ import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 
-/** E1-T6 ④: a market-day becomes two objects, each named by a manifest row written only once it landed. */
+/** A market-day becomes two objects, each named by a manifest row written only once it landed. */
 class ArchiverTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
     private static final MarketDay DAX_D = new MarketDay(DAX, LocalDate.of(2026, 10, 15));
-    // written out by hand, not from ArchiveLayout: the lake layout pinned independently (E10-T9)
+    // written out by hand, not from ArchiveLayout: the lake layout pinned independently
     private static final String PREFIX = "user=1/feed=ig-demo/market=IX.D.DAX.DAILY.IP/date=2026-10-15";
 
     private final MemoryStore store = new MemoryStore();

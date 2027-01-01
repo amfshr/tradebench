@@ -44,7 +44,7 @@ final class ObservedSpans {
     }
 
     /** A boot to its last sign of life; a recorded boot starts not streaming, history before boots were
-     * recorded (pre-E1-T6) is taken as streaming, as it was before the rows existed. */
+     * recorded is taken as streaming, as it was before the rows existed. */
     private record ProcessRun(Instant from, Instant to, boolean streamingAtStart) {
     }
 
@@ -109,8 +109,8 @@ final class ObservedSpans {
         }
     }
 
-    /** The spans of a run the belt held this market quarantined (B17, D25 refined 2026-10-17): from its quarantine to its
-     * release (E10-T4, R7) or the run's end — it observes nothing in them, whatever the connection said. A quarantine
+    /** The spans of a run the belt held this market quarantined: from its quarantine to its
+     * release or the run's end — it observes nothing in them, whatever the connection said. A quarantine
      * while one is open, or a release with none open, changes nothing. */
     private List<Window> quarantined(String epic, ProcessRun run) {
         List<Instant> at = new ArrayList<>();

@@ -50,7 +50,7 @@ class PostgresGapStoreTest extends PostgresTestBase {
             r.next();
             assertEquals(1, r.getInt("n"));
             assertEquals(3, r.getInt("mins"));
-            assertEquals(1, r.getInt("open")); // healing is T6's
+            assertEquals(1, r.getInt("open")); // open until the heal closes it
             assertEquals(Instant.parse("2026-09-28T09:01:00Z"), instant(r, "gfrom"));
             assertEquals(Instant.parse("2026-09-28T09:03:00Z"), instant(r, "gto"));
             assertEquals("platform", r.getString("usr"));

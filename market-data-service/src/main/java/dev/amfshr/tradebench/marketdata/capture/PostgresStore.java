@@ -19,17 +19,17 @@ import dev.amfshr.tradebench.marketdata.db.Jdbc;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 
 /**
- * The real write path (T4): bars apply immediately (ack-after-apply — the pump removes a bar
+ * The real write path: bars apply immediately (ack-after-apply — the pump removes a bar
  * from its queue only after this write returns); ticks batch and land on {@link #flush()} or
  * when the batch fills. The pending batch is <b>held here</b>, not only in the driver: a
  * {@link PersistenceException#retryable() retryable} failure leaves it intact for
  * {@link #recover()}, which re-acquires a pooled connection, re-prepares, re-binds every held
  * tick and lands them — recovered means a write landed; with nothing held, the next write is the
- * proof and the pump's episode runs until one lands (E1-T9 hold-and-retry, E1-T10 #6; the dedupe
- * constraint makes a re-sent batch idempotent). After a
+ * proof and the pump's episode runs until one lands (the dedupe constraint makes a re-sent batch
+ * idempotent). After a
  * failure every write and flush is <b>refused</b> until {@code recover()}: the driver drops its
  * batch on a failed {@code executeBatch}, so a retry on the same statement would send nothing and
- * acknowledge everything. Market data only (decision #1)
+ * acknowledge everything. Market data only
  * — service events and bar gaps go to their own stores, never here. Single-threaded by
  * contract: only the pump calls a sink.
  */
@@ -125,7 +125,7 @@ public final class PostgresStore implements CaptureStore {
                 freshTicks.addBatch();
             }
             freshTicks.executeBatch(); // the round trip when ticks are held: a database that refuses writes fails
-            // here; with nothing held the batch is empty and the caller's next write is the proof (E1-T10 #6)
+            // here; with nothing held the batch is empty and the caller's next write is the proof
             pending.clear();
         } catch (SQLException e) {
             closeQuietly(freshTicks, freshBars, fresh);

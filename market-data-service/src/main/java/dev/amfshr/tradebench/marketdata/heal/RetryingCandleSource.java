@@ -13,11 +13,11 @@ import io.github.resilience4j.retry.Retry;
 import io.github.resilience4j.retry.RetryConfig;
 
 /**
- * IG's history behind Resilience4j's retry (E1-T6 nod ruling 6 — one standard for resilience
- * across every service). Only a transient failure is retried: an I/O error or an IG error the
+ * IG's history behind Resilience4j's retry (one standard for resilience across every service).
+ * Only a transient failure is retried: an I/O error or an IG error the
  * classifier calls retryable. Never the week's historical allowance running out — IG's code for
  * that classifies as retryable (unknown codes do, for the stream's sake), but waiting minutes
- * cannot refill a weekly budget, so it fails at once (the 2026-09-28 post-sweep ruling).
+ * cannot refill a weekly budget, so it fails at once.
  */
 public final class RetryingCandleSource implements CandleSource {
 

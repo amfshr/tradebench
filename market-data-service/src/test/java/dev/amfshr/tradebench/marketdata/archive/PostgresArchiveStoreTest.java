@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.core.domain.OhlcPrices;
 import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 
-/** E1-T6 ④: the archive reads the day's streamed ticks and every source's bars, and keeps one manifest row per object. */
+/** The archive reads the day's streamed ticks and every source's bars, and keeps one manifest row per object. */
 class PostgresArchiveStoreTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -230,7 +230,7 @@ class PostgresArchiveStoreTest extends PostgresTestBase {
 
     @Test
     void theOwnersIdIsTheDatabasesWord() throws Exception {
-        // the lake's user= folder (E10-T9): the id the users table gave the owner, never a constant
+        // the lake's user= folder: the id the users table gave the owner, never a constant
         try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement()) {
             s.execute("INSERT INTO users (name) VALUES ('a-second-owner') ON CONFLICT (name) DO NOTHING");
             try (var r = s.executeQuery("SELECT id FROM users WHERE name = 'a-second-owner'")) {

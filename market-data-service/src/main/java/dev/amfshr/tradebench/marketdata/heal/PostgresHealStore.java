@@ -21,15 +21,15 @@ import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 import dev.amfshr.tradebench.marketdata.jobs.MarketsOwed;
 
 /**
- * The heal's reads and writes for one instance (E1-T6). It reads what the stream recorded — the
+ * The heal's reads and writes for one instance. It reads what the stream recorded — the
  * flags, the boots, the connection statuses, the bars and gaps — and writes healed bars under the
  * REST source, so a healed minute is always told from a streamed one (P8). The collector was
  * observing only while it was streaming: within each boot ({@code service_start} to the last sign
  * of life before the next — the latest tick or event row), the spans a recorded
- * {@code connection_status} says streaming (D27's one rule), less the spans the belt held the market quarantined
- * in that boot — to its release, or the boot's end (B17, E10-T4). A boot starts not streaming; history recorded before either kind
+ * {@code connection_status} says streaming, less the spans the belt held the market quarantined
+ * in that boot — to its release, or the boot's end. A boot starts not streaming; history recorded before either kind
  * of row existed is taken as observed, as it was before them. What the key owed is apart from what it
- * observed (E10-T4): a market is owed from a boot that lists it, or its {@code market_added} row, to its
+ * observed: a market is owed from a boot that lists it, or its {@code market_added} row, to its
  * {@code market_removed} row or a boot that leaves it out — through a downtime too, which the heal is for.
  * A pooled connection per call; the heal runs on the jobs thread only.
  */
