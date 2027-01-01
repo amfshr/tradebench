@@ -16,7 +16,7 @@ import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.core.time.Clock;
 
 /**
- * Which market-days are due, and the phases run on them in order (E1-T6). Driven by the data, not
+ * Which market-days are due, and the phases run on them in order. Driven by the data, not
  * a configured time: a UTC day is due once it has ended and settled, and a phase is due until it
  * has succeeded. A later phase waits until the one before it has been attempted, and is due again
  * whenever the one before it succeeds after it did — so a day stuck on a failing heal is still
@@ -36,7 +36,7 @@ public final class DailyJobs {
     private final Consumer<String> log;
 
     /** @param markets the markets the key owed at some point of a day — a market removed during it still gets that day's
-     *     heal and archive; one added after it, none (E10-T4) */
+     *     heal and archive; one added after it, none */
     public DailyJobs(Clock clock, Function<LocalDate, List<String>> markets, List<DayPhase> phases, JobRunStore store,
             JobTuning tuning, Consumer<String> log) {
         this.clock = clock;
@@ -90,7 +90,7 @@ public final class DailyJobs {
         Instant started = clock.wallInstant();
         try {
             ObjectNode detail = phase.run(day);
-            // one line per run, so the evening check can be read from the logs alone (E1-T16)
+            // one line per run, so the evening check can be read from the logs alone
             log.accept("jobs: " + phase.name() + " " + day.epic() + " " + day.day() + " succeeded — " + detail);
             return new JobRun(phase.name(), day, started, clock.wallInstant(), true, detail.toString());
         } catch (InterruptedException e) {

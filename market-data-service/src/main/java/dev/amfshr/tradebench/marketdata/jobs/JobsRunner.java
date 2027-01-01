@@ -13,7 +13,7 @@ import dev.amfshr.tradebench.marketdata.events.LogLine;
 
 /** The daily job's thread, {@code capture-jobs}: a tick every {@code wake}. A scheduled task that
  * throws is never run again, so every tick is caught; an {@link Error} is said loud first, and from then the runner has
- * {@linkplain #died() died} — capture runs on, and the heartbeat says so every beat (D44). */
+ * {@linkplain #died() died} — capture runs on, and the heartbeat says so every beat. */
 public final class JobsRunner {
 
     private final ScheduledExecutorService executor = Executors.newSingleThreadScheduledExecutor(

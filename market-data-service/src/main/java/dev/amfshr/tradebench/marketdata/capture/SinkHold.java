@@ -41,7 +41,7 @@ final class SinkHold {
 
     /** The sink outage in progress: opened by a retryable failure, closed only once a write lands
      * after a recovery. A recovery that only reconnected is provisional — if the next write fails
-     * before one lands, the same episode continues and the ladder keeps climbing (E1-T10 #6). */
+     * before one lands, the same episode continues and the ladder keeps climbing. */
     private static final class Episode {
         final PersistenceException cause;
         final long since;
@@ -86,11 +86,11 @@ final class SinkHold {
         }
     }
 
-    /** Hold-and-retry (E1-T9): the data is already safe — bars queued, the store's batch held —
+    /** Hold-and-retry: the data is already safe — bars queued, the store's batch held —
      * so wait, paced by backoff from its floor, until the sink recovers. One episode is one
      * {@link #sinkFailures()} count and one {@code SINK_FAILURE} event, dated from its first
      * failure and written once a write has landed again (nothing is attempted while it is down). A
-     * failure after a recovery that only reconnected continues the episode (E1-T10 #6). */
+     * failure after a recovery that only reconnected continues the episode. */
     void hold(PersistenceException cause) throws InterruptedException {
         Episode current = episode;
         if (current == null) {
@@ -147,7 +147,7 @@ final class SinkHold {
     }
 
     /** A write landed after a recovery: the episode is over, and only now is it recorded — a
-     * recovery that merely reconnected proves nothing (E1-T10 #6). */
+     * recovery that merely reconnected proves nothing. */
     private void landed() {
         Episode current = episode;
         if (current != null && current.recovered) {

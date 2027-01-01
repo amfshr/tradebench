@@ -26,11 +26,11 @@ import dev.amfshr.tradebench.marketdata.jobs.PhaseFailure;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 
 /**
- * The heal (E1-T6): every expected minute with no bar is asked of IG's history, run by contiguous
+ * The heal: every expected minute with no bar is asked of IG's history, run by contiguous
  * run, and each gap row in the day is closed with what IG said — {@code healed} (IG filled some of
  * it), {@code tickless_at_source} (IG had none of it: nobody traded) or {@code closed_at_source}
  * (every minute of it was closed by IG's own flag, so it was never a gap). A candle IG serves with no price at all
- * is its empty minute: no bar, so the minute stays unfilled, and the run's detail lists it (B31). Ticks are stream-only:
+ * is its empty minute: no bar, so the minute stays unfilled, and the run's detail lists it. Ticks are stream-only:
  * nothing here claims to recover one. The week's allowance is checked before each run and
  * remembered across attempts until IG says it resets; a run that would take it below the reserve
  * stops the heal loud, leaving the rest open for a later attempt (from the first response on: after
@@ -53,7 +53,7 @@ public final class Healer implements DayPhase {
     private final int maxRunMinutes;
     private final long reserve;
     // The last allowance IG reported, kept across attempts until it resets: a retry must not spend as
-    // if the week were fresh (the doctrine review's finding 3).
+    // if the week were fresh.
     private long knownRemaining = Long.MAX_VALUE;
     private Instant knownUntil = Instant.MIN;
 
@@ -71,7 +71,7 @@ public final class Healer implements DayPhase {
         return NAME;
     }
 
-    /** Heal one market-day — the daily job's phase, and the entry point a manual heal calls (E9-T8). */
+    /** Heal one market-day — the daily job's phase, and the entry point a manual heal calls. */
     @Override
     public ObjectNode run(MarketDay marketDay) throws Exception {
         String epic = marketDay.epic();
@@ -124,7 +124,7 @@ public final class Healer implements DayPhase {
                     rowsAdded++;
                     minutesAdded += run.minutes();
                 }
-                spent += bars.size() + history.empty().size(); // IG charges the empty candle too (the wire README, 2026-12-13)
+                spent += bars.size() + history.empty().size(); // IG charges the empty candle too
                 knownRemaining = history.allowance().remainingAllowance();
                 knownUntil = clock.wallInstant().plusSeconds(history.allowance().allowanceExpirySeconds());
             }
@@ -160,7 +160,7 @@ public final class Healer implements DayPhase {
         } catch (InterruptedException e) {
             throw e; // a shutdown, not a failure
         } catch (Exception e) {
-            // failed part-way, fetching or closing the gaps: the row still carries what was spent (E1-T16)
+            // failed part-way, fetching or closing the gaps: the row still carries what was spent
             ObjectNode partial = MAPPER.createObjectNode();
             partial.put("healedMinutes", filled.size());
             partial.put("pointsSpent", spent);

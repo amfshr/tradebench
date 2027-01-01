@@ -61,7 +61,7 @@ class BuffersTest {
 
     @Test
     void aSnapshotRepeatingTheLastTickIsAnUpdateButNotNews() {
-        // E1-T15: Lightstreamer answers a new subscription with the item's state — the last tick again
+        // Lightstreamer answers a new subscription with the item's state — the last tick again
         Buffers queues = buffers(10);
         now = 100;
         queues.onTick(tick(1, "DEAL"));
@@ -78,7 +78,7 @@ class BuffersTest {
     }
 
     @Test
-    void aTickIsNewsIfItsInstantMovedOnOrItsPricesChangedAtTheSameInstant() {
+    void aTickIsNewsOnALaterInstantOrNewPrices() {
         Buffers queues = buffers(10);
         now = 100;
         queues.onTick(tick(5, "DEAL"));
@@ -123,7 +123,7 @@ class BuffersTest {
     }
 
     @Test
-    void aMalformedUpdateIsQueuedForThePumpAsItCameCopiedOffTheTransportsMap() {
+    void aMalformedUpdateIsQueuedAsACopy() {
         Buffers queues = buffers(10);
         Map<String, @Nullable String> fields = new HashMap<>();
         fields.put("TIMESTAMP", "garbage");

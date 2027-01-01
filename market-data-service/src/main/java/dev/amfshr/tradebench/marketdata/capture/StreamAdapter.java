@@ -10,7 +10,7 @@ import dev.amfshr.tradebench.ig.stream.TickUpdate;
 /**
  * The anti-corruption boundary: the only place IG stream shapes meet the domain. DLG_FLAG
  * deliberately does not cross — market state routes to state machinery, never per-tick
- * storage (T3 design ruling).
+ * storage.
  */
 public final class StreamAdapter {
 

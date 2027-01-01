@@ -30,7 +30,7 @@ import dev.amfshr.tradebench.marketdata.belt.MarketTelemetry;
  * Also the per-market telemetry the belt and the heartbeat read: every arrival counts as one of its
  * market's updates; a tick that is news — IG's timestamp moved on, or its prices
  * changed at the same instant — also stamps its last-tick time (the watchdog's pull, O(1)) and data
- * time and bumps its counts. A subscription's snapshot repeats the last tick and is not news (E1-T15).
+ * time and bumps its counts. A subscription's snapshot repeats the last tick and is not news.
  * Read by other threads, never pushed onto a control queue. Every tick is still queued for storage:
  * the store's dedupe makes a repeat idempotent.
  */
@@ -41,8 +41,8 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     public record StateChange(String epic, Instant atUtc, String dealFlag) {
     }
 
-    /** A malformed update as it came, for the pump to record (E10-T1, B32): its market, its subscription ({@code PRICE}
-     * or {@code CHART} — the item itself never leaves the callback: a price item carries the account id, G1) and its
+    /** A malformed update as it came, for the pump to record: its market, its subscription ({@code PRICE}
+     * or {@code CHART} — the item itself never leaves the callback: a price item carries the account id) and its
      * fields. */
     public record Malformed(String epic, String subscription, Map<String, @Nullable String> fields) {
     }
@@ -51,7 +51,7 @@ public final class Buffers implements StreamEvents, MarketTelemetry {
     static final int MALFORMED_CAPACITY = 1_000;
 
     /** Told the gap, in seconds of IG's own time, between a market's consecutive ticks that are news — on
-     * the LS thread, so it must be cheap (E1-T16: the tick-gap histogram, B24's evidence). */
+     * the LS thread, so it must be cheap (it feeds the tick-gap histogram). */
     @FunctionalInterface
     public interface TickGaps {
         TickGaps NONE = (epic, seconds) -> { };

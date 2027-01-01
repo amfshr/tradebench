@@ -18,7 +18,7 @@ import dev.amfshr.tradebench.marketdata.db.Jdbc;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 
 /**
- * A restore's second step (D39, E1-T17): an archived market-day's ticks put back into {@code ticks}. The dump
+ * A restore's second step: an archived market-day's ticks put back into {@code ticks}. The dump
  * leaves the ticks out; the Parquet archive holds them. Each tick is inserted against {@code ticks_dedupe}, so
  * a tick already there is skipped and a second reload changes nothing; afterwards the day is counted back from
  * the database, so a restore says whether every archived tick is home rather than trusting the inserts.
@@ -40,14 +40,14 @@ public final class TickReload {
     private final String user;
     private final String epic;
 
-    /** @param user the user every reloaded tick belongs to — its id is the archive's {@code user=} folder (E10-T9) */
+    /** @param user the user every reloaded tick belongs to — its id is the archive's {@code user=} folder */
     public TickReload(DataSource db, String user, String epic) {
         this.db = db;
         this.user = user;
         this.epic = epic;
     }
 
-    /** The user's immutable id: where the user's files sit in the lake (E10-T9). */
+    /** The user's immutable id: where the user's files sit in the lake. */
     public short userId() {
         try (Connection c = db.getConnection()) {
             return Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");

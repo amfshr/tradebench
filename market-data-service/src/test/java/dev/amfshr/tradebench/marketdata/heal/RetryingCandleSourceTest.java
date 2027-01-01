@@ -17,7 +17,7 @@ import dev.amfshr.tradebench.ig.error.IgRetryableException;
 import dev.amfshr.tradebench.ig.rest.Allowance;
 import dev.amfshr.tradebench.ig.rest.PriceHistory;
 
-/** E1-T6 ③: only a transient failure is retried — never a lockout, never an exhausted week. */
+/** Only a transient failure is retried — never a lockout, never an exhausted week. */
 class RetryingCandleSourceTest {
 
     private static final Instant FROM = Instant.parse("2026-10-15T10:00:00Z");

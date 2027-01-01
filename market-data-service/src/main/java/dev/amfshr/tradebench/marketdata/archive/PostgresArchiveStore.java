@@ -48,7 +48,7 @@ public final class PostgresArchiveStore implements ArchiveStore, TickStore {
         }
     }
 
-    /** The owner's immutable id — the lake's {@code user=} folder (E10-T9). */
+    /** The owner's immutable id — the lake's {@code user=} folder. */
     public short userId() {
         return userId;
     }

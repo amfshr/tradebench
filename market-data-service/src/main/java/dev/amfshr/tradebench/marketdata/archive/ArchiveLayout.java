@@ -3,11 +3,11 @@ package dev.amfshr.tradebench.marketdata.archive;
 import java.time.LocalDate;
 
 /**
- * Where a market-day's files sit in the lake (E10-T9, D43): {@code user=<id>/feed=<feed>/market=<epic>/date=<day>/},
+ * Where a market-day's files sit in the lake: {@code user=<id>/feed=<feed>/market=<epic>/date=<day>/},
  * then {@value #TICKS_FILE} and {@value #BARS_FILE}. Hive-style names, so DuckDB and Spark read the user, the feed, the
  * market and the date from the path. The user is the immutable id, never the name (names change or get reused, and a
  * name is personal). The feed is the capture that wrote the files — {@code ig-demo} or {@code ig-live}, one key an
- * environment (D41) — not the rows' own {@code source}: a bars file holds streamed and healed rows, and each row keeps
+ * environment — not the rows' own {@code source}: a bars file holds streamed and healed rows, and each row keeps
  * its true source (P8).
  */
 public record ArchiveLayout(int userId, String feed) {

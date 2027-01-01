@@ -51,7 +51,7 @@ final class OwedSpans {
                 });
     }
 
-    /** The markets the key owed at some point of {@code day} (E10-T4): the daily jobs work exactly these, so a market
+    /** The markets the key owed at some point of {@code day}: the daily jobs work exactly these, so a market
      * removed during the day gets its last day's heal and archive — whatever restart came between — and one added after
      * it none. The candidates are those captured now and every market the record names from the last boot before the
      * day to its end — a boot's list, an add, a removal — each kept only if what it was owed meets the day. */

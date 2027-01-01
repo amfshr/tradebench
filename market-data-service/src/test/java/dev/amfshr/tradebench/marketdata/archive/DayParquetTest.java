@@ -21,7 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import dev.amfshr.tradebench.core.domain.OhlcPrices;
 
-/** E1-T6 ④: the day-export contract — the Parquet schema, exact prices, UTC microseconds, the source on every row. */
+/** The day-export contract — the Parquet schema, exact prices, UTC microseconds, the source on every row. */
 class DayParquetTest {
 
     @TempDir
@@ -86,7 +86,7 @@ class DayParquetTest {
 
     @Test
     void ticksReadBackAsWrittenInTimeOrder() throws Exception {
-        // E1-T17: what a restore reloads (D39) — six-decimal prices, microseconds, the source, oldest first
+        // What a restore reloads — six-decimal prices, microseconds, the source, oldest first
         Path file = dir.resolve("ticks.parquet");
         DayParquet.writeTicks(file, List.of(
                 new ArchivedTick(Instant.parse("2026-10-15T07:00:01Z"), new BigDecimal("0.000001"),
@@ -122,10 +122,10 @@ class DayParquetTest {
     }
 
     @Test
-    void aPriceSixDecimalsCannotHoldFailsTheExportRatherThanRound() {
+    void aPriceTooFineForSixDecimalsFailsTheExport() {
         assertThrows(ArithmeticException.class, () -> DayParquet.writeTicks(dir.resolve("x.parquet"), List.of(
                 new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z"), new BigDecimal("1.0000001"), BigDecimal.ONE,
-                        "ig-stream-demo"))));
+                        "ig-stream-demo"))), "failed rather than rounded");
     }
 
     @Test
