@@ -36,22 +36,33 @@ From the repo root, on the branch or tag under test:
 ./gradlew :market-data-service:installDist
 docker build -f deploy/market-data/Dockerfile -t tradebench-market-data:local .
 docker compose -f deploy/compose.staging.yaml up -d
-docker compose -f deploy/compose.staging.yaml logs -f market-data | grep -E 'launcher:|FATAL|ERROR|WARN|Migrat|streams:|belt|daily job|dead-man|ticks='
+docker compose -f deploy/compose.staging.yaml logs -f market-data | grep -E 'launcher:|FATAL|ERROR|WARN|Migrat|migrat|up to date|capturing to|stream connected|streams:|belt|daily job|dead-man|ticks='
 ```
 
 Expected within a minute:
 - `launcher: one collector a key, … dead-man ping off`, then `launcher: <key> started as <instance>-<key>`;
-- Flyway migrating an empty database to the latest version once;
+- Flyway migrating an empty database to the latest version once (`Successfully applied …`; on a database already there,
+  `Schema "public" is up to date`), then `capturing to the configured database (migrated; advisory lock held)`;
+- `stream connected: the configured account, via …`, the IG login and the stream open;
 - `daily job: heal only — no TRADEBENCH_ARCHIVE_* set, …` and `dead-man ping off — no TRADEBENCH_PING_URL set`;
-- the subscribes confirmed and a heartbeat line `[<instance>-<key>] ticks=… bars=… dropped=0 …` every minute.
+- each market's subscription answered: a `belt MARKET_STATE_CHANGE <epic> …` line per market with IG's state (no line
+  says "subscribed"; on an open market, `ticks=` rising is the proof);
+- a heartbeat line `[<instance>-<key>] ticks=… bars=… written=… dropped=0 …` every minute.
 
-If the launcher says a key's file is unreadable, the bind mount hid it: check the folder is 0700 and the file 0600 and
-owned by you.
+**Before the first start, a pre-flight** that the container can read its config, printing no value:
+```
+docker compose -f deploy/compose.staging.yaml run --rm --no-deps --entrypoint sh market-data -c \
+  'test -x /etc/tradebench/keys && test -r /etc/tradebench/keys/<key>.env && test -r /etc/tradebench/streams/streams.yaml && echo readable'
+```
+On the box the keys folder and files belong to the image's user (uid 10001), and the launcher's refusal says so. On the
+Mac, Docker Desktop shows your own files to the container as readable, so they stay yours at 0700 and 0600. If the
+pre-flight fails, the ownership is the first suspect.
 
 ## 3. What to check
 
 **On a closed market** (a weekend or holiday): the boot above; each market's state read as closed and the watchdog
-standing down, with a `watchdog_stale` resubscribe at INFO while it teaches the flag; no `ERROR`; `dropped=0`.
+standing down, with `belt WATCHDOG_STALE <epic> {"action":"resubscribe","signal":"STAND_DOWN_TEACHING"}` and no `WARN ` tag
+while it teaches the flag; no `ERROR`; `dropped=0`.
 
 **On an open market** (IG's indices reopen on Sunday evening): `ticks=` rising on every heartbeat; bars each minute;
 no `WARN` run beyond the open's usual resubscribes. Compare the tick rate with production's live key on the same markets:
@@ -64,6 +75,9 @@ docker compose -f deploy/compose.staging.yaml exec -T postgres psql -U postgres 
 docker compose -f deploy/compose.staging.yaml exec -T postgres psql -U postgres -d market_data -c \
   "SELECT i.epic, count(*) AS bars, max(b.start_utc) AS last FROM bars_1m b JOIN instruments i ON i.id = b.instrument_id GROUP BY 1"
 ```
+
+**What it does not test:** the stack logs in as one Postgres superuser, not the box's owner and app roles. A release
+whose migration needs a grant is checked against the box's roles as well.
 
 ## 4. A rollback rehearsal
 

@@ -43,11 +43,15 @@ services:
         source: ${HOME}/.config/tradebench/staging/keys
         target: /etc/tradebench/keys
         read_only: true
+        bind:
+          create_host_path: false
       # the folder, not the file: an edit must reach the running collector, which re-reads it every 30 s
       - type: bind
         source: ${HOME}/.config/tradebench/staging/streams
         target: /etc/tradebench/streams
         read_only: true
+        bind:
+          create_host_path: false
     stop_grace_period: 30s
     depends_on:
       postgres:
