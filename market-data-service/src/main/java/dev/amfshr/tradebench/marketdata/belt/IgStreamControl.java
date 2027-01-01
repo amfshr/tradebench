@@ -24,15 +24,15 @@ import dev.amfshr.tradebench.ig.time.Sleeper;
 /**
  * The real {@link StreamControl}: owns one collector's IG session + Lightstreamer stream
  * lifecycle — the boot connect and every rebuild take the same path. Each market streams its
- * PRICE+CHART pair (E1 doctrine: ticks for precision, broker 1m bars for the healable record),
+ * PRICE+CHART pair (ticks for precision, broker 1m bars for the healable record),
  * every leg reporting to the bound {@link StreamObserver}. <b>Threading contract:</b>
  * {@link #start()} runs on the boot thread before the supervisor thread exists; the three
- * remedies, and a market's add and remove (E10-T4), run on the supervisor's sweep thread only — so the handle bookkeeping needs no
+ * remedies, and a market's add and remove, run on the supervisor's sweep thread only — so the handle bookkeeping needs no
  * locking. {@code start()} retries while IG is merely unreachable — within a budget — and
  * fails loud on a rejected configuration or when that budget runs out; the remedies never
  * throw — a failed rebuild is logged and leaves the stream down for the Supervisor's backoff
- * ladder, and a rejected configuration reports {@code Outcome.FATAL} so the ladder stops (ruled
- * 2026-10-03). Every connection's callbacks are gated by generation: once it is superseded,
+ * ladder, and a rejected configuration reports {@code Outcome.FATAL} so the ladder stops.
+ * Every connection's callbacks are gated by generation: once it is superseded,
  * nothing it says reaches the observer — a late farewell cannot open a phantom outage, a dead
  * leg cannot strike the new session.
  */
@@ -99,7 +99,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
                 sleeper.sleep(bootRetry);
             } catch (RuntimeException e) {
                 log.accept("FATAL: the stream could not be set up at boot — not retrying: " + e);
-                throw e; // like rebuild()'s arm, but boot fails loud: nothing is left half-built (#17)
+                throw e; // like rebuild()'s arm, but boot fails loud: nothing is left half-built
             }
         }
     }
@@ -150,7 +150,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     @Override
     public boolean quarantine(String epic) {
         // Excluded from every later rebuild whether or not the unsubscribe is accepted — the
-        // Supervisor has already stopped watching it, and its exit is the Supervisor's back-off (§3.5, E10-T4).
+        // Supervisor has already stopped watching it, and its exit is the Supervisor's back-off (§3.5).
         quarantined.add(epic);
         MarketSubscriptions live = subscriptions;
         if (live == null) {
@@ -221,7 +221,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
     }
 
     /** Connect and subscribe every market; the stream is published only once whole — a subscribe
-     * that throws closes the half-built connection and leaves nothing live-but-unknown (#17). */
+     * that throws closes the half-built connection and leaves nothing live-but-unknown. */
     private void connect(IgSession session) {
         int gen = gate.current();
         IgStreamSession live = client.connect(session, events, gate.connectionListener(gen));
@@ -242,7 +242,7 @@ public final class IgStreamControl implements StreamControl, AutoCloseable {
             throw e;
         }
         subscriptions = subscribed;
-        // never the account id: it is an .env value (G1, B21) — and the session manager has already switched
+        // never the account id: it is an .env value — and the session manager has already switched
         // to the configured account, so naming it says nothing the configuration does not
         log.accept("stream connected: the configured account, via " + session.lightstreamerEndpoint());
     }

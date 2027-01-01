@@ -20,7 +20,7 @@ import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 
-/** E1-T6 ②: which market-days are due, the phases in order, retries — against the ruled numbers. */
+/** Which market-days are due, the phases in order, retries — against the tuning's numbers. */
 class DailyJobsTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -59,7 +59,7 @@ class DailyJobsTest {
         clock.advance(Duration.ofMinutes(5));
         jobs.tick();
         assertEquals(runs, store.rows.size(), "both succeeded: nothing more to do for any day");
-        // E1-T16: one line per run, so the evening check can be read from the logs alone
+        // One line per run, so the evening check can be read from the logs alone
         assertTrue(log.contains("jobs: heal " + DAX + " " + D + " succeeded — {\"ok\":true}"), log.toString());
         assertTrue(log.contains("jobs: archive " + DAX + " " + D + " succeeded — {\"ok\":true}"), log.toString());
     }
@@ -75,7 +75,7 @@ class DailyJobsTest {
     }
 
     @Test
-    void aHealThatSucceedsAfterTheArchiveMakesTheArchiveDueAgain() throws Exception {
+    void aLaterHealSuccessMakesTheArchiveDueAgain() throws Exception {
         heal.failing = true;
         settle();
         jobs.tick();
@@ -89,7 +89,7 @@ class DailyJobsTest {
     }
 
     @Test
-    void aFailedPhaseIsRetriedOnADoublingBackoffCappedAtTheTuning() throws Exception {
+    void aFailedPhaseRetriesOnACappedDoublingBackoff() throws Exception {
         heal.failing = true;
         settle();
         List<Long> retriesAtMinutes = new ArrayList<>();
@@ -123,8 +123,8 @@ class DailyJobsTest {
     }
 
     @Test
-    void aPhaseThatCannotLoadANativeLibraryIsAFailedRowAndTheRunnerLivesOn() throws Exception {
-        // the doctrine review's finding 5: the archive's DuckDB on the wrong platform throws a
+    void aMissingNativeLibraryIsAFailedRow() throws Exception {
+        // The archive's DuckDB on the wrong platform throws a
         // LinkageError — it must be a failed row, the next day still due, never a dead runner
         DayPhase broken = new DayPhase() {
             @Override
@@ -147,13 +147,13 @@ class DailyJobsTest {
         assertFalse(store.last("archive", D).succeeded(), "the failure is a row");
         assertTrue(store.last("archive", D).detailJson().contains("UnsatisfiedLinkError"));
         assertTrue(log.stream().anyMatch(l -> LogLine.severityOf(l) == Severity.ERROR
-                && LogLine.text(l).startsWith("jobs: archive " + DAX)), "a failed run is an error line (E1-T16): " + log);
+                && LogLine.text(l).startsWith("jobs: archive " + DAX)), "a failed run is an error line: " + log);
         assertTrue(heal.ran(D.minusDays(6)), "and every other day was still worked");
     }
 
     @Test
     void aPhaseThatFailsPartWayKeepsWhatItDidInItsFailedRow() throws Exception {
-        // the review's F6: a heal that spent IG allowance before failing says so in its row, or the spend is lost
+        // A heal that spent IG allowance before failing says so in its row, or the spend is lost
         DayPhase partWay = new DayPhase() {
             @Override
             public String name() {
@@ -182,7 +182,7 @@ class DailyJobsTest {
     }
 
     @Test
-    void aPhaseInterruptedByAShutdownIsNotRecordedAsAFailure() {
+    void aPhaseInterruptedByAShutdownIsNoFailure() {
         DayPhase stopped = new DayPhase() {
             @Override
             public String name() {
@@ -214,8 +214,8 @@ class DailyJobsTest {
 
 
     @Test
-    void theMarketsAreAskedForDayByDaySoARemovedOneGetsItsLastDayAndNoMore() throws Exception {
-        // E10-T4: a market removed during D is owed D's heal and archive, and nothing after
+    void aRemovedMarketGetsItsLastDayAndNoMore() throws Exception {
+        // A market removed during D is owed D's heal and archive, and nothing after
         String nasdaq = "IX.D.NASDAQ.CASH.IP";
         DailyJobs removedOnD = new DailyJobs(clock, day -> day.equals(D) ? List.of(DAX, nasdaq) : List.of(DAX),
                 List.of(heal), store, new JobTuning(Duration.ofMinutes(5), Duration.ofMinutes(10), 7, Duration.ofHours(1),

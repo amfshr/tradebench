@@ -61,7 +61,7 @@ class BuffersTest {
 
     @Test
     void aSnapshotRepeatingTheLastTickIsAnUpdateButNotNews() {
-        // E1-T15: Lightstreamer answers a new subscription with the item's state — the last tick again
+        // Lightstreamer answers a new subscription with the item's state — the last tick again
         Buffers queues = buffers(10);
         now = 100;
         queues.onTick(tick(1, "DEAL"));
@@ -78,7 +78,7 @@ class BuffersTest {
     }
 
     @Test
-    void aTickIsNewsIfItsInstantMovedOnOrItsPricesChangedAtTheSameInstant() {
+    void aTickIsNewsOnALaterInstantOrNewPrices() {
         Buffers queues = buffers(10);
         now = 100;
         queues.onTick(tick(5, "DEAL"));
@@ -123,7 +123,7 @@ class BuffersTest {
     }
 
     @Test
-    void aMalformedUpdateIsQueuedForThePumpAsItCameCopiedOffTheTransportsMap() {
+    void aMalformedUpdateIsQueuedAsACopy() {
         Buffers queues = buffers(10);
         Map<String, @Nullable String> fields = new HashMap<>();
         fields.put("TIMESTAMP", "garbage");
@@ -196,7 +196,7 @@ class BuffersTest {
         MarketTelemetry.MarketCounts dax = queues.countsFor(DAX);
         assertEquals(2, dax.ticks());
         assertEquals(1, dax.bars());
-        assertEquals(Instant.ofEpochSecond(2), dax.lastTickAt(), "the tick's own time (D38), not arrival");
+        assertEquals(Instant.ofEpochSecond(2), dax.lastTickAt(), "the tick's own time, not arrival");
         assertEquals(Instant.ofEpochSecond(60), dax.lastBarAt(), "the bar's label — its start");
         MarketTelemetry.MarketCounts ftse = queues.countsFor(FTSE);
         assertEquals(1, ftse.ticks());

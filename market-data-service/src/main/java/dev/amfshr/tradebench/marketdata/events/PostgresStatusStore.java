@@ -39,7 +39,6 @@ public final class PostgresStatusStore implements StatusStore {
         this.instance = instance;
     }
 
-    /** Every row in one batch on one connection: the heartbeat waits for the pool once (#22). */
     @Override
     public void upsert(List<CaptureStatus> rows) {
         try (Connection connection = dataSource.getConnection();

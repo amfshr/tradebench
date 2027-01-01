@@ -31,7 +31,7 @@ import dev.amfshr.tradebench.ig.rest.PricePoint;
 import dev.amfshr.tradebench.marketdata.jobs.MarketDay;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 
-/** E1-T6 ③: the heal asks for exactly the missing expected minutes and closes each gap with IG's answer. */
+/** The heal asks for exactly the missing expected minutes and closes each gap with IG's answer. */
 class HealerTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -72,8 +72,8 @@ class HealerTest {
     }
 
     @Test
-    void anEmptyCandleWritesNoBarItsMinuteIsTicklessAtSourceAndTheRunSaysSo() throws Exception {
-        // B31, the shape captured 2026-11-26: one candle with every price null and a volume, among priced ones
+    void anEmptyCandleIsTicklessAndListedWithNoBar() throws Exception {
+        // IG's empty candle: one candle with every price null and a volume, among priced ones
         store.openAllDay();
         store.missing("21:00", "21:03", "21:04");
         store.gap(9, "21:03", "21:03");
@@ -101,7 +101,7 @@ class HealerTest {
     }
 
     @Test
-    void aGapAcrossIgsOwnClosureIsNeverAskedForAndClosedAsClosedAtSource() throws Exception {
+    void aGapAcrossIgsClosureIsNeverAskedFor() throws Exception {
         store.flagAtStart = "DEAL";
         store.changes.add(new FlagChange(at("21:00"), "CLOSED"));
         store.changes.add(new FlagChange(at("22:00"), "DEAL"));
@@ -112,15 +112,15 @@ class HealerTest {
         healer.run(DAX_D);
 
         assertTrue(ig.asked.isEmpty(), "a closed minute is never asked for — no points spent on IG's own closure");
-        assertEquals(Map.of(9L, Healer.CLOSED), store.closed);
+        assertEquals(Map.of(9L, Healer.CLOSED), store.closed, "closed at source");
     }
 
     @Test
-    void aMinuteTheKeyDidNotOweIsNeverAskedOfIgFromTheAddsOwnMinuteToTheRemovalsLast() throws Exception {
-        // E10-T4: added at 14:32, removed at 16:45 — the morning and the evening are not gaps, whatever the connection
+    void unowedMinutesAreNeverAsked() throws Exception {
+        // Added at 14:32, removed at 16:45 — the morning and the evening are not gaps, whatever the connection
         store.flagAtStart = "DEAL";
         store.owed.clear();
-        store.owed.add(new Window(at("14:32"), at("16:45")));
+        store.owed.add(new ObservedWindow(at("14:32"), at("16:45")));
         store.everyMinuteHasABarExceptBetween("14:00", "17:59"); // unobserved too: every one of these would be asked
 
         ObjectNode detail = healer.run(DAX_D);
@@ -131,27 +131,27 @@ class HealerTest {
     }
 
     @Test
-    void aWindowTheCollectorWasDownForIsAskedOfIgAndRecordedAsAGapOfItsOwn() throws Exception {
+    void aDowntimeIsAskedOfIgAndRecordedAsAGap() throws Exception {
         store.flagAtStart = "DEAL";
-        store.observed.add(new Window(at("00:00"), at("12:29").plusSeconds(59)));
-        store.observed.add(new Window(at("13:00"), at("23:59").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(at("00:00"), at("12:29").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(at("13:00"), at("23:59").plusSeconds(59)));
         store.everyMinuteHasABarExceptBetween("12:30", "12:59");
         store.processRuns.clear(); // the process died at 12:29 and was rebooted at 13:00
-        store.processRuns.add(new Window(at("00:00"), at("12:29").plusSeconds(59)));
-        store.processRuns.add(new Window(at("13:00"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("12:29").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(at("13:00"), Instant.parse("9999-01-01T00:00:00Z")));
         ig.has("12:30", "12:45");
 
         var detail = healer.run(DAX_D);
 
         assertEquals(List.of(at("12:30") + "→" + at("12:59")), ig.asked);
         assertEquals(1, detail.get("gapRowsAdded").asInt());
-        assertEquals(30, detail.get("gapMinutesAdded").asLong(), "12:30–12:59: the row's minutes, for gap minutes by origin (E1-T16)");
+        assertEquals(30, detail.get("gapMinutesAdded").asLong(), "12:30–12:59: the row's minutes, for gap minutes by origin");
         assertEquals(List.of(at("12:30") + "→" + at("12:59") + " " + Healer.HEALED), store.added,
                 "the pump could not see a gap across its own restart: the heal records it");
     }
 
     @Test
-    void aRunTheAllowanceCannotCoverStopsTheHealLoudLeavingTheRestOpen() throws Exception {
+    void aRunTheAllowanceCannotCoverStopsTheHeal() throws Exception {
         store.openAllDay();
         store.missing("01:00", "05:00", "05:01");
         store.gap(10, "01:00", "01:00");
@@ -163,7 +163,7 @@ class HealerTest {
 
         assertTrue(stopped.getCause() instanceof IllegalStateException, String.valueOf(stopped.getCause()));
         assertTrue(stopped.getMessage().contains("allowance too low"), stopped.getMessage());
-        // E1-T16: the failed row still says what was spent and the allowance last read
+        // The failed row still says what was spent and the allowance last read
         assertEquals(1, stopped.partial().get("healedMinutes").asInt());
         assertEquals(1, stopped.partial().get("pointsSpent").asLong());
         assertEquals(1, stopped.partial().get("allowanceRemaining").asLong());
@@ -174,7 +174,7 @@ class HealerTest {
 
     @Test
     void aHealThatFailsClosingItsGapsStillSaysWhatItSpent() {
-        // the re-review's finding 1: the points are spent before the gaps close, and a retry finds the bars present
+        // The points are spent before the gaps close, and a retry finds the bars present
         store.openAllDay();
         store.missing("10:00", "10:01", "10:02");
         store.gap(7, "10:00", "10:02");
@@ -189,8 +189,8 @@ class HealerTest {
     }
 
     @Test
-    void aRetryAfterAPartialHealStillCallsTheEarlierHealedGapHealed() throws Exception {
-        // the doctrine review's finding 2: gap 10 heals, the allowance stops gap 11; on the retry gap
+    void aRetryStillCallsTheEarlierGapHealed() throws Exception {
+        // Gap 10 heals, the allowance stops gap 11; on the retry gap
         // 10's minutes are present bars — healed by the first attempt — and must not read as tickless
         store.openAllDay();
         store.missing("01:00", "05:00", "05:01");
@@ -208,8 +208,8 @@ class HealerTest {
     }
 
     @Test
-    void theAllowanceIsRememberedAcrossAttemptsUntilItResets() throws Exception {
-        // the doctrine review's finding 3: a retry must not spend as if the week were fresh
+    void theAllowanceIsRememberedUntilItResets() throws Exception {
+        // A retry must not spend as if the week were fresh
         store.openAllDay();
         store.missing("01:00", "05:00", "05:01");
         store.gap(10, "01:00", "01:00");
@@ -226,7 +226,7 @@ class HealerTest {
     }
 
     @Test
-    void aRunExactlyCoveredByWhatIsLeftAboveTheReserveProceeds() throws Exception {
+    void aRunLeavingExactlyTheReserveProceeds() throws Exception {
         Healer reserving = new Healer(store, ig, clock, 720, 100);
         store.openAllDay();
         store.missing("01:00", "05:00", "05:01");
@@ -239,8 +239,8 @@ class HealerTest {
     }
 
     @Test
-    void aGapThePumpCouldSeeIsLeftToThePumpWhateverDayItEndsOn() throws Exception {
-        // the re-review's N1 and N2: one process ran before 23:50 and past midnight, so the pump writes
+    void aGapThePumpCouldSeeIsLeftToThePump() throws Exception {
+        // One process ran before 23:50 and past midnight, so the pump writes
         // this gap when the next day's first bar seals — recording 23:50–23:59 now would count it twice
         store.everyMinuteHasABarExceptBetween("23:50", "23:59");
         store.flagAtStart = "DEAL";
@@ -253,14 +253,14 @@ class HealerTest {
     }
 
     @Test
-    void aGapAcrossARestartIsRecordedByTheHealEvenAtMidnight() throws Exception {
-        // the re-review's N2: the process died at 23:30 and came back after midnight — the new process has
+    void aRestartGapIsRecordedByTheHealAtMidnight() throws Exception {
+        // The process died at 23:30 and came back after midnight — the new process has
         // no watermark from before the gap, so the pump will never write it; the heal must
         store.everyMinuteHasABarExceptBetween("23:30", "23:59");
         store.flagAtStart = "DEAL";
         store.processRuns.clear();
-        store.processRuns.add(new Window(at("00:00"), at("23:29").plusSeconds(59)));
-        store.processRuns.add(new Window(Instant.parse("2026-10-16T00:30:00Z"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("23:29").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(Instant.parse("2026-10-16T00:30:00Z"), Instant.parse("9999-01-01T00:00:00Z")));
         ig.has("23:40");
 
         healer.run(DAX_D);
@@ -269,16 +269,16 @@ class HealerTest {
     }
 
     @Test
-    void aRestartGapsRowIsRecordedAsSoonAsItIsHealedSoALaterStopCannotLoseIt() throws Exception {
-        // the re-review's N4: run one heals a restart gap, then the allowance stops run two; on the retry run
+    void aRestartGapsRowIsRecordedOnceHealed() throws Exception {
+        // Run one heals a restart gap, then the allowance stops run two; on the retry run
         // one's minutes are present bars and form no run — so its row must already exist
         store.everyMinuteHasABarExceptBetween("01:00", "01:00");
         store.bars.remove(at("05:00"));
         store.bars.remove(at("05:01"));
         store.flagAtStart = "DEAL";
         store.processRuns.clear();
-        store.processRuns.add(new Window(at("00:00"), at("00:59").plusSeconds(59)));
-        store.processRuns.add(new Window(at("01:01"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("00:59").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(at("01:01"), Instant.parse("9999-01-01T00:00:00Z")));
         store.gap(11, "05:00", "05:01");
         ig.has("01:00", "05:00");
         ig.remainingAfterEachCall = 1;
@@ -290,14 +290,14 @@ class HealerTest {
     }
 
     @Test
-    void minutesBeforeTheCollectorsFirstRecordAreNeverAskedFor() throws Exception {
+    void minutesBeforeTheFirstRecordAreNeverAskedFor() throws Exception {
         // the first deploy: the database starts empty, so the morning before the boot has no bars,
         // no flags and no observation — asking for it would spend the week's allowance on history
         // nobody claimed to capture
         store.first = at("14:30").plusSeconds(20);
         store.flagAtStart = null;
         store.changes.add(new FlagChange(store.first, "DEAL"));
-        store.observed.add(new Window(store.first, at("23:59").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(store.first, at("23:59").plusSeconds(59)));
         for (Instant m = at("14:32"); !m.isAfter(at("23:59")); m = m.plusSeconds(60)) {
             store.bars.add(m); // streamed from 14:32; 14:30 and 14:31 missing
         }
@@ -361,9 +361,9 @@ class HealerTest {
         @Nullable String flagAtStart;
         @Nullable Instant first = Instant.parse("2026-10-01T00:00:00Z");
         final List<FlagChange> changes = new ArrayList<>();
-        final List<Window> observed = new ArrayList<>();
-        final List<Window> owed = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
-        final List<Window> processRuns = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
+        final List<ObservedWindow> observed = new ArrayList<>();
+        final List<ObservedWindow> owed = new ArrayList<>(List.of(new ObservedWindow(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
+        final List<ObservedWindow> processRuns = new ArrayList<>(List.of(new ObservedWindow(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
         final Set<Instant> bars = new HashSet<>();
         final List<OpenGap> gaps = new ArrayList<>();
         final List<Bar1m> healed = new ArrayList<>();
@@ -372,7 +372,7 @@ class HealerTest {
         boolean closeFails;
 
         void observeAllDay() {
-            observed.add(new Window(at("00:00"), at("23:59").plusSeconds(59)));
+            observed.add(new ObservedWindow(at("00:00"), at("23:59").plusSeconds(59)));
             for (int i = 0; i < 1440; i++) {
                 bars.add(at("00:00").plusSeconds(60L * i));
             }
@@ -416,17 +416,17 @@ class HealerTest {
         }
 
         @Override
-        public List<Window> processRuns(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> processRuns(String epic, Instant from, Instant to) {
             return processRuns;
         }
 
         @Override
-        public List<Window> observed(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> observed(String epic, Instant from, Instant to) {
             return observed;
         }
 
         @Override
-        public List<Window> owed(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> owed(String epic, Instant from, Instant to) {
             return owed;
         }
 
@@ -462,7 +462,7 @@ class HealerTest {
         }
 
         @Override
-        public void recordHealedGap(String epic, Run run, Instant healedAt, String outcome) {
+        public void recordHealedGap(String epic, MinuteRun run, Instant healedAt, String outcome) {
             added.add(run.from() + "→" + run.to() + " " + outcome);
         }
     }

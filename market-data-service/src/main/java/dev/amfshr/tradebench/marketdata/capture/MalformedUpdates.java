@@ -20,9 +20,9 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
  * capped a UTC day. The pump thread's alone. */
 final class MalformedUpdates {
 
-    /** A malformed update's field values are kept to this many characters (E10-T1). */
+    /** A malformed update's field values are kept to this many characters. */
     static final int MALFORMED_VALUE_CHARS = 64;
-    /** At most this many malformed-update events a market a UTC day; the rest are only counted (E10-T1). */
+    /** At most this many malformed-update events a market a UTC day; the rest are only counted. */
     static final int MALFORMED_EVENTS_A_DAY = 100;
 
     private final BestEffortEventLog events;

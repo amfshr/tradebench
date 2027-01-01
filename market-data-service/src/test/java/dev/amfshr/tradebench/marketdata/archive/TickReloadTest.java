@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.core.domain.Tick;
 import dev.amfshr.tradebench.marketdata.capture.PostgresStore;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
-/** E1-T17 (D39): an archived day's ticks put back after a restore — every one, once, and counted back. */
+/** An archived day's ticks put back after a restore — every one, once, and counted back. */
 class TickReloadTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -116,7 +116,7 @@ class TickReloadTest extends PostgresTestBase {
     }
 
     @Test
-    void aDayIsWholeExactlyWhenTheDatabaseHoldsEveryArchivedTick() {
+    void aDayIsWholeWhenTheDatabaseHoldsEveryTick() {
         assertTrue(new TickReload.Day(DAY, 3, 0, 3).whole(), "the equality is whole");
         assertTrue(new TickReload.Day(DAY, 3, 0, 4).whole(), "a tick the archive lacks is not a loss of this reload");
         assertFalse(new TickReload.Day(DAY, 3, 3, 2).whole(), "one fewer is short");

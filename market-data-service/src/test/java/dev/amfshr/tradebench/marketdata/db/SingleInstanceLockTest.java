@@ -23,7 +23,7 @@ class SingleInstanceLockTest extends PostgresTestBase {
 
     @Test
     void twoKeysRunSideBySideEachHoldingItsOwnLock() {
-        // E10-T5, R1: the launcher's children — one a key — never refuse each other
+        // the launcher's children — one a key — never refuse each other
         try (SingleInstanceLock demo = SingleInstanceLock.acquire(database, KEY);
                 SingleInstanceLock live = SingleInstanceLock.acquire(database, "platform-live")) {
             assertEquals(Standing.HELD, demo.verify());
@@ -34,7 +34,7 @@ class SingleInstanceLockTest extends PostgresTestBase {
     }
 
     @Test
-    void aKeyWhoseNameHashesNegativeIsLockedAndFoundInPgLocksToo() throws Exception {
+    void aNegativeKeyHashIsLockedAndInPgLocks() throws Exception {
         String negative = "platform-demo-z";
         assertTrue(SingleInstanceLock.keyHalf(negative) < 0, "the case pg_locks reads as an unsigned oid");
         try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, negative);
@@ -85,7 +85,7 @@ class SingleInstanceLockTest extends PostgresTestBase {
 
     @Test
     void aLockWhoseSessionDiedIsReacquiredOnAFreshSession() throws Exception {
-        // Re-review 1: a Postgres restart the sink holds through (D28) ends every session; the idle
+        // A Postgres restart the sink holds through ends every session; the idle
         // lock connection never learns it, and the process would stream on holding no lock. The
         // heartbeat must find the dead session and take the lock again.
         try (SingleInstanceLock lock = SingleInstanceLock.acquire(database, KEY)) {
@@ -99,18 +99,19 @@ class SingleInstanceLockTest extends PostgresTestBase {
     }
 
     @Test
-    void aLockTakenByAnotherInstanceWhileOurSessionWasDeadIsRefusedLoud() throws Exception {
+    void aLockTakenWhileOursWasDeadIsRefused() throws Exception {
         // Fail closed: whoever holds the lock runs. If a second launch took it in the gap, we leave.
         SingleInstanceLock ours = SingleInstanceLock.acquire(database, KEY);
         terminateTheLockHoldersSession();
         try (SingleInstanceLock theirs = SingleInstanceLock.acquire(database, KEY)) {
-            IllegalStateException thrown = assertThrows(IllegalStateException.class, ours::verify);
+            IllegalStateException thrown = assertThrows(IllegalStateException.class, ours::verify,
+                    "taken by another instance while our session was dead: refused loud");
             assertTrue(thrown.getMessage().contains("refusing to run"));
         }
     }
 
     @Test
-    void aLockUnverifiableWhileTheDatabaseIsDownIsAskedAgainNotAbandoned() throws Exception {
+    void unverifiableLockIsAskedAgainNotAbandoned() throws Exception {
         // The hold-through case itself: the database is gone, so is our session — and so is every
         // other instance's chance at the lock. Report, keep capturing, take it back when it returns.
         AtomicBoolean down = new AtomicBoolean();

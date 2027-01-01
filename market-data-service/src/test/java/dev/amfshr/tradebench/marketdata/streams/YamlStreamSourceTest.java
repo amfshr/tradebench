@@ -19,7 +19,7 @@ import dev.amfshr.tradebench.core.streams.StreamCatalog;
 import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 import dev.amfshr.tradebench.core.streams.KeyAssignment;
 
-/** E10-T3: what only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
+/** What only a file can get wrong — unreadable, malformed, a field the model does not know (a credential typed
  * in), a field named twice — and the committed example, which must load as it stands. */
 class YamlStreamSourceTest {
 
@@ -79,7 +79,7 @@ class YamlStreamSourceTest {
 
     @Test
     void aRefusalNeverQuotesAValueFromTheFile() throws IOException {
-        // the parser's own message quotes the file; a secret typed in the wrong place must not reach the log (G1)
+        // the parser's own message quotes the file; a secret typed in the wrong place must not reach the log
         for (String planted : List.of(
                 ONE_JOB.replace("id: 1", "id: SYNTHETIC-PLANTED-1"),
                 ONE_JOB + "    public: SYNTHETIC-PLANTED-2\n",

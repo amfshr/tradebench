@@ -62,7 +62,7 @@ class RebuildLadderTest {
 
     @Test
     void onlyConnectedRebuildsCountTowardTheCeiling() {
-        SupervisorRig rig = new SupervisorRig(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        SupervisorRig rig = new SupervisorRig(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
         rig.stream.failed = true;
         rig.status(DISCONNECTED);
         rig.sweep();

@@ -21,7 +21,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import dev.amfshr.tradebench.core.domain.OhlcPrices;
 
-/** E1-T6 ④: the day-export contract — the Parquet schema, exact prices, UTC microseconds, the source on every row. */
+/** The day-export contract — the Parquet schema, exact prices, UTC microseconds, the source on every row. */
 class DayParquetTest {
 
     @TempDir
@@ -86,7 +86,7 @@ class DayParquetTest {
 
     @Test
     void ticksReadBackAsWrittenInTimeOrder() throws Exception {
-        // E1-T17: what a restore reloads (D39) — six-decimal prices, microseconds, the source, oldest first
+        // What a restore reloads — six-decimal prices, microseconds, the source, oldest first
         Path file = dir.resolve("ticks.parquet");
         DayParquet.writeTicks(file, List.of(
                 new ArchivedTick(Instant.parse("2026-10-15T07:00:01Z"), new BigDecimal("0.000001"),
@@ -114,7 +114,7 @@ class DayParquetTest {
                 "bid_o INT64 DECIMAL(18,6)", "bid_h INT64 DECIMAL(18,6)", "bid_l INT64 DECIMAL(18,6)", "bid_c INT64 DECIMAL(18,6)",
                 "ask_o INT64 DECIMAL(18,6)", "ask_h INT64 DECIMAL(18,6)", "ask_l INT64 DECIMAL(18,6)", "ask_c INT64 DECIMAL(18,6)",
                 "ltv INT64 INT_64", "source BYTE_ARRAY STRING"), parquetSchema(file),
-                "every column of the bars file is the contract (the doctrine review's finding 9)");
+                "every column of the bars file is the contract");
         assertEquals(List.of("2026-10-15T07:00:00Z|1.500000|2.100000|321|ig-stream-demo",
                 "2026-10-15T07:01:00Z|1.500000|2.100000|null|ig-rest-demo"),
                 rows(file, "SELECT start_utc, bid_o, ask_c, ltv, source FROM read_parquet('%s') ORDER BY start_utc"),
@@ -122,10 +122,10 @@ class DayParquetTest {
     }
 
     @Test
-    void aPriceSixDecimalsCannotHoldFailsTheExportRatherThanRound() {
+    void aPriceTooFineForSixDecimalsFailsTheExport() {
         assertThrows(ArithmeticException.class, () -> DayParquet.writeTicks(dir.resolve("x.parquet"), List.of(
                 new ArchivedTick(Instant.parse("2026-10-15T07:00:00Z"), new BigDecimal("1.0000001"), BigDecimal.ONE,
-                        "ig-stream-demo"))));
+                        "ig-stream-demo"))), "failed rather than rounded");
     }
 
     @Test

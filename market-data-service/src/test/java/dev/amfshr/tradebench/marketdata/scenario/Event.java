@@ -5,8 +5,8 @@ import java.time.Instant;
 
 import org.jspecify.annotations.Nullable;
 
-/** One thing the world does to the pipeline at an offset of a scenario — the fixture vocabulary
- * (E1-T11): the stream's statuses and subscription outcomes, data, the database, the host, the
+/** One thing the world does to the pipeline at an offset of a scenario — the fixture vocabulary:
+ * the stream's statuses and subscription outcomes, data, the database, the host, the
  * operator. A captured outage is a list of these, so is a hand-written policy scenario. */
 public sealed interface Event {
 
@@ -55,7 +55,7 @@ public sealed interface Event {
     }
 
     /** Postgres answers, but wrongly: the next write fails for a reason no retry will fix (a
-     * schema error) — the blip taxonomy (D28) does not name it. */
+     * schema error) — the blip taxonomy does not name it. */
     record DbBroken() implements Event {
     }
 
@@ -71,11 +71,11 @@ public sealed interface Event {
     record IgUp() implements Event {
     }
 
-    /** The key's streams edited: a market added on the running key (E10-T4) — what the reconcile hands the sweep. */
+    /** The key's streams edited: a market added on the running key — what the reconcile hands the sweep. */
     record AddMarket(String epic) implements Event {
     }
 
-    /** The key's streams edited: a market removed from the running key (E10-T4). */
+    /** The key's streams edited: a market removed from the running key. */
     record RemoveMarket(String epic) implements Event {
     }
 

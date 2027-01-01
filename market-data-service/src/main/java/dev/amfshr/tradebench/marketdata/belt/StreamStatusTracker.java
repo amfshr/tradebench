@@ -36,7 +36,7 @@ final class StreamStatusTracker {
     private volatile boolean streaming;
     private volatile boolean rebuilding;
 
-    StreamStatusTracker(Tuning tuning, RebuildLadder ladder, WatchdogFeed feed, Consumer<ServiceEvent> recorder) {
+    StreamStatusTracker(BeltTuning tuning, RebuildLadder ladder, WatchdogFeed feed, Consumer<ServiceEvent> recorder) {
         this.ladder = ladder;
         this.feed = feed;
         this.recorder = recorder;
@@ -47,7 +47,7 @@ final class StreamStatusTracker {
     /** Applies one status on the sweep thread: recorded first, as it was said, then classified. */
     void applyStatus(Observation.Status status) {
         // The raw transition first, before any classification: the record a future replay is cut from
-        // (E1-T12 ruling 3) — and, through record(), the status line on the console.
+        // — and, through record(), the status line on the console.
         record(ServiceEvent.of(EventType.CONNECTION_STATUS, Instant.ofEpochMilli(status.wallMillis()))
                 .withDetail(MAPPER.createObjectNode().put("status", status.status())));
         if (reconnects.noteFor(status.status()) == ReconnectClassifier.Note.TRANSPORT_DOWNGRADED) {
@@ -93,14 +93,14 @@ final class StreamStatusTracker {
 
     /** A rebuild begins at {@code now}: the stream reads as reconnecting until the new connection streams. */
     void onRebuildBegun(long now, long wallMillis) {
-        reconnects.rebuilding(now, wallMillis); // the outage opens now, on both clocks (#21)
+        reconnects.rebuilding(now, wallMillis); // the outage opens now, on both clocks
         rebuilding = true; // the view reads RECONNECTING until the new connection streams
         feed.onConnection(false, now); // and the watchdog waits for it
     }
 
     /** The rebuild replaced the connection, whatever its outcome. */
     void onRebuildDone() {
-        stuck.reset(); // the old connection's substate died with it; a new one reports its own (#18)
+        stuck.reset(); // the old connection's substate died with it; a new one reports its own
     }
 
     /** True when the connection has sat in a retry substate past its threshold at {@code now}: rebuild it. */

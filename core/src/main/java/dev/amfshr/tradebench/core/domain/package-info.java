@@ -1,4 +1,4 @@
-/** Domain value types and the market-event hierarchy. Null-marked: everything is non-null unless annotated @Nullable (D14). */
+/** Domain value types and the market-event hierarchy. Null-marked: everything is non-null unless annotated @Nullable. */
 @NullMarked
 package dev.amfshr.tradebench.core.domain;
 

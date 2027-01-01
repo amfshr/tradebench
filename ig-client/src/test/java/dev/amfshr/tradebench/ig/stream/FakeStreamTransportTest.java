@@ -16,7 +16,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
-/** The fake's wire contract — what the scenario harness leans on (E1-T11 increment 1). */
+/** The fake's wire contract — what the scenario harness leans on. */
 class FakeStreamTransportTest {
 
     private static final String DAX_PRICE = "PRICE:AB12CE:IX.D.DAX.DAILY.IP";

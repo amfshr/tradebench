@@ -7,17 +7,18 @@ import java.util.List;
 
 import org.junit.jupiter.api.Test;
 
-/** E1-T7, B15's judgment 1: a heartbeat's steps, in order — and none silently dropped. */
+/** A heartbeat's steps, in order — and none silently dropped. */
 class HeartbeatTest {
 
     private final List<String> did = new ArrayList<>();
 
     @Test
-    void aBeatChecksTheLockPublishesPingsAndSaysTheSummaryInThatOrder() {
+    void aBeatRunsItsStepsInOrder() {
         new Heartbeat(() -> did.add("lock"), () -> did.add("publish"), () -> did.add("ping"),
                 () -> "ticks=1", line -> did.add("log " + line)).beat();
 
-        assertEquals(List.of("lock", "publish", "ping", "log ticks=1"), did);
+        assertEquals(List.of("lock", "publish", "ping", "log ticks=1"), did,
+                "the lock checked, published, pinged, then the summary said");
     }
 
     @Test

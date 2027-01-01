@@ -37,7 +37,7 @@ import dev.amfshr.tradebench.marketdata.metrics.JobMetrics;
  */
 final class JobsAssembly {
 
-    /** Points of the week's 10,000 the daily heal never spends: kept for manual heals (E9-T8) and anything else that
+    /** Points of the week's 10,000 the daily heal never spends: kept for manual heals and anything else that
      * shares the key's historical allowance. */
     static final long HEAL_ALLOWANCE_RESERVE = 2_000;
 
@@ -50,7 +50,7 @@ final class JobsAssembly {
         String instance = config.instance();
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
-        // The daily heal (E1-T6): stopped first at shutdown, so a heal in flight is interrupted before the stores it
+        // The daily heal: stopped first at shutdown, so a heal in flight is interrupted before the stores it
         // writes to close.
         List<DayPhase> phases = new ArrayList<>();
         PostgresHealStore healStore = new PostgresHealStore(database.dataSource(), user, config.source(), config.restSource(),
@@ -68,7 +68,7 @@ final class JobsAssembly {
             phases.add(new Archiver(archiveStore, bucket,
                     new ArchiveLayout(archiveStore.userId(), ArchiveLayout.feedOf(config.source())), clock, Retention.PLAYBOOK));
             log.accept("daily job: heal, then archive to the configured bucket; ticks older than " + Retention.PLAYBOOK.days()
-                    + " days pruned once their archive is read back"); // never the bucket's name: an .env value (G1)
+                    + " days pruned once their archive is read back"); // never the bucket's name: an .env value
         } else {
             log.accept("daily job: heal only — no TRADEBENCH_ARCHIVE_* set, so nothing is archived off the box and no"
                     + " tick is pruned");
@@ -100,15 +100,15 @@ final class JobsAssembly {
     }
 
     /** The daily jobs over the markets the key owed on each day — the record's word, so a restart cannot lose a removed
-     * market's last day (E10-T4) — their runs counted, and their metrics told of a market added on the running key: its
-     * job series start at 0 (B29). */
+     * market's last day — their runs counted, and their metrics told of a market added on the running key: its
+     * job series start at 0. */
     static DailyJobs dailyJobs(CaptureAssembly capture, JobMetrics jobMetrics, Clock clock, List<DayPhase> phases,
             JobRunStore store, MarketsOwed owed, Consumer<String> log) {
         capture.markets.onAdded(jobMetrics::register);
         return new DailyJobs(clock, day -> owed.on(day, capture.markets.now()), phases, jobMetrics.counting(store), JobTuning.playbook(), log);
     }
 
-    /** The daily jobs' metrics: the job-run record is counted on its way in (E1-T16) — the jobs panels read what its
+    /** The daily jobs' metrics: the job-run record is counted on its way in — the jobs panels read what its
      * wrapper sees. */
     static JobMetrics jobMetrics(CaptureAssembly.Telemetry telemetry, List<String> epics, List<String> jobs) {
         return new JobMetrics(telemetry.meter(), telemetry.user(), telemetry.source(), telemetry.key(), epics, jobs);

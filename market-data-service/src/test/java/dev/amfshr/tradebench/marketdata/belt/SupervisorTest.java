@@ -57,7 +57,7 @@ class SupervisorTest {
         freshness = new FakeFreshness();
         exhausted = new AtomicBoolean();
         giveUps = 0;
-        supervisor = supervisorWith(Tuning.playbook());
+        supervisor = supervisorWith(BeltTuning.playbook());
     }
 
     @Test
@@ -101,8 +101,8 @@ class SupervisorTest {
     @Test
     void rebuildsAreBackoffPacedThenGiveUpLoud() {
         // The rung ceiling in isolation: a one-day budget keeps the time budget out of the way.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
-        int ceiling = Tuning.playbook().maxConsecutiveFailures();
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        int ceiling = BeltTuning.playbook().maxConsecutiveFailures();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep(); // records the stuck substate
 
@@ -124,7 +124,7 @@ class SupervisorTest {
 
     @Test
     void recoveryGivesUpOnTheTimeBudgetExactlyAtTheBoundary() {
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
         clock.advance(Duration.ofSeconds(120));
@@ -139,7 +139,7 @@ class SupervisorTest {
         clock.advance(Duration.ofSeconds(1));
         supervisor.sweep();
         assertTrue(exhausted.get(), "the budget, not the rung ceiling, ends recovery");
-        assertTrue(stream.rebuilds < Tuning.playbook().maxConsecutiveFailures());
+        assertTrue(stream.rebuilds < BeltTuning.playbook().maxConsecutiveFailures());
         assertEquals(rebuildsBeforeGivingUp, stream.rebuilds, "no rebuild once given up");
         assertEquals("budget", single(EventType.FEED_DEAD).detail().get("reason").asText());
 
@@ -151,7 +151,7 @@ class SupervisorTest {
 
     @Test
     void aResumeRestartsTheRecoveryBudget() {
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
         clock.advance(Duration.ofSeconds(120));
@@ -186,7 +186,7 @@ class SupervisorTest {
         assertEquals(1, stream.rebuilds);
         assertTrue(exhausted.get(), "never climb a ladder against a lockout");
         assertEquals("fatal_config", single(EventType.FEED_DEAD).detail().get("reason").asText());
-        assertEquals("fatal_config", supervisor.gaveUpFor(), "the runner's exit says why (B48)");
+        assertEquals("fatal_config", supervisor.gaveUpFor(), "the runner's exit says why");
 
         clock.advance(Duration.ofSeconds(120));
         supervisor.sweep();
@@ -207,8 +207,8 @@ class SupervisorTest {
 
     @Test
     void everyEventTheBeltRecordsIsAlsoAConsoleLine() {
-        // E1-T10 #9: the operator reads the console; the row may never land (the test above). Since E1-T16
-        // the line leads with the event's own severity, so the exported record is logged at it.
+        // The operator reads the console; the row may never land (the test above). The line leads with
+        // the event's own severity, so the exported record is logged at it.
         supervisor.onServerError(stream.generation, 7, "licence lapsed");
         supervisor.sweep();
 
@@ -225,13 +225,13 @@ class SupervisorTest {
         assertEquals(List.of(DAX), stream.resubscribed);
         assertEquals(List.of("WARN belt RETRY " + DAX
                 + " — re-asking for the pair in place after its PRICE leg was rejected (40)"), log,
-                "a rejected leg is a warning (Alex, 2026-10-30)");
+                "a rejected leg is a warning");
     }
 
     @Test
     void everyRawStatusTransitionIsRecordedAsItWasSaid() {
-        // E1-T12 ruling 3: the classified outcome (RECONNECT, CONNECTION_DEAD…) was all the record held;
-        // a replay cut from it had to model the connection. Now the raw sequence is a row per transition.
+        // With only the classified outcome (RECONNECT, CONNECTION_DEAD…) in the record, a replay cut
+        // from it would have to model the connection: the raw sequence is a row per transition.
         supervisor.onStatusChange(stream.generation, TRYING_RECOVERY);
         supervisor.onStatusChange(stream.generation, STREAMING);
         supervisor.sweep();
@@ -244,7 +244,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aFailingEventWriteOnGiveUpStillHandsOverToTheRunner() {
+    void aFailingWriteOnGiveUpStillHandsOver() {
         events.failWrites = true;
         stream.fatal = true;
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
@@ -256,7 +256,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aWatchdogRebuildResetsTheLadderEvenWhenTheFarewellNeverArrives() {
+    void aWatchdogRebuildResetsTheLadderWithoutAFarewell() {
         supervisor.watch(DAX);
         freshness.flag.put(DAX, "DEAL");
         supervisor.sweep();
@@ -281,7 +281,7 @@ class SupervisorTest {
     }
 
     @Test
-    void theBeltViewReportsStreamingReconnectingAndQuarantined() {
+    void theBeltViewReportsEachStreamState() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         assertEquals(StreamState.RECONNECTING, supervisor.stateOf(DAX), "nothing has streamed yet");
@@ -306,7 +306,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aConnectionStuckInStreamSensingDoesNotReadAsStreaming() {
+    void streamSensingDoesNotReadAsStreaming() {
         supervisor.onStatusChange(stream.generation, "CONNECTED:STREAM-SENSING");
         supervisor.sweep();
         assertEquals(StreamState.RECONNECTING, supervisor.stateOf(DAX), "the handshake is not data");
@@ -336,7 +336,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aRebuildReadsAsReconnectingUntilTheNewConnectionStreams() {
+    void aRebuildReadsAsReconnectingUntilItStreams() {
         supervisor.onStatusChange(stream.generation, STREAMING);
         supervisor.sweep();
         supervisor.watch(DAX);
@@ -376,7 +376,7 @@ class SupervisorTest {
 
         assertEquals(1, count(EventType.RECONNECT), "a polling resume is a resume");
         assertEquals(1, count(EventType.TRANSPORT_DOWNGRADED), "and the degradation is recorded");
-        clock.advance(Tuning.playbook().giveUpAfter().plusSeconds(1));
+        clock.advance(BeltTuning.playbook().giveUpAfter().plusSeconds(1));
         supervisor.sweep();
         assertFalse(exhausted.get(), "the ladder reset — no spurious give-up on a flowing feed");
         assertEquals(StreamState.CONNECTED_STREAMING, supervisor.stateOf(DAX),
@@ -403,8 +403,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aSnapshotThatLandsDuringTheRebuildStillReTeachesTheFlag() {
-        // E1-T15 review finding 2: the new session subscribes inside rebuild(), so a survivor's snapshot can
+    void aSnapshotDuringTheRebuildReTeachesTheFlag() {
+        // The new session subscribes inside rebuild(), so a survivor's snapshot can
         // arrive before rebuild() returns. The re-ask must be measured from before the rebuild, or that
         // snapshot is counted as old and the market, closed, is judged silent.
         supervisor.watch(DAX);
@@ -456,7 +456,7 @@ class SupervisorTest {
 
 
     @Test
-    void subscriptionFailingThriceWithNoWitnessRebuildsTheSession() {
+    void threeStrikesWithNoWitnessRebuildTheSession() {
         supervisor.watch(DAX); // the only market — nothing healthy to prove the session innocent
         failToTheStrikeCeiling(DAX);
         supervisor.sweep();
@@ -467,7 +467,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aWitnessStillInsideItsConfirmWindowMakesTheFailureWait() {
+    void aWitnessInsideItsWindowMakesTheFailureWait() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ); // subscribe just started — not yet confirmed, still inside its window
         failToTheStrikeCeiling(DAX);
@@ -478,8 +478,8 @@ class SupervisorTest {
     }
 
     @Test
-    void twoHeldVerdictsRenderedTogetherAreOneRebuildNotACrash() {
-        // Re-review 4: every watched market rejected (config-shaped — the wrong account type, a
+    void twoHeldVerdictsTogetherAreOneRebuild() {
+        // Every watched market rejected (config-shaped — the wrong account type, a
         // mistyped epic list). Each verdict waits on the other's window; both lapse in one sweep and
         // render together. The first Rebuild resets every held verdict, so the second finds nothing
         // left to render — never a missing record that kills the sweep thread as FEED_DEAD{fatal}.
@@ -498,18 +498,18 @@ class SupervisorTest {
     }
 
     @Test
-    void aVerdictRenderedAfterTheOneBeforeItGaveUpDoesNotAct() {
-        // #13: nothing after a give-up may act. Two held verdicts render together once their witness
+    void aVerdictAfterAGiveUpDoesNotAct() {
+        // Nothing after a give-up may act. Two held verdicts render together once their witness
         // confirms; the first's refused unsubscribe is a Rebuild that meets the ceiling and gives up —
         // the second must not quarantine a market on a stream the runner is already tearing down.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
         String ftse = "IX.D.FTSE.DAILY.IP";
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.watch(ftse);
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
-        for (int attempt = 0; attempt < Tuning.playbook().maxConsecutiveFailures(); attempt++) {
+        for (int attempt = 0; attempt < BeltTuning.playbook().maxConsecutiveFailures(); attempt++) {
             clock.advance(Duration.ofSeconds(120)); // the escalator rebuilds; each connects and hangs again
             supervisor.sweep();
             supervisor.onStatusChange(stream.generation, WILL_RETRY);
@@ -533,8 +533,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aDeathLatchedInTheSweepThatRebuildsForAnotherReasonIsServicedByThatRebuild() {
-        // Re-review 7: the old connection reports a bare DISCONNECTED in the sweep that renders a held
+    void aLatchedDeathIsServicedByAnyRebuild() {
+        // The old connection reports a bare DISCONNECTED in the sweep that renders a held
         // verdict. The verdict's rebuild supersedes the connection the death described; the latch must
         // not fire a second rebuild — against a session that is streaming — once pacing passes.
         supervisor.watch(DAX);
@@ -556,7 +556,7 @@ class SupervisorTest {
 
     @Test
     void aRebuildVerdictPacedOutIsReAskedUntilItRuns() {
-        // Re-review 8: the cores consume a verdict as they render it, so a Rebuild the pacing floor
+        // The cores consume a verdict as they render it, so a Rebuild the pacing floor
         // refuses must be latched and re-asked each sweep, as a latched death is — or the rejected
         // market sits unjudged until the watchdog's 90s (in STREAM-SENSING, the 10-minute budget).
         supervisor.watch(DAX);
@@ -575,8 +575,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aRefusedUnsubscribePacedOutStillRebuildsOnceTheFloorPasses() {
-        // Re-review 8's worse residue: quarantineMarket has already forgotten the market and dropped
+    void aPacedOutRefusedUnsubscribeStillRebuilds() {
+        // Worse still: quarantineMarket has already forgotten the market and dropped
         // the leg it could; a dropped Rebuild would leave the kept leg an orphan on the wire.
         stream.quarantineRefused = true;
         supervisor.watch(DAX);
@@ -612,7 +612,7 @@ class SupervisorTest {
 
 
     @Test
-    void aRebuildResetsTheStrikesSoTheNewSessionIsJudgedAfresh() {
+    void aRebuildResetsTheStrikes() {
         supervisor.watch(DAX);
         failToTheStrikeCeiling(DAX);
         supervisor.sweep(); // no witness → rebuild #1
@@ -628,7 +628,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aRebuildReArmsTheSurvivorsSoAWitnessCanConfirmInTheNewSession() {
+    void aRebuildReArmsTheSurvivorsAsWitnesses() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         clock.advance(Duration.ofSeconds(31)); // NASDAQ's confirm window lapses unconfirmed
@@ -647,7 +647,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aQuarantinedMarketIsForgottenNotNursedByTheWatchdog() {
+    void aQuarantinedMarketIsOffTheWatchList() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
@@ -667,7 +667,7 @@ class SupervisorTest {
     }
 
     @Test
-    void theConfirmWindowStartsWhenTheRebuiltSessionSubscribesNotWhenTheRebuildBegan() {
+    void theConfirmWindowStartsAtTheResubscribe() {
         stream.duringRebuild = () -> clock.advance(Duration.ofSeconds(61)); // a paced re-login (LoginRateGate)
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
@@ -686,7 +686,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aQuarantinedMarketsTwinLegRejectionDoesNotReadmitIt() {
+    void aQuarantinedMarketsTwinLegDoesNotReadmitIt() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onSubscribed(stream.generation, NASDAQ, WitnessQuarantine.Kind.PRICE);
@@ -725,7 +725,7 @@ class SupervisorTest {
 
     @Test
     void aFlagLearntBeforeAResubscribeIsNotFedBackAfterIt() {
-        // D29 (1): the remembered CLOSED belongs to the old subscription. Once the pair is re-asked
+        // The remembered CLOSED belongs to the old subscription. Once the pair is re-asked
         // for, only a fresh tick's flag counts — so a market that answers nothing is open-unknown
         // and silent, and the watchdog acts instead of standing down forever.
         supervisor.watch(DAX);
@@ -744,7 +744,7 @@ class SupervisorTest {
 
     @Test
     void aWatchdogResubscribeOpensAFreshConfirmWindow() {
-        // E1-T10 #14: a market whose pair the watchdog just replaced is unconfirmed, inside a fresh
+        // A market whose pair the watchdog just replaced is unconfirmed, inside a fresh
         // window — it cannot serve as the witness that quarantines its neighbour on stale evidence.
         supervisor.onStatusChange(stream.generation, STREAMING);
         supervisor.watch(DAX);
@@ -777,7 +777,7 @@ class SupervisorTest {
 
     @Test
     void aRebuildOpensTheOutageOnTheSweepsOwnClocks() {
-        // E1-T10 #21: a rejection while streaming opens no outage until its sweep rebuilds; the
+        // A rejection while streaming opens no outage until its sweep rebuilds; the
         // rejection's own wall stamp predates that sweep by the queue's latency, and opening the
         // outage with it against the sweep's monotonic stamp read as a host suspend.
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -804,8 +804,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aFeedThatCannotBeRebuiltDiesByTheBudgetNotTheCeiling() {
-        // E1-T10 #18: every rebuild fails to connect. The sweep keeps asking, paced 5,5,5,8,16,32,
+    void anUnrebuildableFeedDiesByTheBudget() {
+        // Every rebuild fails to connect. The sweep keeps asking, paced 5,5,5,8,16,32,
         // 60…, and only rebuilds that connected count toward the ceiling — so the outage ends when
         // the ten-minute clock says so, with far more than ten attempts behind it.
         stream.failed = true;
@@ -815,13 +815,13 @@ class SupervisorTest {
         supervisor.sweep(); // the escalator's rebuild — no connection comes up
         assertEquals(1, stream.rebuilds);
 
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         for (long elapsed = 5; elapsed < budget.toSeconds(); elapsed += 5) {
             clock.advance(Duration.ofSeconds(5));
             supervisor.sweep();
         }
         assertFalse(exhausted.get(), "five seconds inside the budget: still asking");
-        assertTrue(stream.rebuilds > Tuning.playbook().maxConsecutiveFailures(),
+        assertTrue(stream.rebuilds > BeltTuning.playbook().maxConsecutiveFailures(),
                 "the ceiling counts connected rebuilds, not failed attempts");
 
         clock.advance(Duration.ofSeconds(5));
@@ -832,7 +832,7 @@ class SupervisorTest {
 
     @Test
     void aSupersededConnectionsLastWordsAreAppliedToNothing() {
-        // E1-T10 #11: the old connection's recovery completed and enqueued STREAMING just before the
+        // The old connection's recovery completed and enqueued STREAMING just before the
         // rebuild bumped the generation. Applying it would close an outage that is still open.
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
@@ -852,11 +852,11 @@ class SupervisorTest {
 
     @Test
     void aGiveUpInsideTheDrainEndsTheSweep() {
-        // E1-T10 #13: recovery ends on the first observation of the drain — the ceiling, reached
+        // Recovery ends on the first observation of the drain — the ceiling, reached
         // without a rebuild running — and the second must not be acted on: no retry against a
         // stream the runner is already tearing down, and one FEED_DEAD.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
-        int ceiling = Tuning.playbook().maxConsecutiveFailures();
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        int ceiling = BeltTuning.playbook().maxConsecutiveFailures();
         supervisor.watch(DAX);
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
@@ -885,7 +885,7 @@ class SupervisorTest {
 
     @Test
     void anExceptionEscapingASweepDiesLoud() {
-        // E1-T10 #19: the sweep thread must never die silently for a heartbeat to find a minute later.
+        // The sweep thread must never die silently for a heartbeat to find a minute later.
         stream.resubscribeThrows = true;
         supervisor.watch(DAX);
         supervisor.onSubscriptionError(stream.generation, DAX, WitnessQuarantine.Kind.PRICE, 40, "rejected");
@@ -899,7 +899,7 @@ class SupervisorTest {
         assertTrue(dead.detail().get("cause").asText().contains("subscribe exploded"), "and told why");
     }
 
-    // --- a market added and removed on the running key (E10-T4) ------------------------------------
+    // --- a market added and removed on the running key ----------------------------------------------
 
     private static final String FTSE = "IX.D.FTSE.DAILY.IP";
 
@@ -916,7 +916,7 @@ class SupervisorTest {
     }
 
     @Test
-    void anAddedMarketIsSubscribedInPlaceAndJudgedFromItsAddNeverFromTheBoot() {
+    void anAddedMarketIsJudgedFromItsAdd() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -939,7 +939,7 @@ class SupervisorTest {
     }
 
     @Test
-    void anEditThatRemovesAndAddsRemovesFirstAndARemovedMarketIsNeverJudgedAgain() {
+    void anEditRemovesFirstAndNeverJudgesTheRemoved() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -976,7 +976,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aQuarantinedMarketRemovedAndAddedBackStartsAfreshItsStrikesAndItsQuarantineGone() {
+    void aQuarantinedMarketReAddedStartsAfresh() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1002,8 +1002,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aQuarantinedMarketIsReleasedAtItsRetrysExactInstantAndAgainWithTheWaitDoubledAndCapped() {
-        // R7: no daily restart to retry it — an hour, doubling, at most once a day; a fresh ladder each time
+    void aQuarantineIsReleasedDoublingToTheCap() {
+        // no daily restart to retry it — an hour, doubling, at most once a day; a fresh ladder each time
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1023,14 +1023,15 @@ class SupervisorTest {
         }
 
         assertEquals(List.of(Duration.ofHours(1), Duration.ofHours(2), Duration.ofHours(4), Duration.ofHours(8),
-                Duration.ofHours(16), Duration.ofHours(24), Duration.ofHours(24)), waits);
+                Duration.ofHours(16), Duration.ofHours(24), Duration.ofHours(24)), waits,
+                "an hour, doubling, capped at a day");
         assertEquals(7, count(EventType.MARKET_RELEASED));
         assertEquals(7, stream.changed.stream().filter(c -> c.equals("release " + DAX)).count());
         assertEquals(7, count(EventType.MARKET_QUARANTINED), "each fresh ladder still ends in a verdict");
     }
 
     @Test
-    void aQuarantineIsNotReleasedOneMomentBeforeItsRetryIsDue() {
+    void aQuarantineIsNotReleasedBeforeItsRetryIsDue() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1051,7 +1052,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aQuarantinedMarketRemovedFromTheKeyIsNeverReleasedLater() {
+    void aRemovedQuarantinedMarketIsNeverReleased() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1069,8 +1070,8 @@ class SupervisorTest {
     }
 
     @Test
-    void aMarketAddedBackIsJudgedFromItsAddNeverByItsLastTickBeforeItLeftNorItsOldFlag() {
-        // the review's finding 1: the buffers never forget a market — its old tick and its old CLOSED flag are still there
+    void aMarketAddedBackIsJudgedFromItsAdd() {
+        // the buffers never forget a market — its old tick and its old CLOSED flag are still there
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1094,7 +1095,7 @@ class SupervisorTest {
     }
 
     @Test
-    void aReleasedMarketIsJudgedFromItsReleaseNeverByItsLastTickBeforeTheQuarantine() {
+    void aReleasedMarketIsJudgedFromItsRelease() {
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1118,8 +1119,8 @@ class SupervisorTest {
     }
 
     @Test
-    void removingTheLastHealthyMarketRetriesTheQuarantinedOnesAtOnce() {
-        // the review's finding 6: with no witness left, a quarantine would idle silently until its retry (P9)
+    void removingTheLastWitnessRetriesQuarantinesNow() {
+        // with no witness left, a quarantine would idle silently until its retry (P9)
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.onStatusChange(stream.generation, STREAMING);
@@ -1152,7 +1153,7 @@ class SupervisorTest {
     // --- helpers + fakes --------------------------------------------------------------------
 
     /** jitter = 1.0 → deterministic backoff; Sleeper/interval unused (tests drive sweep() directly). */
-    private Supervisor supervisorWith(Tuning tuning) {
+    private Supervisor supervisorWith(BeltTuning tuning) {
         return new Supervisor(clock, tuning, () -> 1.0, beltEvents, log::add, stream, freshness,
                 () -> {
                     exhausted.set(true);
@@ -1164,7 +1165,7 @@ class SupervisorTest {
      * stamped after the attempt it answers and applied by its own sweep, as on the wire — the
      * escalation point at which the witness rule renders its verdict. */
     private void failToTheStrikeCeiling(String epic) {
-        for (int strike = 0; strike < Tuning.playbook().subscriptionStrikes(); strike++) {
+        for (int strike = 0; strike < BeltTuning.playbook().subscriptionStrikes(); strike++) {
             clock.advance(Duration.ofMillis(1));
             supervisor.onSubscriptionError(stream.generation, epic, WitnessQuarantine.Kind.PRICE, 40, "rejected");
             supervisor.sweep();

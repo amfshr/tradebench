@@ -30,7 +30,7 @@ import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
 import software.amazon.awssdk.services.s3.model.GetObjectRequest;
 
-/** E1-T6 ④: the upload against a real S3-protocol server (Adobe's S3Mock — MinIO no longer publishes images)
+/** The upload against a real S3-protocol server (Adobe's S3Mock — MinIO no longer publishes images)
  * — no cloud account needed to build or test. */
 class S3ObjectStoreTest {
 

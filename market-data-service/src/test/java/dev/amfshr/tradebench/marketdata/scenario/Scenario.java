@@ -32,7 +32,7 @@ public final class Scenario {
      * code — the bad-epic case, whose attempts only the belt decides the timing of. */
     public final Map<String, Integer> serverRejects;
     /** Each new PRICE subscription is sent the item's current state again, as Lightstreamer's MERGE
-     * snapshot does: the last tick delivered for it, its timestamp and prices unchanged (E1-T15). A
+     * snapshot does: the last tick delivered for it, its timestamp and prices unchanged. A
      * recorded source cannot show it — the stored rows collapse the repeat — so a scenario models it. */
     public final boolean snapshots;
 

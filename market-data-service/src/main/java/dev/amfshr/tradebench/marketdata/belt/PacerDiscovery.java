@@ -24,7 +24,7 @@ import dev.amfshr.tradebench.marketdata.events.BestEffortEventLog;
  */
 public final class PacerDiscovery {
 
-    /** Requests per minute kept back from the published allowance — T6's heal spends the same key. */
+    /** Requests per minute kept back from the published allowance — the heal spends the same key. */
     public static final int HEADROOM = 5;
 
     /** The read itself, so the discovery logic tests without HTTP. */

@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.marketdata.archive.ArchivedTick;
 import dev.amfshr.tradebench.marketdata.archive.DayParquet;
 import dev.amfshr.tradebench.marketdata.testutil.PostgresTestBase;
 
-/** E1-T17 (D39): reload-ticks walks the archive's own layout, day by day, and says plainly when a day is short. */
+/** reload-ticks walks the archive's own layout, day by day, and says plainly when a day is short. */
 class ReloadTicksTest extends PostgresTestBase {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -39,7 +39,7 @@ class ReloadTicksTest extends PostgresTestBase {
         }
     }
 
-    /** A second owner in the database, as a second user will be (E10-T5): its id, read back, never assumed. */
+    /** A second owner in the database, as a second user will be: its id, read back, never assumed. */
     private int secondOwner() throws Exception {
         try (Connection c = database.dedicatedConnection(); Statement s = c.createStatement()) {
             s.execute("INSERT INTO users (name) VALUES ('a-second-owner') ON CONFLICT (name) DO NOTHING");
@@ -65,7 +65,7 @@ class ReloadTicksTest extends PostgresTestBase {
     }
 
     @Test
-    void everyArchivedDayInTheRangeIncludingTheLastComesBack() throws Exception {
+    void everyDayInTheRangeIncludingTheLastComesBack() throws Exception {
         archived("2026-10-14", tick("2026-10-14T09:00:00Z"));
         archived("2026-10-15", tick("2026-10-15T09:00:00Z"), tick("2026-10-15T09:00:01Z"));
         archived("2026-10-16", tick("2026-10-16T09:00:00Z"));
@@ -106,7 +106,7 @@ class ReloadTicksTest extends PostgresTestBase {
     }
 
     @Test
-    void aRefusedDayIsNamedAndWritesNothingAndTheOthersStillComeBack() throws Exception {
+    void aRefusedDayWritesNothingAndTheOthersComeBack() throws Exception {
         // a source the database does not know: refused, never invented (TickReload's lookup) — and the day's batch
         // already sent is rolled back with it, so the refusal leaves nothing half-written
         List<ArchivedTick> ticks = new ArrayList<>();
@@ -132,7 +132,7 @@ class ReloadTicksTest extends PostgresTestBase {
 
     @Test
     void anUnknownUserIsRefusedBeforeAnyDay() throws Exception {
-        // the lake keys a user by id (E10-T9): a user the database does not know has no folder to read — refused first
+        // the lake keys a user by id: a user the database does not know has no folder to read — refused first
         archived("2026-10-15", tick("2026-10-15T09:00:00Z"));
 
         IllegalStateException thrown = assertThrows(IllegalStateException.class, () -> ReloadTicks.run(root, "nobody", DAX,
@@ -143,7 +143,7 @@ class ReloadTicksTest extends PostgresTestBase {
 
     @Test
     void aSecondUsersTicksAreReadFromItsOwnIdsFolder() throws Exception {
-        // the user's folder is its id, looked up — never assumed to be 1 (the doctrine review's finding 4)
+        // the user's folder is its id, looked up — never assumed to be 1
         int id = secondOwner();
         Path dir = Files.createDirectories(root.resolve("user=" + id + "/feed=ig-demo/market=" + DAX + "/date=2026-10-15"));
         DayParquet.writeTicks(dir.resolve("ticks.parquet"), List.of(tick("2026-10-15T09:00:00Z")));
@@ -167,10 +167,10 @@ class ReloadTicksTest extends PostgresTestBase {
     }
 
     @Test
-    void aRangeWithNoArchivedDayFailsRatherThanReportNothing() throws Exception {
+    void aRangeWithNoArchivedDayFails() throws Exception {
         archived("2026-10-15", tick("2026-10-15T09:00:00Z"));
 
-        assertFalse(run("2026-11-01", "2026-11-02"));
+        assertFalse(run("2026-11-01", "2026-11-02"), "fails rather than report nothing");
         assertEquals(1, out.size());
         assertTrue(out.get(0).startsWith("ERROR reload-ticks: no archived ticks for IX.D.DAX.DAILY.IP from 2026-11-01 to 2026-11-02"), out.get(0));
     }

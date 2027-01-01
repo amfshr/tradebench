@@ -11,7 +11,7 @@ import dev.amfshr.tradebench.marketdata.events.StatusStore;
 /**
  * Publishes one {@link CaptureStatus} row per (instance, market) each heartbeat, on the heartbeat
  * thread, from volatile/concurrent views only — every market's row in one round trip, so a
- * database that is down costs one connection wait, not one per market (E1-T10 #22). Observability
+ * database that is down costs one connection wait, not one per market. Observability
  * is best-effort: a failing publish is counted in {@link #statusFailures()}, never thrown.
  */
 public final class HealthProbe {
@@ -24,7 +24,7 @@ public final class HealthProbe {
     private final StatusStore store;
     private final AtomicLong failures = new AtomicLong();
 
-    /** @param epics the markets captured now, read at each publish (E10-T4) */
+    /** @param epics the markets captured now, read at each publish */
     public HealthProbe(String instance, Supplier<List<String>> epics, MarketTelemetry markets, BeltView belt,
             Clock clock, StatusStore store) {
         this.instance = instance;

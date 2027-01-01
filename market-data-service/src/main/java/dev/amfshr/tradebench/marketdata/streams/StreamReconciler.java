@@ -23,16 +23,16 @@ import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.events.EventLog;
 
 /**
- * Keeps the running key's markets to what its streams say (E10-T4, D42). Each look reads the key's whole assignment from
- * the source and hands the difference with what runs to the stream — level-triggered, so a repeated look is a no-op and
- * a missed one is caught by the next (R10): the file's poll now, {@code control-service}'s nudge later, either can
- * trigger it. Only the key's markets change in place: an owner or environment changed, or the key gone, is the
- * launcher's restart (R3); a stream whose markets changed with its version unchanged is refused (R5, D32 (3)); and a
- * refusal keeps the running markets, said once per distinct refusal, never every look (R4).
+ * Keeps the running key's markets to what its streams say. Each look reads the key's whole assignment from the source
+ * and hands the difference with what runs to the stream — level-triggered, so a repeated look is a no-op and a missed
+ * one is caught by the next: the file's poll now, {@code control-service}'s nudge later, either can trigger it. Only the
+ * key's markets change in place: an owner or environment changed, or the key gone, is the launcher's restart; a stream
+ * whose markets changed with its version unchanged is refused, since every change bumps the version; and a refusal
+ * keeps the running markets, said once per distinct refusal, never every look.
  */
 public final class StreamReconciler {
 
-    /** Where a change goes: the supervisor's queue, applied on the sweep thread — removes first, then adds (R6). */
+    /** Where a change goes: the supervisor's queue, applied on the sweep thread — removes first, then adds. */
     public interface Apply {
         void change(List<String> removed, List<String> added);
     }
@@ -70,7 +70,7 @@ public final class StreamReconciler {
             return;
         }
         if (!desired.user().equals(running.user()) || desired.environment() != running.environment()) {
-            refuse("the key's owner or environment changed — a restart-level change (D42), never applied in place", read);
+            refuse("the key's owner or environment changed — a restart-level change, never applied in place", read);
             return;
         }
         @Nullable String unbumped = unbumped(desired);
@@ -88,8 +88,9 @@ public final class StreamReconciler {
             return;
         }
         apply.change(removed, added);
+        // public epics, never the key's name: that is the operator's own word
         log.accept("streams: applied in place — " + added.size() + " market" + (added.size() == 1 ? "" : "s") + " added "
-                + added + ", " + removed.size() + " removed " + removed); // public epics, never the key's name (G1)
+                + added + ", " + removed.size() + " removed " + removed);
     }
 
     /** A stream whose markets changed while its version did not go up — a half-made edit, or one made past the rule. */
@@ -100,7 +101,7 @@ public final class StreamReconciler {
             MarketStream was = before.get(stream.id());
             if (was != null && !was.markets().equals(stream.markets()) && stream.version() <= was.version()) {
                 return "stream " + stream.id() + "'s markets changed but its version did not go up — every change bumps"
-                        + " the version (D32 (3))";
+                        + " the version";
             }
         }
         return null;

@@ -37,8 +37,8 @@ public final class PostgresJobRunStore implements JobRunStore {
         this.dataSource = dataSource;
         this.instance = instance;
         try (Connection connection = dataSource.getConnection()) {
-            this.userId = Jdbc.lookupId(connection, "SELECT id FROM users WHERE name = ?", userName, "user");
-            this.sourceId = Jdbc.lookupId(connection, "SELECT id FROM sources WHERE name = ?", sourceName, "source");
+            this.userId = Jdbc.userId(connection, userName);
+            this.sourceId = Jdbc.sourceId(connection, sourceName);
         } catch (SQLException e) {
             throw new PersistenceException("job-run store initialisation failed", e);
         }

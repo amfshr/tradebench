@@ -16,7 +16,7 @@ import dev.amfshr.tradebench.ig.rest.PriceHistory;
 import dev.amfshr.tradebench.ig.session.IgSession;
 import dev.amfshr.tradebench.ig.session.IgTokens;
 
-/** E1-T6, the doctrine review's findings 3 and 8: a stale login offset is corrected from IG's own word, once. */
+/** A stale login offset is corrected from IG's own word, once. */
 class IgHistoryTest {
 
     private static final Instant FROM = Instant.parse("2026-10-26T07:00:00Z");

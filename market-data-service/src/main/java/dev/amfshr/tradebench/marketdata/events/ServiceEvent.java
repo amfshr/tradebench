@@ -7,10 +7,10 @@ import org.jspecify.annotations.Nullable;
 import com.fasterxml.jackson.databind.JsonNode;
 
 /**
- * One audit-log row (service_events v2, D25): what happened, how severe, and where. {@code epic}
+ * One audit-log row (service_events v2): what happened, how severe, and where. {@code epic}
  * is the market or null for a global event; {@code correlationId} threads a sequence (a reconnect
  * storm); {@code detail} is the typed structured payload. {@code eventTimeUtc} is the occurrence
- * time (D38) — the recorded-at time is the database's default.
+ * time — the recorded-at time is the database's default.
  */
 public record ServiceEvent(
         EventType type,

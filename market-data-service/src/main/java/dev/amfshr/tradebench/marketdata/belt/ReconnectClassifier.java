@@ -13,7 +13,7 @@ import dev.amfshr.tradebench.marketdata.events.ConnectionStatus;
  * otherwise the server replayed and there is no gap. Also
  * annotates a host suspend (a 16-minute suspend once reported as "0.4s offline") and flags
  * silent transport downgrades. A torn-down connection's farewell never reaches here — the
- * generation gate is the §3.6 hush (E1-T10 #29).
+ * generation gate is the §3.6 hush.
  */
 public final class ReconnectClassifier {
 
@@ -25,13 +25,13 @@ public final class ReconnectClassifier {
 
     private static final String POLLING = "CONNECTED:HTTP-POLLING";
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private boolean inOutage;
     private boolean dataGone;
     private long outageStartMono;
     private long outageStartWallMillis;
 
-    public ReconnectClassifier(Tuning tuning) {
+    public ReconnectClassifier(BeltTuning tuning) {
         this.tuning = tuning;
     }
 
@@ -58,7 +58,7 @@ public final class ReconnectClassifier {
 
     /** The client has given up for good: a bare {@code DISCONNECTED} — never the two retry
      * substates, which the escalator paces (playbook §3.1: "a bare DISCONNECTED is also dead"). The
-     * Supervisor rebuilds on it at once, backoff-paced, because nothing else can (E1-T10 #2). */
+     * Supervisor rebuilds on it at once, backoff-paced, because nothing else can. */
     public static boolean isTerminal(String status) {
         return "DISCONNECTED".equals(status);
     }

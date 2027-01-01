@@ -26,24 +26,24 @@ final class CollectorExit {
     }
 
     void exitLoud(String message, int code) {
-        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help (B48)"
+        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help"
                 : "; exiting for the process supervisor to restart"));
         new Thread(() -> System.exit(code), "capture-exit").start();
     }
 
     /** What the supervisor's give-up does: exits loud, refused (78) when IG rejected the configuration mid-run — a key whose
-     * password was rotated under it — else 1, a crash (B48). */
+     * password was rotated under it — else 1, a crash. */
     static Runnable onRecoveryEnded(java.util.function.Supplier<@Nullable String> why, java.util.function.ObjIntConsumer<String> exit) {
         return () -> exit.accept("FATAL: recovery exhausted — the feed is dead", codeFor(why.get()));
     }
 
-    /** The exit for recovery that ended {@code why}: a configuration IG rejected is refused (B48), anything else a crash. */
+    /** The exit for recovery that ended {@code why}: a configuration IG rejected is refused, anything else a crash. */
     static int codeFor(@Nullable String why) {
         return "fatal_config".equals(why) ? Launcher.EXIT_REFUSED : 1;
     }
 
     /** The exit for a start that threw: a refused setting or a configuration IG rejected — anywhere in its causes — is
-     * refused (B48), anything else a crash. */
+     * refused, anything else a crash. */
     static int codeFor(Throwable thrown) {
         for (Throwable t = thrown; t != null; t = t.getCause()) {
             if (t instanceof IgFatalConfigException) {

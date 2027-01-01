@@ -13,12 +13,12 @@ import java.util.Set;
  * while another market's pair is fully SUBSCRIBED means the epic is the only differing
  * variable → market-shaped → quarantine just that market. No witness → session-shaped →
  * rebuild. A strike is one failed <i>attempt</i> — a pair is two legs, and the second leg's
- * rejection (or a straggler from a pair already replaced) is not a second strike (E1-T10 #8).
+ * rejection (or a straggler from a pair already replaced) is not a second strike.
  * A verdict due while a would-be witness is still inside its confirm window {@code Wait}s,
  * keeping its strike, and is rendered by {@link #rejudge} as soon as that witness confirms or
- * its window lapses (E1-T10 #4). A quarantined market's later rejections are {@code Ignored}: never a
- * fresh strike (E1-T10 #1); its exit is the Supervisor's back-off, which {@link #forget}s it here so
- * the re-admitted market starts a fresh ladder (E10-T4, R7).
+ * its window lapses. A quarantined market's later rejections are {@code Ignored}: never a
+ * fresh strike; its exit is the Supervisor's back-off, which {@link #forget}s it here so
+ * the re-admitted market starts a fresh ladder.
  */
 public final class WitnessQuarantine {
 
@@ -39,11 +39,11 @@ public final class WitnessQuarantine {
         record Ignored(String epic) implements Judgment { }
     }
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private final Map<String, Market> markets = new HashMap<>();
     private final Set<String> quarantined = new HashSet<>();
 
-    public WitnessQuarantine(Tuning tuning) {
+    public WitnessQuarantine(BeltTuning tuning) {
         this.tuning = tuning;
     }
 
@@ -55,7 +55,7 @@ public final class WitnessQuarantine {
         boolean verdictPending;
     }
 
-    /** A market removed from the key (E10-T4): its strikes and its quarantine go with it, so a re-add starts clean. */
+    /** A market removed from the key: its strikes and its quarantine go with it, so a re-add starts clean. */
     public void forget(String epic) {
         markets.remove(epic);
         quarantined.remove(epic);
@@ -151,8 +151,8 @@ public final class WitnessQuarantine {
         return new Judgment.Rebuild(epic);
     }
 
-    /** Session rebuilt: strikes and held verdicts reset; quarantine persists — its exit is the Supervisor's back-off
-     * (E10-T4), never a rebuild. */
+    /** Session rebuilt: strikes and held verdicts reset; quarantine persists — its exit is the Supervisor's back-off,
+     * never a rebuild. */
     public void onSessionRebuilt() {
         markets.clear();
     }

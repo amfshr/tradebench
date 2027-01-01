@@ -6,7 +6,7 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One heartbeat's work, in order (E1-T7; backlog B15's judgment 1): re-verify the single-instance lock,
+ * One heartbeat's work, in order: re-verify the single-instance lock,
  * publish {@code capture_status}, ping the dead-man check, say the summary line. Its steps are ports, so a
  * test drives the order and the wiring; the workers' check beside it ({@link Workers#check}) stays apart.
  */

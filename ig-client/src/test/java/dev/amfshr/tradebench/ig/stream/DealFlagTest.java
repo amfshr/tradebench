@@ -23,7 +23,8 @@ class DealFlagTest {
     }
 
     @Test
-    void aFlagNeverSeenBeforeCountsAsDealingSoTheWatchdogKeepsWatching() {
-        assertTrue(DealFlag.isDealing("SOMETHINGNEW"));
+    void anUnknownFlagCountsAsDealing() {
+        assertTrue(DealFlag.isDealing("SOMETHINGNEW"),
+                "a flag never seen before counts as dealing, so the watchdog keeps watching");
     }
 }

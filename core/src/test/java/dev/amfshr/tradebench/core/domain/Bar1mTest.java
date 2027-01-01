@@ -24,7 +24,7 @@ class Bar1mTest {
 
     @Test
     void dataTimeIsTheSealInstantNotTheStart() {
-        // A bar "happens" when it completes — decisions on data time (D38 doctrine).
+        // A bar "happens" when it completes — decisions on data time.
         assertEquals(Instant.parse("2026-09-25T14:58:00Z"), BAR.dataTime());
     }
 

@@ -17,7 +17,7 @@ import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 import dev.amfshr.tradebench.marketdata.testutil.RecordingEventLog;
 
-/** The key's markets kept to its streams, in place (E10-T4): a level-triggered reconcile and its refusals. */
+/** The key's markets kept to its streams, in place: a level-triggered reconcile and its refusals. */
 class StreamReconcilerTest {
 
     private static final String DAX = "IX.D.DAX.DAILY.IP";
@@ -42,11 +42,11 @@ class StreamReconcilerTest {
     }
 
     @Test
-    void anEditIsHandedOverAsTheDifferenceWithWhatRunsAndARepeatedLookIsANoOp() {
+    void anEditHandsOverItsDifferenceAndARepeatIsANoOp() {
         file = List.of(stream(1L, 2L, "platform", "demo", "platform-demo", DAX, FTSE));
 
         reconciler.reconcile();
-        reconciler.reconcile(); // level-triggered (R10): the same desired state, nothing more to do
+        reconciler.reconcile(); // level-triggered: the same desired state, nothing more to do
 
         assertEquals(List.of("-[" + NASDAQ + "] +[" + FTSE + "]"), changes);
         assertTrue(log.getLast().startsWith("streams: applied in place — 1 market added"), log.getLast());
@@ -64,12 +64,12 @@ class StreamReconcilerTest {
     }
 
     @Test
-    void marketsChangedWithTheVersionUnchangedAreRefusedOnceAndTheRunningMarketsKept() {
-        // R5: every change bumps the version — a half-made edit is caught, as control-service will catch it
+    void anUnbumpedVersionIsRefusedOnceAndMarketsKept() {
+        // every change bumps the version — a half-made edit is caught, as control-service will catch it
         file = List.of(stream(1L, 1L, "platform", "demo", "platform-demo", DAX, FTSE));
 
         reconciler.reconcile();
-        reconciler.reconcile(); // the same refusal: said once, not every look (R4)
+        reconciler.reconcile(); // the same refusal: said once, not every look
 
         assertEquals(List.of(), changes);
         assertEquals(1, events.written.size());
@@ -81,8 +81,8 @@ class StreamReconcilerTest {
     }
 
     @Test
-    void aRestartLevelChangeIsRefusedAndTheRunningMarketsKept() {
-        // R3: the key's owner or environment is the launcher's restart, never an in-place change
+    void aRestartLevelChangeIsRefusedAndMarketsKept() {
+        // the key's owner or environment is the launcher's restart, never an in-place change
         file = List.of(stream(1L, 2L, "platform", "live", "platform-demo", DAX, NASDAQ));
 
         reconciler.reconcile();
@@ -102,7 +102,7 @@ class StreamReconcilerTest {
     }
 
     @Test
-    void anInvalidFileIsRefusedAgainOnlyWhenItChangesAndAFixClearsTheRefusal() {
+    void anInvalidFileIsRefusedOncePerDistinctContent() {
         file = List.of(stream(1L, 2L, "platform", "demo", "another-key", DAX)); // the key gone from the file
         reconciler.reconcile();
         reconciler.reconcile();
