@@ -38,7 +38,7 @@ class JobsAssemblyTest {
 
     @Test
     void theJobRunRecordIsCountedAndStillWritten() {
-        // the review's F3: the capture's job-run store goes through the metrics, or the jobs panels stay empty
+        // the capture's job-run store goes through the metrics, or the jobs panels stay empty
         var reader = InMemoryMetricReader.create();
         var provider = SdkMeterProvider.builder().registerMetricReader(reader).build();
         List<JobRun> written = new ArrayList<>();
@@ -67,13 +67,13 @@ class JobsAssemblyTest {
                 .filter(p -> "succeeded".equals(p.getAttributes().get(AttributeKey.stringKey("outcome")))).findFirst().orElseThrow();
         assertEquals(1, runs.getValue());
         assertEquals("platform", runs.getAttributes().get(AttributeKey.stringKey("user")));
-        assertEquals("platform-demo", runs.getAttributes().get(AttributeKey.stringKey("key")), "the key's own series (E10-T6)");
+        assertEquals("platform-demo", runs.getAttributes().get(AttributeKey.stringKey("key")), "the key's own series");
         assertEquals("archive", runs.getAttributes().get(AttributeKey.stringKey("job_name")));
     }
 
     @Test
-    void theHealsRetryTakesTheSessionsFailurePathAndItsFirstAskTheCurrentSession() throws Exception {
-        // the re-review's N7: swapping these would reuse a dead token on every retry
+    void theHealsRetryTakesTheFailurePath() throws Exception {
+        // swapping these would reuse a dead token on every retry
         dev.amfshr.tradebench.marketdata.testutil.FakeSessions sessions = new dev.amfshr.tradebench.marketdata.testutil.FakeSessions();
         JobsAssembly.healSessions(sessions).get(false);
         assertEquals(0, sessions.reLogins, "a first ask takes the current session");
@@ -90,7 +90,7 @@ class JobsAssemblyTest {
     }
 
     @Test
-    void theDailyJobsWorkARemovedMarketsLastDayAndAnAddedMarketsJobSeriesStartAtZero() throws Exception {
+    void jobsWorkRemovedMarketsLastDayAndNewSeriesAtZero() throws Exception {
         CaptureAssembly capture = composeOver("IX.D.DAX.DAILY.IP", "IX.D.NASDAQ.CASH.IP");
         var reader = InMemoryMetricReader.create();
         JobMetrics metrics = new JobMetrics(SdkMeterProvider.builder().registerMetricReader(reader).build().get("test"),

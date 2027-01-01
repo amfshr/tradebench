@@ -17,10 +17,10 @@ import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 
 /**
- * The container's entrypoint (E10-T5, D42): the launcher, one collector process a key. A second a turn, a look at the
- * streams every {@link StreamPoller#INTERVAL}, a heartbeat — the summary line and the one dead-man ping (R8) — every
+ * The container's entrypoint: the launcher, one collector process a key. A second a turn, a look at the
+ * streams every {@link StreamPoller#INTERVAL}, a heartbeat — the summary line and the one dead-man ping — every
  * {@link CaptureAssembly#HEARTBEAT}, the ping only while every key the streams name has its collector running (P9); each
- * key's state and restarts as metrics (E10-T6). A stop stops every child, in their own shutdown order, within the grace.
+ * key's state and restarts as metrics. A stop stops every child, in their own shutdown order, within the grace.
  */
 public final class LauncherMain {
 
@@ -36,11 +36,11 @@ public final class LauncherMain {
                 new KeyFiles(Path.of(CollectorConfig.required(env, "TRADEBENCH_KEYS_DIR"))),
                 ChildProcess.spawner(CollectorConfig.required(env, "TRADEBENCH_CHILD_COMMAND")), System::nanoTime, log, env,
                 instance, ProcessHandle.current().pid(), CollectorConfig.required(env, "TRADEBENCH_CHILD_HEAP"));
-        // the agent's meter when it is attached, as the collector's (E1-T16); a no-op otherwise
+        // the agent's meter when it is attached, as the collector's; a no-op otherwise
         new LauncherMetrics(GlobalOpenTelemetry.get().getMeter("tradebench.market-data"), launcher::health);
         URI pingTo = CollectorConfig.pingUrl(env);
         DeadManPing ping = pingTo == null ? null : new DeadManPing(pingTo, log);
-        log.accept("launcher: one collector a key, from the configured streams file" // never its path: an .env value (G1)
+        log.accept("launcher: one collector a key, from the configured streams file" // never its path: an .env value
                 + (pingTo == null ? "; dead-man ping off" : "; dead-man ping on — once a heartbeat"));
         Runtime.getRuntime().addShutdownHook(new Thread(() -> {
             log.accept("launcher: shutting down — stopping every child");
@@ -66,7 +66,7 @@ public final class LauncherMain {
                 log.accept("launcher: " + launcher.running() + " running, restarts=" + launcher.restarts()
                         + (healthy ? "" : " — not every key is running, so no dead-man ping"));
                 if (ping != null && healthy) {
-                    ping.ping(); // the one check (R8) says the launcher is alive and every key's collector with it (P9)
+                    ping.ping(); // the one check says the launcher is alive and every key's collector with it (P9)
                 }
             }
             Sleeper.SYSTEM.sleep(Duration.ofSeconds(1));

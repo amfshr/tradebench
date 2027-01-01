@@ -12,7 +12,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
-/** The real spawner: a child's environment is exactly what it is given — none of the launcher's own (E10-T5, R4). */
+/** The real spawner: a child's environment is exactly what it is given — none of the launcher's own. */
 class ChildProcessTest {
 
     @TempDir

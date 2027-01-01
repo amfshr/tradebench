@@ -15,7 +15,7 @@ import org.jspecify.annotations.Nullable;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 
 /**
- * The capture's worker threads (D44): created before the boot — so the shutdown hook, registered before it, can join
+ * The capture's worker threads: created before the boot — so the shutdown hook, registered before it, can join
  * them even when a SIGTERM lands first — started together after it, joined within {@link #JOIN} each, and checked every
  * heartbeat. An essential worker's death ends the process for its supervisor to restart; any other's is an ERROR line
  * on every beat until the restart, never a single line that is easy to miss.

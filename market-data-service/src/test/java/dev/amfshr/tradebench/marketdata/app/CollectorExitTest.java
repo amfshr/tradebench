@@ -12,8 +12,8 @@ import org.junit.jupiter.api.Test;
 class CollectorExitTest {
 
     @Test
-    void aConfigurationIgRejectedOrASettingRefusedExitsRefusedAndAnythingElseACrash() {
-        // B48: the launcher parks a key that exits 78, and restarts one that exits 1
+    void aRejectedConfigurationExitsRefusedElseACrash() {
+        // the launcher parks a key that exits 78, and restarts one that exits 1
         assertEquals(78, CollectorExit.codeFor("fatal_config"));
         assertEquals(1, CollectorExit.codeFor("budget"));
         assertEquals(1, CollectorExit.codeFor((String) null));
@@ -31,8 +31,8 @@ class CollectorExitTest {
     }
 
     @Test
-    void recoveryEndingForARejectedConfigurationExitsRefusedAndAnyOtherEndACrash() {
-        // the B48 review's finding 4: the mid-run path — a key whose password was rotated under it
+    void recoveryEndedByARejectionExitsRefusedElseACrash() {
+        // the mid-run path — a key whose password was rotated under it
         List<Integer> exits = new ArrayList<>();
         CollectorExit.onRecoveryEnded(() -> "fatal_config", (message, code) -> exits.add(code)).run();
         CollectorExit.onRecoveryEnded(() -> "budget", (message, code) -> exits.add(code)).run();

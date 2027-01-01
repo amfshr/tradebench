@@ -30,8 +30,8 @@ import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 class ApiKeyCaptureTest {
 
     @Test
-    void thePumpAndTheSweepEndTheProcessTheWriterAndTheJobsAreSaidEveryBeat() {
-        // D44, R3: capture outranks the day's heal and archive — a restart loses ticks the heal cannot refill.
+    void onlyThePumpAndTheSweepEndTheProcess() {
+        // capture outranks the day's heal and archive — a restart loses ticks the heal cannot refill.
         // Never started, every worker counts as dead: the essential ones are the fatal line, the others ERROR lines.
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
@@ -80,7 +80,7 @@ class ApiKeyCaptureTest {
                 + " the sink refused a bar", workers.check(line -> { }));
     }
 
-    // --- the key's markets wired through (E10-T4: the review's finding 4) -----------------------------
+    // --- the key's markets wired through -----------------------------------------------------------
 
     private static CaptureAssembly composeOver(String... epics) {
         FakeClock clock = new FakeClock();
@@ -105,8 +105,8 @@ class ApiKeyCaptureTest {
     }
 
     @Test
-    void aLaunchedChildHearsItsLaunchersEndAndAnAlreadyGoneOneAtOnce() throws Exception {
-        // E10-T5, R3: an orphan would hold the key's IG connection and lock
+    void aChildHearsItsLaunchersEndEvenIfAlreadyGone() throws Exception {
+        // an orphan would hold the key's IG connection and lock
         java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
         Process parent = new ProcessBuilder("sleep", "0.2").start();
 
@@ -119,8 +119,8 @@ class ApiKeyCaptureTest {
     }
 
     @Test
-    void aChildIsTiedToTheLaunchersPidNotItsParentAndAProcessRunByHandToNothing() throws Exception {
-        // the review's finding 2: production watches a process that is not its parent's — the pid it was given
+    void aChildIsTiedToTheLaunchersPidNotItsParent() throws Exception {
+        // production watches a process that is not its parent's — the pid it was given
         java.util.concurrent.CountDownLatch gone = new java.util.concurrent.CountDownLatch(1);
         Process launcher = new ProcessBuilder("sleep", "0.3").start();
 
@@ -134,8 +134,8 @@ class ApiKeyCaptureTest {
     }
 
     @Test
-    void aStartThatThrewIsExportedByItsKindNeverItsMessageUnlessItIsOurOwnRefusal() {
-        // found by the B48 smoke run: a pool's message named the database's host and port — .env values (G1)
+    void aStartFailureExportsItsKindNeverItsMessage() {
+        // a pool's message can name the database's host and port — .env values
         String line = Main.startFailure(new IllegalStateException("Connection to db.example:5432 refused"));
         assertTrue(!line.contains("db.example"), line);
         assertTrue(line.contains("java.lang.IllegalStateException"), line);
@@ -145,7 +145,7 @@ class ApiKeyCaptureTest {
 
     @Test
     void anIgCredentialRefusalNeverExportsTheValueItRefused() {
-        // the B48 review's finding 1: IgCredentials refused with the value inside its message
+        // IgCredentials refuses with the value inside its message
         dev.amfshr.tradebench.ig.error.IgFatalConfigException refused = org.junit.jupiter.api.Assertions.assertThrows(
                 dev.amfshr.tradebench.ig.error.IgFatalConfigException.class,
                 () -> new dev.amfshr.tradebench.ig.IgCredentials("synthetic.user", "x", "y", "SYNTH-1"));
