@@ -50,7 +50,7 @@ public final class TickReload {
     /** The user's immutable id: where the user's files sit in the lake. */
     public short userId() {
         try (Connection c = db.getConnection()) {
-            return Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
+            return Jdbc.userId(c, user);
         } catch (SQLException e) {
             throw new PersistenceException("the user could not be looked up", e);
         }
@@ -64,7 +64,7 @@ public final class TickReload {
      * archiver's, [00:00, 24:00). */
     public Day reload(LocalDate day, DayParquet.Feed<ArchivedTick> ticks) {
         try (Connection c = db.getConnection()) {
-            short userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", user, "user");
+            short userId = Jdbc.userId(c, user);
             short instrumentId = new InstrumentIds(new HashMap<>()).idFor(c, epic);
             Map<String, Short> sources = new HashMap<>();
             c.setAutoCommit(false);
@@ -78,7 +78,7 @@ public final class TickReload {
                         try {
                             Short sourceId = sources.get(t.source());
                             if (sourceId == null) {
-                                sourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", t.source(), "source");
+                                sourceId = Jdbc.sourceId(c, t.source());
                                 sources.put(t.source(), sourceId);
                             }
                             s.setShort(1, userId);

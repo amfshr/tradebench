@@ -40,9 +40,9 @@ public final class PostgresArchiveStore implements ArchiveStore, TickStore {
     public PostgresArchiveStore(DataSource dataSource, String userName, String streamSourceName, String restSourceName) {
         this.dataSource = dataSource;
         try (Connection c = dataSource.getConnection()) {
-            this.userId = Jdbc.lookupId(c, "SELECT id FROM users WHERE name = ?", userName, "user");
-            this.streamSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", streamSourceName, "source");
-            this.restSourceId = Jdbc.lookupId(c, "SELECT id FROM sources WHERE name = ?", restSourceName, "source");
+            this.userId = Jdbc.userId(c, userName);
+            this.streamSourceId = Jdbc.sourceId(c, streamSourceName);
+            this.restSourceId = Jdbc.sourceId(c, restSourceName);
         } catch (SQLException e) {
             throw new PersistenceException("archive store initialisation failed", e);
         }

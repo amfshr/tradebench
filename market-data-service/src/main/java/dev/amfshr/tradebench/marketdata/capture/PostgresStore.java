@@ -56,10 +56,8 @@ public final class PostgresStore implements CaptureStore {
         this.dataSource = dataSource;
         try {
             this.connection = dataSource.getConnection();
-            this.userId = Jdbc.lookupId(connection, "SELECT id FROM users WHERE name = ?", userName,
-                    "user");
-            this.sourceId = Jdbc.lookupId(connection, "SELECT id FROM sources WHERE name = ?",
-                    sourceName, "source");
+            this.userId = Jdbc.userId(connection, userName);
+            this.sourceId = Jdbc.sourceId(connection, sourceName);
             this.tickInsert = connection.prepareStatement(INSERT_TICK);
             this.barUpsert = connection.prepareStatement(BarUpsert.SQL);
         } catch (SQLException e) {
