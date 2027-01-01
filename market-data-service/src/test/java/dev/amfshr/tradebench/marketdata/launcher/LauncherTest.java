@@ -21,7 +21,7 @@ import dev.amfshr.tradebench.core.streams.UncheckedMarketStream;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.events.Severity;
 
-/** One collector a key (E10-T5): the keys reconciled, the crash back-off, each child's environment its own. */
+/** One collector a key: the keys reconciled, the crash back-off, each child's environment its own. */
 class LauncherTest {
 
     private static final String DEMO = "platform-demo";
@@ -116,7 +116,7 @@ class LauncherTest {
     }
 
     @Test
-    void eachKeyGetsOneChildAndEachChildOnlyItsOwnKeysCredentials() throws Exception {
+    void eachKeyGetsOneChildWithOnlyItsOwnCredentials() throws Exception {
         launcher.reconcile();
 
         assertEquals(List.of(DEMO, LIVE), started.stream().map(c -> c.key).toList());
@@ -126,20 +126,20 @@ class LauncherTest {
         assertFalse(demo.containsKey("IG_DEMO_PASSWORD"), "never a credential from the launcher's own environment");
         assertEquals("synthetic-live-api", child(LIVE).env.get("IG_LIVE_API_KEY"));
         assertEquals(DEMO, demo.get("TRADEBENCH_KEY"));
-        assertEquals("box-01-" + DEMO, demo.get("TRADEBENCH_INSTANCE"), "an instance a child (R5)");
+        assertEquals("box-01-" + DEMO, demo.get("TRADEBENCH_INSTANCE"), "an instance a child");
         assertEquals("service.instance.id=box-01-" + DEMO + ",tradebench.key=" + DEMO + ",deployment.environment=production",
-                demo.get("OTEL_RESOURCE_ATTRIBUTES"), "its own instance and key (E10-T6), the box's other attributes kept");
-        assertEquals("4242", demo.get("TRADEBENCH_LAUNCHER_PID"), "the launcher's pid: it never outlives it (R3)");
-        assertEquals("-Xmx512m", demo.get("JAVA_OPTS"), "a fixed heap (R6)");
+                demo.get("OTEL_RESOURCE_ATTRIBUTES"), "its own instance and key, the box's other attributes kept");
+        assertEquals("4242", demo.get("TRADEBENCH_LAUNCHER_PID"), "the launcher's pid: it never outlives it");
+        assertEquals("-Xmx512m", demo.get("JAVA_OPTS"), "a fixed heap");
         assertEquals("/synthetic/streams/streams.yaml", demo.get("TRADEBENCH_STREAMS_FILE"), "the rest of its settings");
         for (String launcherOnly : List.of("TRADEBENCH_PING_URL", "TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
                 "TRADEBENCH_CHILD_COMMAND")) {
-            assertFalse(demo.containsKey(launcherOnly), launcherOnly + " is the launcher's alone — one dead-man check (R8)");
+            assertFalse(demo.containsKey(launcherOnly), launcherOnly + " is the launcher's alone — one dead-man check");
         }
     }
 
     @Test
-    void aCrashedChildIsRestartedOnTheBackOffAndTheOtherNeverTouched() throws Exception {
+    void aCrashedChildIsRestartedOnTheBackOff() throws Exception {
         launcher.reconcile();
         FakeChild live = child(LIVE);
         List<Duration> waits = new ArrayList<>();
@@ -156,7 +156,7 @@ class LauncherTest {
 
         assertEquals(List.of(Duration.ofSeconds(5), Duration.ofSeconds(10), Duration.ofSeconds(20), Duration.ofSeconds(40),
                 Duration.ofSeconds(80), Duration.ofSeconds(160), Duration.ofMinutes(5), Duration.ofMinutes(5)), waits,
-                "5 s, doubling, capped at 5 minutes — never giving up (R2)");
+                "5 s, doubling, capped at 5 minutes — never giving up");
         assertTrue(started.stream().filter(c -> c.key.equals(LIVE)).count() == 1 && !live.stopped,
                 "the other key's child never touched");
         assertEquals(8, launcher.restarts());
@@ -164,7 +164,7 @@ class LauncherTest {
     }
 
     @Test
-    void aRestartIsNotOneMomentEarlyAndTenHealthyMinutesStartTheLadderAfresh() throws Exception {
+    void aRestartIsNeverEarlyAndTenMinutesResetTheLadder() throws Exception {
         launcher.reconcile();
         child(DEMO).exitCode = 1;
         launcher.tick();
@@ -192,32 +192,32 @@ class LauncherTest {
         advance(Duration.ofMinutes(10));
         launcher.reconcile();
 
-        assertEquals(2, started.size(), "a clean stop is the operator's — never restarted (R2)");
+        assertEquals(2, started.size(), "a clean stop is the operator's — never restarted");
         assertTrue(log.contains("launcher: " + DEMO + " exited cleanly — not restarted"));
     }
 
     @Test
-    void aKeyLeavingTheStreamsStopsItsChildAndAChangedOwnerOrEnvironmentRestartsIt() throws Exception {
+    void aKeyLeavingStopsItsChildAChangedOwnerRestartsIt() throws Exception {
         launcher.reconcile();
         streams = List.of(stream(1L, "platform", "demo", DEMO, "IX.D.DAX.DAILY.IP", "IX.D.FTSE.DAILY.IP"));
 
         launcher.reconcile();
 
         assertTrue(child(LIVE).stopped, "its key left: stopped");
-        assertFalse(child(DEMO).stopped, "a markets change is the child's own (E10-T4): never a restart");
+        assertFalse(child(DEMO).stopped, "a markets change is the child's own: never a restart");
         advance(Duration.ofMinutes(10));
         assertEquals(2, started.size(), "a stopped key is never restarted");
 
         streams = List.of(stream(1L, "another-user", "demo", DEMO, "IX.D.DAX.DAILY.IP"));
         launcher.reconcile();
         launcher.tick(); // its successor starts once it has let go of the key's lock
-        assertTrue(started.get(0).stopped, "a changed owner is the restart-level change (D42)");
+        assertTrue(started.get(0).stopped, "a changed owner is the restart-level change");
         assertEquals(3, started.size());
         assertEquals(DEMO, started.get(2).key);
     }
 
     @Test
-    void aKeyWithNoEnvFileIsRefusedOnceAndTheOtherKeysRunUntilItsFileArrives() throws Exception {
+    void aKeyWithNoEnvFileIsRefusedUntilItArrives() throws Exception {
         Files.delete(keysDir.resolve(LIVE + ".env"));
 
         launcher.reconcile();
@@ -245,7 +245,7 @@ class LauncherTest {
     }
 
     @Test
-    void stopAllStopsEveryChildAndKillsOneThatDoesNotStopInTheGrace() throws Exception {
+    void stopAllKillsAChildThatOverrunsTheGrace() throws Exception {
         launcher.reconcile();
         child(LIVE).obeysStop = false;
 
@@ -315,7 +315,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyGoneIsAskedToStopWithoutHoldingTheLoopAndKilledPastTheGrace() throws Exception {
+    void aKeyGoneNeverHoldsTheLoopAndIsKilledPastGrace() throws Exception {
         launcher.reconcile();
         child(LIVE).obeysStop = false;
         streams = List.of(stream(1L, "platform", "demo", DEMO, "IX.D.DAX.DAILY.IP"));
@@ -330,7 +330,7 @@ class LauncherTest {
     }
 
     @Test
-    void aReplacedChildsSuccessorWaitsForItToLetGoOfTheKeysLock() throws Exception {
+    void aReplacedChildsSuccessorWaitsForTheKeysLock() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);
         old.obeysStop = false; // still draining
@@ -347,7 +347,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyFileGoneDuringABackOffIsRefusedOnceAndNotRestartedUntilItIsBack() throws Exception {
+    void aKeyFileGoneInABackOffWaitsUntilItIsBack() throws Exception {
         launcher.reconcile();
         child(DEMO).exitCode = 1;
         launcher.tick();
@@ -357,14 +357,14 @@ class LauncherTest {
         advance(Duration.ofSeconds(5));
 
         assertEquals(2, started.size());
-        assertEquals(1, log.stream().filter(l -> l.contains(DEMO + " has no env file")).count());
+        assertEquals(1, log.stream().filter(l -> l.contains(DEMO + " has no env file")).count(), "refused once, not every look");
         keyFile(DEMO, "IG_DEMO_API_KEY=synthetic-demo-api\n");
         launcher.reconcile();
         assertEquals(3, started.size(), "its file back: the next look starts it");
     }
 
     @Test
-    void anUnreadableKeyFileIsRefusedByNameAndTheOtherKeysRun() throws Exception {
+    void anUnreadableKeyFileIsRefusedByName() throws Exception {
         java.nio.file.Files.setPosixFilePermissions(keysDir.resolve(DEMO + ".env"),
                 java.nio.file.attribute.PosixFilePermissions.fromString("---------"));
 
@@ -398,7 +398,7 @@ class LauncherTest {
     }
 
     @Test
-    void theDeadManPingIsHealthyOnlyWhileEveryKeyHasItsChildRunning() throws Exception {
+    void thePingIsHealthyOnlyWhileEveryKeyRuns() throws Exception {
         launcher.reconcile();
         assertTrue(launcher.everyKeyRunning());
 
@@ -438,7 +438,7 @@ class LauncherTest {
 
     @Test
     void theLoopTurningBesideTheShutdownNeverStartsAChild() throws Exception {
-        // the first review's defect 1, observed concurrently: a SIGTERM'd child exits 143 — never a crash to restart
+        // observed concurrently: a SIGTERM'd child exits 143 — never a crash to restart
         java.util.concurrent.CountDownLatch asked = new java.util.concurrent.CountDownLatch(1);
         launcher = new Launcher(() -> streams, new KeyFiles(keysDir), (key, env) -> {
             FakeChild child = new SlowChild(key, env) {
@@ -472,7 +472,7 @@ class LauncherTest {
     }
 
     @Test
-    void aReplacedChildIsKilledExactlyAtItsGraceAndItsSuccessorStartedThen() throws Exception {
+    void aReplacedChildIsKilledExactlyAtItsGrace() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);
         old.obeysStop = false;
@@ -509,7 +509,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyRemovedWhileItsOldChildLetsGoKeepsThatChildsOwnGrace() throws Exception {
+    void aKeyRemovedMidReplacementKeepsTheOldGrace() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);
         old.obeysStop = false;
@@ -528,7 +528,7 @@ class LauncherTest {
     }
 
     @Test
-    void stopAllStopsAndKillsTheLeavingAndTheBeingReplacedToo() throws Exception {
+    void stopAllKillsTheLeavingAndTheBeingReplaced() throws Exception {
         launcher.reconcile();
         FakeChild old = child(DEMO);
         old.obeysStop = false;
@@ -544,9 +544,10 @@ class LauncherTest {
     }
 
     @Test
-    void theGraceIsShorterThanTheLookSoAStoppingChildIsSettledBeforeTheNextLook() {
+    void theGraceIsShorterThanTheLook() {
         // the invariant the stop paths lean on: a look never meets a child still inside its grace from the look before
-        assertTrue(Launcher.GRACE.compareTo(dev.amfshr.tradebench.marketdata.streams.StreamPoller.INTERVAL) < 0);
+        assertTrue(Launcher.GRACE.compareTo(dev.amfshr.tradebench.marketdata.streams.StreamPoller.INTERVAL) < 0,
+                "a stopping child is settled before the next look");
     }
 
     @Test
@@ -563,7 +564,7 @@ class LauncherTest {
         assertTrue(log.stream().noneMatch(l -> l.contains("has no env file")), "the likely deploy mistake, named as such");
     }
 
-    // --- B48: a key IG refused is parked, never restarted until its key file or its streams change -------------
+    // --- a key IG refused is parked, never restarted until its key file or its streams change ------------------
 
     @Test
     void aRefusedKeyIsParkedNeverRestartedAndSaidOnce() throws Exception {
@@ -611,8 +612,8 @@ class LauncherTest {
     }
 
     @Test
-    void aParkedKeyIsTriedAgainADayFromItsRefusalAndADayFromTheNext() throws Exception {
-        // the B48 review's finding 2: an account re-enabled at IG changes nothing here; the clock far from zero, so the
+    void aParkedKeyIsTriedAgainADayFromEachRefusal() throws Exception {
+        // an account re-enabled at IG changes nothing here; the clock far from zero, so the
         // park's own time is what is measured
         clock[0] = Duration.ofDays(3).toNanos();
         launcher.reconcile();
@@ -635,8 +636,8 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyFileFixedWhileTheChildStillRanIsSeenOnceTheChildIsRefused() throws Exception {
-        // the B48 re-review's finding 1: what was refused is what the child was started with, not the file at its exit
+    void aKeyFileFixedWhileRunningIsSeenOnceRefused() throws Exception {
+        // what was refused is what the child was started with, not the file at its exit
         launcher.reconcile();
         keyFile(LIVE, "IG_LIVE_IDENTIFIER=synthetic-live-user\nIG_LIVE_API_KEY=a-rotated-synthetic-api\n");
         clock[0] += Duration.ofHours(3).toNanos();
@@ -650,7 +651,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyFileMissingAsTheChildIsRefusedAndRestoredUnchangedLeavesItParked() throws Exception {
+    void aFileMissingAtTheRefusalThenRestoredStaysParked() throws Exception {
         // the mirror order: the same rejected credentials are never tried again
         launcher.reconcile();
         String body = Files.readString(keysDir.resolve(LIVE + ".env"));
@@ -666,7 +667,7 @@ class LauncherTest {
 
     @Test
     void aParkedKeysFileGoneAndBackUnchangedLeavesItParked() throws Exception {
-        // the B48 review's finding 5: a missing file is no fix
+        // a missing file is no fix
         launcher.reconcile();
         child(LIVE).exitCode = Launcher.EXIT_REFUSED;
         launcher.tick();
@@ -681,7 +682,7 @@ class LauncherTest {
         assertTrue(log.stream().noneMatch(l -> l.contains("started again")), log.toString());
     }
 
-    // --- E10-T6: each key's health, as the launcher's metrics read it -----------------------------------------
+    // --- each key's health, as the launcher's metrics read it -----------------------------------------------
 
     private static Launcher.KeyHealth at(Launcher.KeyState state, long restarts) {
         return new Launcher.KeyHealth(state, restarts);
@@ -710,7 +711,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeysRestartsOutliveItsParkingAndItsRemovalSoTheCounterNeverFalls() throws Exception {
+    void aKeysRestartCountNeverFalls() throws Exception {
         // a counter that fell would read to Prometheus as a reset — its increase() wrong for that window
         launcher.reconcile();
         child(LIVE).exitCode = 1;
@@ -735,7 +736,7 @@ class LauncherTest {
     }
 
     @Test
-    void aRefusedKeyIsKnownAndAKeyGoneIsStoppingUntilItsChildHasStopped() throws Exception {
+    void aRefusedKeyIsKnownAndAGoneKeyIsStopping() throws Exception {
         Files.delete(keysDir.resolve(LIVE + ".env"));
         launcher.reconcile();
         assertEquals(Map.of(DEMO, at(Launcher.KeyState.RUNNING, 0), LIVE, at(Launcher.KeyState.REFUSED, 0)), launcher.health(),
@@ -750,8 +751,8 @@ class LauncherTest {
     }
 
     @Test
-    void aParkedKeyWhoseFileHasGoneReadsRefusedAndParkedOnceItIsBack() throws Exception {
-        // the T6 review's finding 2: the launcher's ERROR names the missing file — the overview must not send the operator to IG
+    void aParkedKeyWithNoFileReadsRefused() throws Exception {
+        // the launcher's ERROR names the missing file — the overview must not send the operator to IG
         launcher.reconcile();
         child(LIVE).exitCode = Launcher.EXIT_REFUSED;
         launcher.tick();
@@ -766,8 +767,8 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyReAddedWhileItsOldChildStillLetsGoWaitsForItNeverCountingACrash() throws Exception {
-        // the T6 review's pointer: started at once, the new child met the key's lock still held, exited 1 — a false crash
+    void aReAddedKeyWaitsForItsOldChildNeverACrash() throws Exception {
+        // started at once, the new child would meet the key's lock still held and exit 1 — a false crash
         launcher.reconcile();
         FakeChild old = child(LIVE);
         old.obeysStop = false; // still draining
@@ -787,7 +788,7 @@ class LauncherTest {
     }
 
     @Test
-    void aKeyReAddedWhileItsOldChildStillLetsGoKeepsThatChildsOwnGrace() throws Exception {
+    void aReAddedKeyKeepsItsOldChildsOwnGrace() throws Exception {
         launcher.reconcile();
         FakeChild old = child(LIVE);
         old.obeysStop = false; // never stops

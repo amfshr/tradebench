@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-/** A key's env file read as the shell — and G1's value check — read it (the review's finding 7). */
+/** A key's env file read as the shell — and G1's value check — read it. */
 class KeyFilesTest {
 
     @Test

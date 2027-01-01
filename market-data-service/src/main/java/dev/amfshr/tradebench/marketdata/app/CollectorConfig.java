@@ -20,10 +20,10 @@ import dev.amfshr.tradebench.marketdata.streams.StreamSource;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 
 /**
- * What one collector process runs, read from its environment once and checked before anything opens (D44, P9): its
+ * What one collector process runs, read from its environment once and checked before anything opens: its
  * instance, its key's streams and credentials, the database, and the archive and the dead-man ping when configured. A
  * refusal is an {@link IgFatalConfigException} naming the setting. Every value here is an {@code .env} value, so
- * {@link #toString()} names the settings and never shows one (G1).
+ * {@link #toString()} names the settings and never shows one.
  */
 record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssignment, IgCredentials credentials,
         DbConfig db, @Nullable ArchiveConfig archive, @Nullable URI pingUrl, @Nullable Long launcherPid) {
@@ -41,7 +41,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         return "ig-stream-" + environmentName();
     }
 
-    /** What every series this key's process exports carries: its user, its source and its key (E1-T16; E10-T6, R1). */
+    /** What every series this key's process exports carries: its user, its source and its key. */
     CaptureAssembly.Telemetry telemetry(io.opentelemetry.api.metrics.Meter meter) {
         return new CaptureAssembly.Telemetry(meter, keyAssignment.user(), source(), keyAssignment.key());
     }
@@ -66,7 +66,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
     }
 
     /** The database the collector writes to, and the owner's login for migrations when the service itself runs as the
-     * DML-only app role (E1-T7). */
+     * DML-only app role. */
     record DbConfig(String url, String user, String password, Database.@Nullable Credentials migrator) {
 
         static DbConfig fromEnv(Map<String, String> env) {
@@ -80,7 +80,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         }
     }
 
-    /** Where the daily archive goes: a bucket over the S3 protocol (E1-T6). */
+    /** Where the daily archive goes: a bucket over the S3 protocol. */
     record ArchiveConfig(URI endpoint, String region, String bucket, String accessKeyId, String secretAccessKey) {
 
         @Override
@@ -103,7 +103,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         return hasUser ? new Database.Credentials(user, password) : null;
     }
 
-    /** Set by the launcher on each child it starts (E10-T5): the launcher's pid, so the child never outlives it (R3) —
+    /** Set by the launcher on each child it starts: the launcher's pid, so the child never outlives it —
      * whoever its parent turns out to be. */
     static final String LAUNCHER_PID = "TRADEBENCH_LAUNCHER_PID";
 
@@ -147,7 +147,7 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
             "TRADEBENCH_CAPTURE_DIR", "the collector always writes to the database now (D44)");
 
     /** What this process streams: the streams for its key ({@code TRADEBENCH_KEY}) in the streams file
-     * ({@code TRADEBENCH_STREAMS_FILE}) — one key a process until the launcher (E10-T5). Refused before anything starts if
+     * ({@code TRADEBENCH_STREAMS_FILE}) — one key a process. Refused before anything starts if
      * a retired entry is still set, or the streams are invalid (P9). */
     static KeyAssignment keyAssignment(Map<String, String> env) {
         return keyAssignment(env, new YamlStreamSource(Path.of(required(env, "TRADEBENCH_STREAMS_FILE"))));
@@ -165,8 +165,8 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         }
     }
 
-    /** The key's credentials, from its env file (D16) — the set its streams' environment names: a live stream given only
-     * {@code IG_DEMO_*} is refused, never streamed against the wrong wire (E10-T3, R3). */
+    /** The key's credentials, from its env file — the set its streams' environment names: a live stream given only
+     * {@code IG_DEMO_*} is refused, never streamed against the wrong wire. */
     static IgCredentials credentials(Map<String, String> env, KeyAssignment keyAssignment) {
         return IgCredentials.fromEnv(env, igEnvironment(keyAssignment.environment()));
     }
@@ -179,13 +179,13 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
         };
     }
 
-    /** The dead-man ping's URL, if this instance has one (D33): absent leaves the ping off, said at boot. */
+    /** The dead-man ping's URL, if this instance has one: absent leaves the ping off, said at boot. */
     static @Nullable URI pingUrl(Map<String, String> env) {
         String url = env.get("TRADEBENCH_PING_URL");
         return url == null || url.isBlank() ? null : url(env, "TRADEBENCH_PING_URL");
     }
 
-    /** A malformed URL is refused by its setting's name alone: the JDK's own message quotes the value (G1). */
+    /** A malformed URL is refused by its setting's name alone: the JDK's own message quotes the value. */
     private static URI url(Map<String, String> env, String key) {
         try {
             return URI.create(required(env, key));

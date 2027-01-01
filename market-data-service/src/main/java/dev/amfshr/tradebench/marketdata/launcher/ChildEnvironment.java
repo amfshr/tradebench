@@ -7,7 +7,7 @@ import java.util.Map;
 /** What every child is given, built from the launcher's own environment; immutable. */
 final class ChildEnvironment {
 
-    /** The resource attribute naming a child's key on everything it exports — Loki's {@code tradebench_key} (E10-T6); a
+    /** The resource attribute naming a child's key on everything it exports — Loki's {@code tradebench_key}; a
      * key's name is plain (letters, digits, {@code . _ -}), so it needs no escaping in {@code OTEL_RESOURCE_ATTRIBUTES}. */
     static final String KEY_ATTRIBUTE = "tradebench.key";
 
@@ -28,7 +28,7 @@ final class ChildEnvironment {
     }
 
     /** What a child is given: the launcher's environment less every credential and the launcher's own settings, then its
-     * key's env file, its key, its instance, the launcher's pid (its tie to the launcher, R3) and its heap (R4–R6). */
+     * key's env file, its key, its instance, the launcher's pid (its tie to the launcher) and its heap. */
     Map<String, String> childEnv(String key, Map<String, String> credentials) {
         Map<String, String> env = new LinkedHashMap<>(launcherEnv);
         env.keySet().removeIf(name -> name.startsWith("IG_") || LAUNCHER_ONLY.contains(name));
@@ -39,7 +39,7 @@ final class ChildEnvironment {
         env.put("TRADEBENCH_LAUNCHER_PID", Long.toString(launcherPid));
         env.put("JAVA_OPTS", "-Xmx" + childHeap);
         String attributes = env.get("OTEL_RESOURCE_ATTRIBUTES");
-        if (attributes != null) { // its own instance and key — its log lines filtered by key (E10-T6) — the box's others kept
+        if (attributes != null) { // its own instance and key — its log lines filtered by key — the box's others kept
             StringBuilder own = new StringBuilder("service.instance.id=" + instance + "," + KEY_ATTRIBUTE + "=" + key);
             for (String attribute : attributes.split(",")) {
                 if (!attribute.isBlank() && !attribute.strip().startsWith("service.instance.id=")
