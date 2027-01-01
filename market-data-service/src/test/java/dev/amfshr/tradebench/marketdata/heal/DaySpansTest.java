@@ -13,7 +13,7 @@ import org.junit.jupiter.api.Test;
 class DaySpansTest {
 
     private static final LocalDate D = LocalDate.of(2026, 10, 15);
-    private static final List<Window> ALL_DAY = List.of(new Window(at("00:00:00"), at("23:59:59.999")));
+    private static final List<ObservedWindow> ALL_DAY = List.of(new ObservedWindow(at("00:00:00"), at("23:59:59.999")));
 
     @Test
     void aFlagChangeOnAMinuteBoundaryGovernsIt() {
@@ -38,8 +38,8 @@ class DaySpansTest {
 
     @Test
     void aMinuteNotWhollyObservedIsUnknown() {
-        List<Window> downFrom1230To1300 = List.of(new Window(at("00:00:00"), at("12:30:15")),
-                new Window(at("13:00:00"), at("23:59:59.999")));
+        List<ObservedWindow> downFrom1230To1300 = List.of(new ObservedWindow(at("00:00:00"), at("12:30:15")),
+                new ObservedWindow(at("13:00:00"), at("23:59:59.999")));
         Map<Instant, MinuteState> m = DaySpans.classify(D, "DEAL", List.of(), downFrom1230To1300);
         assertEquals(MinuteState.OPEN, m.get(at("12:29:00")));
         assertEquals(MinuteState.UNKNOWN, m.get(at("12:30:00")), "the last sign of life fell mid-minute");

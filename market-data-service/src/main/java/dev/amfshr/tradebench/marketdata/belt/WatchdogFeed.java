@@ -27,7 +27,7 @@ final class WatchdogFeed {
     // subscription's and is not fed back.
     private final Map<String, Long> flagClearedAtUpdate = new HashMap<>();
 
-    WatchdogFeed(Tuning tuning, Duration sweepInterval, MarketFreshness freshness) {
+    WatchdogFeed(BeltTuning tuning, Duration sweepInterval, MarketFreshness freshness) {
         this.watchdog = new StalenessWatchdog(tuning, sweepInterval);
         this.freshness = freshness;
     }

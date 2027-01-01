@@ -85,7 +85,7 @@ public final class Healer implements DayPhase {
         Map<Instant, MinuteState> states = DaySpans.classify(marketDay.day(), store.flagBefore(epic, from),
                 store.flagChanges(epic, from, to), store.observed(epic, from, to));
         Set<Instant> present = store.barMinutes(epic, from, to);
-        List<Window> owed = store.owed(epic, from, to);
+        List<ObservedWindow> owed = store.owed(epic, from, to);
         SortedSet<Instant> expected = new TreeSet<>();
         states.forEach((minute, state) -> {
             if (state != MinuteState.CLOSED && !minute.isBefore(firstMinute)
@@ -95,15 +95,15 @@ public final class Healer implements DayPhase {
         });
         SortedSet<Instant> missing = new TreeSet<>(expected);
         missing.removeAll(present);
-        List<Run> runs = Run.of(missing, maxRunMinutes);
-        List<Window> processRuns = store.processRuns(epic, from, to.plusSeconds(86_400));
+        List<MinuteRun> runs = MinuteRun.of(missing, maxRunMinutes);
+        List<ObservedWindow> processRuns = store.processRuns(epic, from, to.plusSeconds(86_400));
         int rowsAdded = 0;
         long minutesAdded = 0;
         Set<Instant> filled = new TreeSet<>();
         List<EmptyCandle> empty = new ArrayList<>();
         long spent = 0;
         try {
-            for (Run run : runs) {
+            for (MinuteRun run : runs) {
                 long remaining = clock.wallInstant().isBefore(knownUntil) ? knownRemaining : Long.MAX_VALUE;
                 if (remaining != Long.MAX_VALUE && remaining - run.minutes() < reserve) {
                     throw new IllegalStateException("allowance too low for the next run (" + remaining + " points left, "
@@ -133,7 +133,7 @@ public final class Healer implements DayPhase {
             Instant healedAt = clock.wallInstant();
             List<OpenGap> gaps = store.openGapsEnding(epic, from, to); // read once: closing them hides them
             for (OpenGap gap : gaps) {
-                store.closeGap(gap.id(), healedAt, outcome(new Run(gap.from(), gap.to()), states, healed));
+                store.closeGap(gap.id(), healedAt, outcome(new MinuteRun(gap.from(), gap.to()), states, healed));
             }
             ObjectNode detail = MAPPER.createObjectNode();
             detail.put("expected", expected.size());
@@ -173,18 +173,18 @@ public final class Healer implements DayPhase {
 
     /** The pump writes a gap row when the first bar after it seals, from a watermark set before it —
      * so only when one run of the process was up before the gap began and past its end. */
-    static boolean pumpCanSee(Run run, List<Window> processRuns) {
+    static boolean pumpCanSee(MinuteRun run, List<ObservedWindow> processRuns) {
         return processRuns.stream().anyMatch(p -> p.from().isBefore(run.from()) && p.to().isAfter(run.to().plusSeconds(60)));
     }
 
-    private static String outcome(Run gap, Map<Instant, MinuteState> states, Set<Instant> filled, Set<Instant> healedBefore) {
+    private static String outcome(MinuteRun gap, Map<Instant, MinuteState> states, Set<Instant> filled, Set<Instant> healedBefore) {
         Set<Instant> healed = new TreeSet<>(filled);
         healed.addAll(healedBefore);
         return outcome(gap, states, healed);
     }
 
     /** A gap's outcome from its minutes inside this day: healed by IG (now or before), empty at IG, or never open. */
-    static String outcome(Run gap, Map<Instant, MinuteState> states, Set<Instant> healed) {
+    static String outcome(MinuteRun gap, Map<Instant, MinuteState> states, Set<Instant> healed) {
         boolean anyExpected = false;
         for (Map.Entry<Instant, MinuteState> e : states.entrySet()) {
             if (!gap.contains(e.getKey())) {

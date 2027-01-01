@@ -23,15 +23,15 @@ public interface HealStore {
 
     /** The runs of the collector's process — each boot to its last sign of life before the next —
      * that overlap {@code [from, to)}, whether streaming or not. */
-    List<Window> processRuns(String epic, Instant from, Instant to);
+    List<ObservedWindow> processRuns(String epic, Instant from, Instant to);
 
     /** The spans the collector was observing that overlap {@code [from, to)}. */
-    List<Window> observed(String epic, Instant from, Instant to);
+    List<ObservedWindow> observed(String epic, Instant from, Instant to);
 
     /** The spans the market was the key's that overlap {@code [from, to)}: a minute outside them is owed
      * nothing — never a gap, never asked of IG — so a market added at 14:32 is not owed a morning, nor a removed one
      * the rest of its day. */
-    List<Window> owed(String epic, Instant from, Instant to);
+    List<ObservedWindow> owed(String epic, Instant from, Instant to);
 
     /** Minute starts in {@code [from, to)} that hold a bar of this key's — streamed or healed; another key's never counts. */
     Set<Instant> barMinutes(String epic, Instant from, Instant to);
@@ -49,5 +49,5 @@ public interface HealStore {
     void closeGap(long id, Instant healedAt, String outcome);
 
     /** Record a gap the pump never saw, already closed with its outcome. */
-    void recordHealedGap(String epic, Run run, Instant healedAt, String outcome);
+    void recordHealedGap(String epic, MinuteRun run, Instant healedAt, String outcome);
 }

@@ -39,7 +39,7 @@ import dev.amfshr.tradebench.marketdata.streams.StreamPoller;
 import dev.amfshr.tradebench.marketdata.streams.StreamReconciler;
 import dev.amfshr.tradebench.marketdata.streams.YamlStreamSource;
 import dev.amfshr.tradebench.marketdata.belt.PacerDiscovery;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 
 /**
  * Everything the collector runs for one IG API key: its one streaming connection, its markets stored, healed and
@@ -77,7 +77,7 @@ final class ApiKeyCapture {
         this.pingUrl = config.pingUrl();
         this.exit = new CollectorExit(log);
         // first, before the database and the lock: an orphan must never come to hold them
-        tieToLauncher(config.launcherPid(), () -> exit.exitLoud("FATAL: the launcher is gone — a child never outlives it (E10-T5, R3)"));
+        tieToLauncher(config.launcherPid(), () -> exit.exitLoud("FATAL: the launcher is gone — a child never outlives it"));
         String user = config.keyAssignment().user();
         List<String> epics = config.keyAssignment().markets();
         int streamCount = config.keyAssignment().streams().size();
@@ -103,7 +103,7 @@ final class ApiKeyCapture {
         rest = new IgRestClient(http, config.igEnvironment(), config.credentials(), pacer);
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports(instance, epics,
                 clock, Sleeper.SYSTEM, () -> 0.5 + ThreadLocalRandom.current().nextDouble(),
-                Tuning.playbook(), sessions, new LightstreamerTransport(),
+                BeltTuning.playbook(), sessions, new LightstreamerTransport(),
                 new PostgresStore(database.dataSource(), user, config.source()), eventLog,
                 new PostgresGapStore(database.dataSource(), user, config.source()),
                 new PostgresStatusStore(database.dataSource(), instance), log,

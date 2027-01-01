@@ -55,7 +55,7 @@ public final class StreamCatalog {
             if (other != null) {
                 throw new InvalidStreamsException("streams " + other.streams().getFirst().id() + " and "
                         + key.streams().getFirst().id() + " give one user two " + name(key.environment())
-                        + " keys — one demo key and one live key a user (D41)");
+                        + " keys — one demo key and one live key a user");
             }
             byKey.put(key.key(), key);
         }
@@ -83,7 +83,7 @@ public final class StreamCatalog {
         for (MarketStream stream : streams) {
             if (!stream.user().equals(first.user())) {
                 throw new InvalidStreamsException("streams " + first.id() + " and " + stream.id() + " name one key for two users"
-                        + " — a key is its owner's alone (D41)");
+                        + " — a key is its owner's alone");
             }
             if (stream.environment() != first.environment()) {
                 throw new InvalidStreamsException("streams " + first.id() + " and " + stream.id()
@@ -148,7 +148,7 @@ public final class StreamCatalog {
             return BrokerEnvironment.LIVE;
         }
         throw new InvalidStreamsException(which + (value == null ? " names no environment" : " names environment '" + value
-                + "'") + " — it must be demo or live (D41)");
+                + "'") + " — it must be demo or live");
     }
 
     private static String name(BrokerEnvironment environment) {

@@ -91,7 +91,7 @@ final class OwedSpans {
         return candidates.stream().filter(epic -> !owed(epic, from, to).isEmpty()).toList();
     }
 
-    List<Window> owed(String epic, Instant from, Instant to) {
+    List<ObservedWindow> owed(String epic, Instant from, Instant to) {
         List<Instant> at = new ArrayList<>();
         List<Boolean> owes = new ArrayList<>();
         queries.query("""
@@ -120,14 +120,14 @@ final class OwedSpans {
         // before this instance's first row the market is owed from the key's first record of it — its history under an
         // earlier instance, or from before boots named their markets — and not at all if the key never recorded it
         @Nullable Instant first = firstRecord(epic);
-        List<Window> spans = new ArrayList<>();
+        List<ObservedWindow> spans = new ArrayList<>();
         boolean owing = first != null;
         Instant since = first != null ? first : Instant.EPOCH;
         for (int i = 0; i < at.size(); i++) {
             Instant t = at.get(i);
             if (owing && !owes.get(i)) {
                 if (since.isBefore(t)) {
-                    spans.add(new Window(since, t));
+                    spans.add(new ObservedWindow(since, t));
                 }
             } else if (!owing && owes.get(i)) {
                 since = t;
@@ -137,7 +137,7 @@ final class OwedSpans {
             owing = owes.get(i);
         }
         if (owing) {
-            spans.add(new Window(since, FAR_FUTURE));
+            spans.add(new ObservedWindow(since, FAR_FUTURE));
         }
         return spans.stream().filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }

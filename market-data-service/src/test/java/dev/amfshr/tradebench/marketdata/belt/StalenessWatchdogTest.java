@@ -33,7 +33,7 @@ class StalenessWatchdogTest {
 
     @BeforeEach
     void setUp() {
-        dog = new StalenessWatchdog(Tuning.playbook(), Duration.ofSeconds(1));
+        dog = new StalenessWatchdog(BeltTuning.playbook(), Duration.ofSeconds(1));
         dog.track(DAX, 0);
         clockSecond = 0;
         fired.clear();
@@ -526,7 +526,7 @@ class StalenessWatchdogTest {
 
     /** {@code markets} judged, the first {@code silent} of them never ticking; the rest tick every second to 95s. */
     private List<Remedy> verdictsWith(int markets, int silent) {
-        dog = new StalenessWatchdog(Tuning.playbook(), Duration.ofSeconds(1));
+        dog = new StalenessWatchdog(BeltTuning.playbook(), Duration.ofSeconds(1));
         List<String> epics = new ArrayList<>();
         for (int i = 0; i < markets; i++) {
             epics.add("IX.D.MARKET" + i + ".IP");

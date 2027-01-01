@@ -23,7 +23,7 @@ import dev.amfshr.tradebench.marketdata.events.EventType;
 import dev.amfshr.tradebench.marketdata.events.ServiceEvent;
 import dev.amfshr.tradebench.marketdata.capture.Buffers;
 import dev.amfshr.tradebench.marketdata.metrics.CollectorMetrics;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
@@ -47,7 +47,7 @@ class CaptureAssemblyTest {
     private CaptureAssembly compose(CaptureAssembly.Telemetry telemetry) {
         FakeClock clock = new FakeClock();
         return CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
-                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(),
                 new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
                 new RecordingStatusStore(), message -> { }, () -> exhausted.set(true), cause -> { },
                 Buffers.DEFAULT_TICK_CAPACITY, telemetry));
@@ -150,7 +150,7 @@ class CaptureAssemblyTest {
         RecordingStatusStore status = new RecordingStatusStore();
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(DAX), clock,
-                new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(),
+                new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(),
                 new FakeStreamTransport(), new ScriptedCaptureStore(), log, new RecordingGapStore(),
                 status, message -> { }, () -> exhausted.set(true), cause -> { },
                 Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));

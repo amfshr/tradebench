@@ -39,11 +39,11 @@ public final class WitnessQuarantine {
         record Ignored(String epic) implements Judgment { }
     }
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private final Map<String, Market> markets = new HashMap<>();
     private final Set<String> quarantined = new HashSet<>();
 
-    public WitnessQuarantine(Tuning tuning) {
+    public WitnessQuarantine(BeltTuning tuning) {
         this.tuning = tuning;
     }
 

@@ -22,7 +22,7 @@ class ReconnectClassifierTest {
 
     @BeforeEach
     void setUp() {
-        classifier = new ReconnectClassifier(Tuning.playbook());
+        classifier = new ReconnectClassifier(BeltTuning.playbook());
     }
 
     @Test

@@ -19,7 +19,7 @@ import dev.amfshr.tradebench.marketdata.app.CaptureAssembly;
 import dev.amfshr.tradebench.marketdata.capture.Buffers;
 import dev.amfshr.tradebench.marketdata.db.Database;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
@@ -92,7 +92,7 @@ public final class ScenarioRunner {
         sleeper.maxSleeps = (int) Math.max(FakeSleeper.RUNAWAY, scenario.until.toMillis() / 50);
         this.start = clock.wallInstant();
         capture = CaptureAssembly.compose(new CaptureAssembly.Ports("scenario", scenario.epics,
-                clock, sleeper, () -> 1.0, Tuning.playbook(), sessions, transport, stores.sink(),
+                clock, sleeper, () -> 1.0, BeltTuning.playbook(), sessions, transport, stores.sink(),
                 stores.events(), stores.gaps(), stores.status(), observed.log::add,
                 () -> exitAsked = "FEED_DEAD → exit(1)",
                 cause -> exitAsked = "pump died → exit(1): " + cause,

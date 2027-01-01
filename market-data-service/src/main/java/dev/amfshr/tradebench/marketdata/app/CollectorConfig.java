@@ -140,11 +140,11 @@ record CollectorConfig(String instance, Path streamsFile, KeyAssignment keyAssig
     /** Entries the collector no longer reads, each with what replaced it: still set, they would be a second word on
      * what the process does. */
     static final Map<String, String> RETIRED = Map.of(
-            "TRADEBENCH_EPICS", "the streams file now says it (E10-T3)",
-            "TRADEBENCH_USER", "the streams file now says it (E10-T3)",
-            "TRADEBENCH_IG_ENV", "the streams file now says it (E10-T3)",
-            "TRADEBENCH_SINK", "the collector always writes to the database now (D44)",
-            "TRADEBENCH_CAPTURE_DIR", "the collector always writes to the database now (D44)");
+            "TRADEBENCH_EPICS", "the streams file now says it",
+            "TRADEBENCH_USER", "the streams file now says it",
+            "TRADEBENCH_IG_ENV", "the streams file now says it",
+            "TRADEBENCH_SINK", "the collector always writes to the database now",
+            "TRADEBENCH_CAPTURE_DIR", "the collector always writes to the database now");
 
     /** What this process streams: the streams for its key ({@code TRADEBENCH_KEY}) in the streams file
      * ({@code TRADEBENCH_STREAMS_FILE}) — one key a process. Refused before anything starts if

@@ -37,7 +37,7 @@ final class RebuildLadder {
     private @Nullable EventType downReason;
     private int rebuildsConnected;
 
-    RebuildLadder(Tuning tuning, DoubleSupplier jitter) {
+    RebuildLadder(BeltTuning tuning, DoubleSupplier jitter) {
         this.giveUpAfterNanos = tuning.giveUpAfter().toNanos();
         this.backoff = new BackoffPolicy(tuning, jitter);
     }

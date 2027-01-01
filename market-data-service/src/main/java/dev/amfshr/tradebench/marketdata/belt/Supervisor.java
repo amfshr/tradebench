@@ -71,7 +71,7 @@ public final class Supervisor implements StreamObserver, BeltView, Runnable {
     // before its gate closed, is applied to nothing.
     private int expectedGeneration;
 
-    public Supervisor(Clock clock, Tuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
+    public Supervisor(Clock clock, BeltTuning tuning, DoubleSupplier jitter, BestEffortEventLog events,
             Consumer<String> log, StreamControl stream, MarketFreshness freshness,
             Runnable onExhausted, Sleeper sleeper, Duration sweepInterval, CapturedMarkets markets) {
         this.clock = clock;

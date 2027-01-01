@@ -20,12 +20,12 @@ public final class StuckSubstateEscalator {
     public static final String WILL_RETRY = "DISCONNECTED:WILL-RETRY";
     public static final String TRYING_RECOVERY = "DISCONNECTED:TRYING-RECOVERY";
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private boolean notStreaming;
     private long sinceNanos;
     private @Nullable String substate; // the retry substate most recently seen: it sets the threshold
 
-    public StuckSubstateEscalator(Tuning tuning) {
+    public StuckSubstateEscalator(BeltTuning tuning) {
         this.tuning = tuning;
     }
 

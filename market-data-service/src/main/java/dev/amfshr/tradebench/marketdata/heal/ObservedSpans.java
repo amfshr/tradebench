@@ -28,15 +28,15 @@ final class ObservedSpans {
         this.streamSourceId = queries.streamSourceId();
     }
 
-    List<Window> processRuns(String epic, Instant from, Instant to) {
-        return runs(epic).stream().map(r -> new Window(r.from(), r.to()))
+    List<ObservedWindow> processRuns(String epic, Instant from, Instant to) {
+        return runs(epic).stream().map(r -> new ObservedWindow(r.from(), r.to()))
                 .filter(w -> w.to().isAfter(from) && w.from().isBefore(to)).toList();
     }
 
-    List<Window> observed(String epic, Instant from, Instant to) {
-        List<Window> windows = new ArrayList<>();
+    List<ObservedWindow> observed(String epic, Instant from, Instant to) {
+        List<ObservedWindow> windows = new ArrayList<>();
         for (ProcessRun run : runs(epic)) {
-            List<Window> streamed = new ArrayList<>();
+            List<ObservedWindow> streamed = new ArrayList<>();
             streaming(epic, run.from(), run.to(), run.streamingAtStart(), streamed);
             windows.addAll(without(streamed, quarantined(epic, run)));
         }
@@ -77,7 +77,7 @@ final class ObservedSpans {
     }
 
     /** The streaming spans of one process window, from its recorded connection statuses. */
-    private void streaming(String epic, Instant from, Instant to, boolean streamingAtStart, List<Window> into) {
+    private void streaming(String epic, Instant from, Instant to, boolean streamingAtStart, List<ObservedWindow> into) {
         List<Instant> at = new ArrayList<>();
         List<Boolean> streams = new ArrayList<>();
         queries.query("""
@@ -98,21 +98,21 @@ final class ObservedSpans {
         Instant since = from;
         for (int i = 0; i < at.size(); i++) {
             if (streaming && !streams.get(i)) {
-                into.add(new Window(since, at.get(i)));
+                into.add(new ObservedWindow(since, at.get(i)));
             } else if (!streaming && streams.get(i)) {
                 since = at.get(i);
             }
             streaming = streams.get(i);
         }
         if (streaming) {
-            into.add(new Window(since, to));
+            into.add(new ObservedWindow(since, to));
         }
     }
 
     /** The spans of a run the belt held this market quarantined: from its quarantine to its
      * release or the run's end — it observes nothing in them, whatever the connection said. A quarantine
      * while one is open, or a release with none open, changes nothing. */
-    private List<Window> quarantined(String epic, ProcessRun run) {
+    private List<ObservedWindow> quarantined(String epic, ProcessRun run) {
         List<Instant> at = new ArrayList<>();
         List<Boolean> quarantine = new ArrayList<>();
         queries.query("""
@@ -133,28 +133,28 @@ final class ObservedSpans {
                     }
                     return null;
                 });
-        List<Window> spans = new ArrayList<>();
+        List<ObservedWindow> spans = new ArrayList<>();
         @Nullable Instant since = null;
         for (int i = 0; i < at.size(); i++) {
             if (since == null && quarantine.get(i)) {
                 since = at.get(i);
             } else if (since != null && !quarantine.get(i)) {
-                spans.add(new Window(since, at.get(i)));
+                spans.add(new ObservedWindow(since, at.get(i)));
                 since = null;
             }
         }
         if (since != null) {
-            spans.add(new Window(since, run.to()));
+            spans.add(new ObservedWindow(since, run.to()));
         }
         return spans;
     }
 
     /** {@code windows} with every span of {@code cut} taken out of them. */
-    private static List<Window> without(List<Window> windows, List<Window> cut) {
-        List<Window> left = new ArrayList<>(windows);
-        for (Window c : cut) {
-            List<Window> next = new ArrayList<>();
-            for (Window w : left) {
+    private static List<ObservedWindow> without(List<ObservedWindow> windows, List<ObservedWindow> cut) {
+        List<ObservedWindow> left = new ArrayList<>(windows);
+        for (ObservedWindow c : cut) {
+            List<ObservedWindow> next = new ArrayList<>();
+            for (ObservedWindow w : left) {
                 if (!c.from().isAfter(w.from()) && !c.to().isBefore(w.to())) {
                     continue; // wholly inside the cut
                 }
@@ -163,10 +163,10 @@ final class ObservedSpans {
                     continue;
                 }
                 if (w.from().isBefore(c.from())) {
-                    next.add(new Window(w.from(), c.from()));
+                    next.add(new ObservedWindow(w.from(), c.from()));
                 }
                 if (c.to().isBefore(w.to())) {
-                    next.add(new Window(c.to(), w.to()));
+                    next.add(new ObservedWindow(c.to(), w.to()));
                 }
             }
             left = next;

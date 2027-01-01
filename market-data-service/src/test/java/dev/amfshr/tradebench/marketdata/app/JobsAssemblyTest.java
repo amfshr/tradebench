@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 
 import dev.amfshr.tradebench.ig.stream.FakeStreamTransport;
 import dev.amfshr.tradebench.marketdata.capture.Buffers;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
@@ -84,7 +84,7 @@ class JobsAssemblyTest {
     private static CaptureAssembly composeOver(String... epics) {
         FakeClock clock = new FakeClock();
         return CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(epics), clock, new FakeSleeper(clock),
-                () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(), new ScriptedCaptureStore(),
+                () -> 1.0, BeltTuning.playbook(), new FakeSessions(), new FakeStreamTransport(), new ScriptedCaptureStore(),
                 new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(), message -> { }, () -> { },
                 cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
     }

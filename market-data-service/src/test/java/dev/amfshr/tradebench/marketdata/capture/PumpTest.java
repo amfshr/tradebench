@@ -44,7 +44,7 @@ import dev.amfshr.tradebench.marketdata.events.BestEffortEventLog;
 import dev.amfshr.tradebench.marketdata.events.EventLog;
 import dev.amfshr.tradebench.marketdata.db.PersistenceException;
 import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 
 class PumpTest {
 
@@ -52,7 +52,7 @@ class PumpTest {
     private static final Sleeper NO_SLEEP = duration -> {
     };
     /** jitter = 1.0: the playbook ladder exactly — 1s base doubling under a 5s floor, 60s cap. */
-    private static final BackoffPolicy BACKOFF = new BackoffPolicy(Tuning.playbook(), () -> 1.0);
+    private static final BackoffPolicy BACKOFF = new BackoffPolicy(BeltTuning.playbook(), () -> 1.0);
     private static final Consumer<String> LOG_NOWHERE = message -> {
     };
     private static final Consumer<RuntimeException> NO_DEATH = cause -> {

@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import dev.amfshr.tradebench.ig.stream.FakeStreamTransport;
 import dev.amfshr.tradebench.marketdata.events.LogLine;
 import dev.amfshr.tradebench.marketdata.capture.Buffers;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 import dev.amfshr.tradebench.marketdata.testutil.FakeClock;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSessions;
 import dev.amfshr.tradebench.marketdata.testutil.FakeSleeper;
@@ -35,7 +35,7 @@ class ApiKeyCaptureTest {
         // Never started, every worker counts as dead: the essential ones are the fatal line, the others ERROR lines.
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
-                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                clock, new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
@@ -53,7 +53,7 @@ class ApiKeyCaptureTest {
     void livingJobsAreNotSaid() {
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
-                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                clock, new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         Workers workers = new Workers();
@@ -69,7 +69,7 @@ class ApiKeyCaptureTest {
     void aDeadPumpsFatalLineCarriesItsCause() {
         FakeClock clock = new FakeClock();
         CaptureAssembly capture = CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of("IX.D.DAX.DAILY.IP"),
-                clock, new FakeSleeper(clock), () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
+                clock, new FakeSleeper(clock), () -> 1.0, BeltTuning.playbook(), new FakeSessions(), new FakeStreamTransport(),
                 new ScriptedCaptureStore(), new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(),
                 message -> { }, () -> { }, cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
         capture.pump.die(new IllegalStateException("the sink refused a bar"));
@@ -85,7 +85,7 @@ class ApiKeyCaptureTest {
     private static CaptureAssembly composeOver(String... epics) {
         FakeClock clock = new FakeClock();
         return CaptureAssembly.compose(new CaptureAssembly.Ports("test", List.of(epics), clock, new FakeSleeper(clock),
-                () -> 1.0, Tuning.playbook(), new FakeSessions(), new FakeStreamTransport(), new ScriptedCaptureStore(),
+                () -> 1.0, BeltTuning.playbook(), new FakeSessions(), new FakeStreamTransport(), new ScriptedCaptureStore(),
                 new RecordingEventLog(), new RecordingGapStore(), new RecordingStatusStore(), message -> { }, () -> { },
                 cause -> { }, Buffers.DEFAULT_TICK_CAPACITY, CaptureAssembly.Telemetry.none()));
     }

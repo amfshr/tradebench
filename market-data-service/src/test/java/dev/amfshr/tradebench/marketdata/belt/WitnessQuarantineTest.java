@@ -23,7 +23,7 @@ class WitnessQuarantineTest {
 
     @BeforeEach
     void setUp() {
-        quarantine = new WitnessQuarantine(Tuning.playbook());
+        quarantine = new WitnessQuarantine(BeltTuning.playbook());
     }
 
     private void healthyWitness(String epic) {

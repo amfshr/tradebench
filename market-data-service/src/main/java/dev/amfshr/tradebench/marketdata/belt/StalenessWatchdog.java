@@ -34,7 +34,7 @@ public final class StalenessWatchdog {
 
     private static final long NEVER = Long.MIN_VALUE;
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private final long sweepNanos;
     private final Map<String, Market> markets = new HashMap<>();
     private long lastRoundMono;
@@ -49,7 +49,7 @@ public final class StalenessWatchdog {
 
     /** {@code sweepInterval} is the shell's cadence, not a tunable: "stale together" (§3.4) means
      * within one sweep of each other. */
-    public StalenessWatchdog(Tuning tuning, Duration sweepInterval) {
+    public StalenessWatchdog(BeltTuning tuning, Duration sweepInterval) {
         this.tuning = tuning;
         this.sweepNanos = sweepInterval.toNanos();
     }

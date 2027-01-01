@@ -9,7 +9,7 @@ import java.time.Duration;
  * {@code giveUpAfter} bounds a whole recovery: rung cadence is
  * detector-driven, so the budget is a clock, not a count.
  */
-public record Tuning(
+public record BeltTuning(
         Duration tickSilent,
         Duration barSilentWhileTicksFlow,
         Duration willRetryRebuild,
@@ -39,7 +39,7 @@ public record Tuning(
         /** The retry's cap: a genuinely bad epic costs one rejected request a day. */
         Duration readmitCap) {
 
-    public Tuning {
+    public BeltTuning {
         if (willRetryRebuild.compareTo(tryingRecoveryRebuild) > 0) {
             throw new IllegalArgumentException(
                     "invariant will_retry <= trying_recovery violated (§3.3): abandoned"
@@ -47,8 +47,8 @@ public record Tuning(
         }
     }
 
-    public static Tuning playbook() {
-        return new Tuning(
+    public static BeltTuning playbook() {
+        return new BeltTuning(
                 Duration.ofSeconds(90),
                 Duration.ofSeconds(210),
                 Duration.ofSeconds(120),
@@ -73,8 +73,8 @@ public record Tuning(
 
     /** The same policy with a different recovery budget — lets a test pin the rebuild ceiling
      * (or the budget) in isolation. */
-    public Tuning withGiveUpAfter(Duration giveUpAfter) {
-        return new Tuning(tickSilent, barSilentWhileTicksFlow, willRetryRebuild,
+    public BeltTuning withGiveUpAfter(Duration giveUpAfter) {
+        return new BeltTuning(tickSilent, barSilentWhileTicksFlow, willRetryRebuild,
                 tryingRecoveryRebuild, watchdogGraceBase, watchdogGraceCap, sessionGraceCap,
                 watchdogMaxResubscribes, backoffBase, backoffCap, rebuildFloor,
                 maxConsecutiveFailures, giveUpAfter, subscriptionStrikes, subscribeConfirmWindow,

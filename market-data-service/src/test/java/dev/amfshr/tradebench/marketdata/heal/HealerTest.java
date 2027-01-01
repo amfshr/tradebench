@@ -120,7 +120,7 @@ class HealerTest {
         // Added at 14:32, removed at 16:45 — the morning and the evening are not gaps, whatever the connection
         store.flagAtStart = "DEAL";
         store.owed.clear();
-        store.owed.add(new Window(at("14:32"), at("16:45")));
+        store.owed.add(new ObservedWindow(at("14:32"), at("16:45")));
         store.everyMinuteHasABarExceptBetween("14:00", "17:59"); // unobserved too: every one of these would be asked
 
         ObjectNode detail = healer.run(DAX_D);
@@ -133,12 +133,12 @@ class HealerTest {
     @Test
     void aDowntimeIsAskedOfIgAndRecordedAsAGap() throws Exception {
         store.flagAtStart = "DEAL";
-        store.observed.add(new Window(at("00:00"), at("12:29").plusSeconds(59)));
-        store.observed.add(new Window(at("13:00"), at("23:59").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(at("00:00"), at("12:29").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(at("13:00"), at("23:59").plusSeconds(59)));
         store.everyMinuteHasABarExceptBetween("12:30", "12:59");
         store.processRuns.clear(); // the process died at 12:29 and was rebooted at 13:00
-        store.processRuns.add(new Window(at("00:00"), at("12:29").plusSeconds(59)));
-        store.processRuns.add(new Window(at("13:00"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("12:29").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(at("13:00"), Instant.parse("9999-01-01T00:00:00Z")));
         ig.has("12:30", "12:45");
 
         var detail = healer.run(DAX_D);
@@ -259,8 +259,8 @@ class HealerTest {
         store.everyMinuteHasABarExceptBetween("23:30", "23:59");
         store.flagAtStart = "DEAL";
         store.processRuns.clear();
-        store.processRuns.add(new Window(at("00:00"), at("23:29").plusSeconds(59)));
-        store.processRuns.add(new Window(Instant.parse("2026-10-16T00:30:00Z"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("23:29").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(Instant.parse("2026-10-16T00:30:00Z"), Instant.parse("9999-01-01T00:00:00Z")));
         ig.has("23:40");
 
         healer.run(DAX_D);
@@ -270,15 +270,15 @@ class HealerTest {
 
     @Test
     void aRestartGapsRowIsRecordedOnceHealed() throws Exception {
-        // Run one heals a restart gap, then the allowance stops run two; on the retry run
+        // MinuteRun one heals a restart gap, then the allowance stops run two; on the retry run
         // one's minutes are present bars and form no run — so its row must already exist
         store.everyMinuteHasABarExceptBetween("01:00", "01:00");
         store.bars.remove(at("05:00"));
         store.bars.remove(at("05:01"));
         store.flagAtStart = "DEAL";
         store.processRuns.clear();
-        store.processRuns.add(new Window(at("00:00"), at("00:59").plusSeconds(59)));
-        store.processRuns.add(new Window(at("01:01"), Instant.parse("9999-01-01T00:00:00Z")));
+        store.processRuns.add(new ObservedWindow(at("00:00"), at("00:59").plusSeconds(59)));
+        store.processRuns.add(new ObservedWindow(at("01:01"), Instant.parse("9999-01-01T00:00:00Z")));
         store.gap(11, "05:00", "05:01");
         ig.has("01:00", "05:00");
         ig.remainingAfterEachCall = 1;
@@ -297,7 +297,7 @@ class HealerTest {
         store.first = at("14:30").plusSeconds(20);
         store.flagAtStart = null;
         store.changes.add(new FlagChange(store.first, "DEAL"));
-        store.observed.add(new Window(store.first, at("23:59").plusSeconds(59)));
+        store.observed.add(new ObservedWindow(store.first, at("23:59").plusSeconds(59)));
         for (Instant m = at("14:32"); !m.isAfter(at("23:59")); m = m.plusSeconds(60)) {
             store.bars.add(m); // streamed from 14:32; 14:30 and 14:31 missing
         }
@@ -361,9 +361,9 @@ class HealerTest {
         @Nullable String flagAtStart;
         @Nullable Instant first = Instant.parse("2026-10-01T00:00:00Z");
         final List<FlagChange> changes = new ArrayList<>();
-        final List<Window> observed = new ArrayList<>();
-        final List<Window> owed = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
-        final List<Window> processRuns = new ArrayList<>(List.of(new Window(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
+        final List<ObservedWindow> observed = new ArrayList<>();
+        final List<ObservedWindow> owed = new ArrayList<>(List.of(new ObservedWindow(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
+        final List<ObservedWindow> processRuns = new ArrayList<>(List.of(new ObservedWindow(Instant.EPOCH, Instant.parse("9999-01-01T00:00:00Z"))));
         final Set<Instant> bars = new HashSet<>();
         final List<OpenGap> gaps = new ArrayList<>();
         final List<Bar1m> healed = new ArrayList<>();
@@ -372,7 +372,7 @@ class HealerTest {
         boolean closeFails;
 
         void observeAllDay() {
-            observed.add(new Window(at("00:00"), at("23:59").plusSeconds(59)));
+            observed.add(new ObservedWindow(at("00:00"), at("23:59").plusSeconds(59)));
             for (int i = 0; i < 1440; i++) {
                 bars.add(at("00:00").plusSeconds(60L * i));
             }
@@ -416,17 +416,17 @@ class HealerTest {
         }
 
         @Override
-        public List<Window> processRuns(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> processRuns(String epic, Instant from, Instant to) {
             return processRuns;
         }
 
         @Override
-        public List<Window> observed(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> observed(String epic, Instant from, Instant to) {
             return observed;
         }
 
         @Override
-        public List<Window> owed(String epic, Instant from, Instant to) {
+        public List<ObservedWindow> owed(String epic, Instant from, Instant to) {
             return owed;
         }
 
@@ -462,7 +462,7 @@ class HealerTest {
         }
 
         @Override
-        public void recordHealedGap(String epic, Run run, Instant healedAt, String outcome) {
+        public void recordHealedGap(String epic, MinuteRun run, Instant healedAt, String outcome) {
             added.add(run.from() + "→" + run.to() + " " + outcome);
         }
     }

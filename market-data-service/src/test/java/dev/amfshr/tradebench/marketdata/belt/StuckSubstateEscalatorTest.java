@@ -15,7 +15,7 @@ class StuckSubstateEscalatorTest {
 
     @BeforeEach
     void setUp() {
-        escalator = new StuckSubstateEscalator(Tuning.playbook());
+        escalator = new StuckSubstateEscalator(BeltTuning.playbook());
     }
 
     @Test

@@ -39,10 +39,10 @@ final class SupervisorRig {
     final Supervisor supervisor;
 
     SupervisorRig() {
-        this(Tuning.playbook());
+        this(BeltTuning.playbook());
     }
 
-    SupervisorRig(Tuning tuning) {
+    SupervisorRig(BeltTuning tuning) {
         supervisor = new Supervisor(clock, tuning, () -> 1.0, new BestEffortEventLog(events, log::add), log::add,
                 stream, freshness, () -> giveUps++, Sleeper.SYSTEM, Duration.ofSeconds(1), markets);
     }
@@ -83,7 +83,7 @@ final class SupervisorRig {
 
     /** Rejects a market's pair, each rejection stamped after the attempt it answers, up to the strike ceiling. */
     void failToTheStrikeCeiling(String epic) {
-        for (int strike = 0; strike < Tuning.playbook().subscriptionStrikes(); strike++) {
+        for (int strike = 0; strike < BeltTuning.playbook().subscriptionStrikes(); strike++) {
             clock.advance(Duration.ofMillis(1));
             supervisor.onSubscriptionError(stream.generation, epic, WitnessQuarantine.Kind.PRICE, 40, "rejected");
             supervisor.sweep();

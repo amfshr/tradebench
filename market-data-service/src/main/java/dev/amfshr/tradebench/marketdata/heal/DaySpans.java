@@ -29,7 +29,7 @@ public final class DaySpans {
     /** @param flagAtStart the flag in force as the day began (the last change before it), if any
      *  @param changes the day's flag changes, oldest first */
     public static Map<Instant, MinuteState> classify(LocalDate day, @Nullable String flagAtStart,
-            List<FlagChange> changes, List<Window> observed) {
+            List<FlagChange> changes, List<ObservedWindow> observed) {
         Map<Instant, MinuteState> minutes = new LinkedHashMap<>();
         Instant start = day.atStartOfDay().toInstant(ZoneOffset.UTC);
         @Nullable String inForce = flagAtStart;

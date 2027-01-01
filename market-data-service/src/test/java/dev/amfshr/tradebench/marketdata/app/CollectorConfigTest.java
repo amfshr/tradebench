@@ -120,7 +120,7 @@ class CollectorConfigTest {
             IgFatalConfigException thrown = assertThrows(IgFatalConfigException.class,
                     () -> CollectorConfig.keyAssignment(Map.of("TRADEBENCH_KEY", "synthetic-key", retired, "db"), STREAMS), retired);
             assertTrue(thrown.getMessage().startsWith(
-                    retired + " is set, but the collector always writes to the database now (D44) — remove it"), thrown.getMessage());
+                    retired + " is set, but the collector always writes to the database now — remove it"), thrown.getMessage());
         }
     }
 

@@ -25,13 +25,13 @@ public final class ReconnectClassifier {
 
     private static final String POLLING = "CONNECTED:HTTP-POLLING";
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private boolean inOutage;
     private boolean dataGone;
     private long outageStartMono;
     private long outageStartWallMillis;
 
-    public ReconnectClassifier(Tuning tuning) {
+    public ReconnectClassifier(BeltTuning tuning) {
         this.tuning = tuning;
     }
 

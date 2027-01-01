@@ -27,7 +27,7 @@ final class QuarantineSchedule {
     private final Duration readmitAfter;
     private final Duration readmitCap;
 
-    QuarantineSchedule(Tuning tuning) {
+    QuarantineSchedule(BeltTuning tuning) {
         this.readmitAfter = tuning.readmitAfter();
         this.readmitCap = tuning.readmitCap();
     }

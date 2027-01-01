@@ -114,7 +114,7 @@ public final class Launcher {
             if (child == null) {
                 start(key);
             } else if (!child.assignment.user().equals(key.user()) || child.assignment.environment() != key.environment()) {
-                log.accept("launcher: restarting " + key.key() + " — its owner or environment changed (D42)");
+                log.accept("launcher: restarting " + key.key() + " — its owner or environment changed");
                 KeyChild next = new KeyChild(key);
                 children.put(key.key(), next);
                 if (child.process != null) {

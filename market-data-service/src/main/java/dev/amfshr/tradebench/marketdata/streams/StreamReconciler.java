@@ -70,7 +70,7 @@ public final class StreamReconciler {
             return;
         }
         if (!desired.user().equals(running.user()) || desired.environment() != running.environment()) {
-            refuse("the key's owner or environment changed — a restart-level change (D42), never applied in place", read);
+            refuse("the key's owner or environment changed — a restart-level change, never applied in place", read);
             return;
         }
         @Nullable String unbumped = unbumped(desired);
@@ -100,7 +100,7 @@ public final class StreamReconciler {
             MarketStream was = before.get(stream.id());
             if (was != null && !was.markets().equals(stream.markets()) && stream.version() <= was.version()) {
                 return "stream " + stream.id() + "'s markets changed but its version did not go up — every change bumps"
-                        + " the version (D32 (3))";
+                        + " the version";
             }
         }
         return null;

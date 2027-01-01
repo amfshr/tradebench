@@ -91,12 +91,12 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
     }
 
     @Override
-    public List<Window> processRuns(String epic, Instant from, Instant to) {
+    public List<ObservedWindow> processRuns(String epic, Instant from, Instant to) {
         return observedSpans.processRuns(epic, from, to);
     }
 
     @Override
-    public List<Window> observed(String epic, Instant from, Instant to) {
+    public List<ObservedWindow> observed(String epic, Instant from, Instant to) {
         return observedSpans.observed(epic, from, to);
     }
 
@@ -106,7 +106,7 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
     }
 
     @Override
-    public List<Window> owed(String epic, Instant from, Instant to) {
+    public List<ObservedWindow> owed(String epic, Instant from, Instant to) {
         return owedSpans.owed(epic, from, to);
     }
 
@@ -156,7 +156,7 @@ public final class PostgresHealStore implements HealStore, MarketsOwed {
     }
 
     @Override
-    public void recordHealedGap(String epic, Run run, Instant healedAt, String outcome) {
+    public void recordHealedGap(String epic, MinuteRun run, Instant healedAt, String outcome) {
         try (Connection c = queries.connection(); PreparedStatement s = c.prepareStatement("""
                 INSERT INTO bar_gaps (user_id, source_id, instrument_id, gap_from_utc, gap_to_utc, missing_minutes,
                     healed_at_utc, heal_outcome)

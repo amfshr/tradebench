@@ -57,7 +57,7 @@ class SupervisorTest {
         freshness = new FakeFreshness();
         exhausted = new AtomicBoolean();
         giveUps = 0;
-        supervisor = supervisorWith(Tuning.playbook());
+        supervisor = supervisorWith(BeltTuning.playbook());
     }
 
     @Test
@@ -101,8 +101,8 @@ class SupervisorTest {
     @Test
     void rebuildsAreBackoffPacedThenGiveUpLoud() {
         // The rung ceiling in isolation: a one-day budget keeps the time budget out of the way.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
-        int ceiling = Tuning.playbook().maxConsecutiveFailures();
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        int ceiling = BeltTuning.playbook().maxConsecutiveFailures();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep(); // records the stuck substate
 
@@ -124,7 +124,7 @@ class SupervisorTest {
 
     @Test
     void recoveryGivesUpOnTheTimeBudgetExactlyAtTheBoundary() {
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
         clock.advance(Duration.ofSeconds(120));
@@ -139,7 +139,7 @@ class SupervisorTest {
         clock.advance(Duration.ofSeconds(1));
         supervisor.sweep();
         assertTrue(exhausted.get(), "the budget, not the rung ceiling, ends recovery");
-        assertTrue(stream.rebuilds < Tuning.playbook().maxConsecutiveFailures());
+        assertTrue(stream.rebuilds < BeltTuning.playbook().maxConsecutiveFailures());
         assertEquals(rebuildsBeforeGivingUp, stream.rebuilds, "no rebuild once given up");
         assertEquals("budget", single(EventType.FEED_DEAD).detail().get("reason").asText());
 
@@ -151,7 +151,7 @@ class SupervisorTest {
 
     @Test
     void aResumeRestartsTheRecoveryBudget() {
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
         clock.advance(Duration.ofSeconds(120));
@@ -376,7 +376,7 @@ class SupervisorTest {
 
         assertEquals(1, count(EventType.RECONNECT), "a polling resume is a resume");
         assertEquals(1, count(EventType.TRANSPORT_DOWNGRADED), "and the degradation is recorded");
-        clock.advance(Tuning.playbook().giveUpAfter().plusSeconds(1));
+        clock.advance(BeltTuning.playbook().giveUpAfter().plusSeconds(1));
         supervisor.sweep();
         assertFalse(exhausted.get(), "the ladder reset — no spurious give-up on a flowing feed");
         assertEquals(StreamState.CONNECTED_STREAMING, supervisor.stateOf(DAX),
@@ -502,14 +502,14 @@ class SupervisorTest {
         // Nothing after a give-up may act. Two held verdicts render together once their witness
         // confirms; the first's refused unsubscribe is a Rebuild that meets the ceiling and gives up —
         // the second must not quarantine a market on a stream the runner is already tearing down.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
         String ftse = "IX.D.FTSE.DAILY.IP";
         supervisor.watch(DAX);
         supervisor.watch(NASDAQ);
         supervisor.watch(ftse);
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
-        for (int attempt = 0; attempt < Tuning.playbook().maxConsecutiveFailures(); attempt++) {
+        for (int attempt = 0; attempt < BeltTuning.playbook().maxConsecutiveFailures(); attempt++) {
             clock.advance(Duration.ofSeconds(120)); // the escalator rebuilds; each connects and hangs again
             supervisor.sweep();
             supervisor.onStatusChange(stream.generation, WILL_RETRY);
@@ -815,13 +815,13 @@ class SupervisorTest {
         supervisor.sweep(); // the escalator's rebuild — no connection comes up
         assertEquals(1, stream.rebuilds);
 
-        Duration budget = Tuning.playbook().giveUpAfter();
+        Duration budget = BeltTuning.playbook().giveUpAfter();
         for (long elapsed = 5; elapsed < budget.toSeconds(); elapsed += 5) {
             clock.advance(Duration.ofSeconds(5));
             supervisor.sweep();
         }
         assertFalse(exhausted.get(), "five seconds inside the budget: still asking");
-        assertTrue(stream.rebuilds > Tuning.playbook().maxConsecutiveFailures(),
+        assertTrue(stream.rebuilds > BeltTuning.playbook().maxConsecutiveFailures(),
                 "the ceiling counts connected rebuilds, not failed attempts");
 
         clock.advance(Duration.ofSeconds(5));
@@ -855,8 +855,8 @@ class SupervisorTest {
         // Recovery ends on the first observation of the drain — the ceiling, reached
         // without a rebuild running — and the second must not be acted on: no retry against a
         // stream the runner is already tearing down, and one FEED_DEAD.
-        supervisor = supervisorWith(Tuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
-        int ceiling = Tuning.playbook().maxConsecutiveFailures();
+        supervisor = supervisorWith(BeltTuning.playbook().withGiveUpAfter(Duration.ofDays(1)));
+        int ceiling = BeltTuning.playbook().maxConsecutiveFailures();
         supervisor.watch(DAX);
         supervisor.onStatusChange(stream.generation, WILL_RETRY);
         supervisor.sweep();
@@ -1153,7 +1153,7 @@ class SupervisorTest {
     // --- helpers + fakes --------------------------------------------------------------------
 
     /** jitter = 1.0 → deterministic backoff; Sleeper/interval unused (tests drive sweep() directly). */
-    private Supervisor supervisorWith(Tuning tuning) {
+    private Supervisor supervisorWith(BeltTuning tuning) {
         return new Supervisor(clock, tuning, () -> 1.0, beltEvents, log::add, stream, freshness,
                 () -> {
                     exhausted.set(true);
@@ -1165,7 +1165,7 @@ class SupervisorTest {
      * stamped after the attempt it answers and applied by its own sweep, as on the wire — the
      * escalation point at which the witness rule renders its verdict. */
     private void failToTheStrikeCeiling(String epic) {
-        for (int strike = 0; strike < Tuning.playbook().subscriptionStrikes(); strike++) {
+        for (int strike = 0; strike < BeltTuning.playbook().subscriptionStrikes(); strike++) {
             clock.advance(Duration.ofMillis(1));
             supervisor.onSubscriptionError(stream.generation, epic, WitnessQuarantine.Kind.PRICE, 40, "rejected");
             supervisor.sweep();

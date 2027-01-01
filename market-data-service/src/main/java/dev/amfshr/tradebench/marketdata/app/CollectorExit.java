@@ -26,7 +26,7 @@ final class CollectorExit {
     }
 
     void exitLoud(String message, int code) {
-        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help (B48)"
+        log.accept(message + (code == Launcher.EXIT_REFUSED ? "; exiting " + Launcher.EXIT_REFUSED + " — a restart cannot help"
                 : "; exiting for the process supervisor to restart"));
         new Thread(() -> System.exit(code), "capture-exit").start();
     }

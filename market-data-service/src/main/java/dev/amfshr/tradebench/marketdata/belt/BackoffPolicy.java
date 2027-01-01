@@ -10,11 +10,11 @@ import java.util.function.DoubleSupplier;
  */
 public final class BackoffPolicy {
 
-    private final Tuning tuning;
+    private final BeltTuning tuning;
     private final DoubleSupplier jitter;
 
     /** {@code jitter} supplies values in [0.5, 1.5) — injectable for exact tests. */
-    public BackoffPolicy(Tuning tuning, DoubleSupplier jitter) {
+    public BackoffPolicy(BeltTuning tuning, DoubleSupplier jitter) {
         this.tuning = tuning;
         this.jitter = jitter;
     }

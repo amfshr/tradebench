@@ -35,7 +35,7 @@ import dev.amfshr.tradebench.marketdata.belt.BackoffPolicy;
 import dev.amfshr.tradebench.marketdata.belt.HealthProbe;
 import dev.amfshr.tradebench.marketdata.belt.IgStreamControl;
 import dev.amfshr.tradebench.marketdata.belt.Supervisor;
-import dev.amfshr.tradebench.marketdata.belt.Tuning;
+import dev.amfshr.tradebench.marketdata.belt.BeltTuning;
 
 /**
  * The capture pipeline's composition root — queues, pump, stream control, supervisor and health
@@ -62,7 +62,7 @@ public final class CaptureAssembly {
     /** Everything the pipeline is composed from — the application supplies the real ones, a test
      * the fakes; nothing here is machine-specific. */
     public record Ports(String instance, List<String> epics, Clock clock, Sleeper sleeper,
-            DoubleSupplier jitter, Tuning tuning, IgSessions sessions, StreamTransport transport,
+            DoubleSupplier jitter, BeltTuning tuning, IgSessions sessions, StreamTransport transport,
             CaptureStore sink, EventLog events, GapStore gaps, StatusStore status,
             Consumer<String> log, Runnable onExhausted, Consumer<RuntimeException> onPumpDeath,
             int tickCapacity, Telemetry telemetry) {

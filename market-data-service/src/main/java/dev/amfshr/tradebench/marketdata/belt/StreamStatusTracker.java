@@ -36,7 +36,7 @@ final class StreamStatusTracker {
     private volatile boolean streaming;
     private volatile boolean rebuilding;
 
-    StreamStatusTracker(Tuning tuning, RebuildLadder ladder, WatchdogFeed feed, Consumer<ServiceEvent> recorder) {
+    StreamStatusTracker(BeltTuning tuning, RebuildLadder ladder, WatchdogFeed feed, Consumer<ServiceEvent> recorder) {
         this.ladder = ladder;
         this.feed = feed;
         this.recorder = recorder;
