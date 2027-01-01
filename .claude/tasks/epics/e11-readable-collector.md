@@ -3,7 +3,7 @@
 > The per-ticket planning layer for E11: `market-data-service`, `core` and `ig-client` restructured
 > and cleaned so they read easily — packages without loops to a ruled map, the oversized classes split,
 > comments that explain the code instead of citing the board, names that read out of their package —
-> with **no behaviour change** beyond T9's two output fixes, as a release of its own (`v0.4.0`, R8
+> with **no behaviour change** beyond T9's two output fixes and T6's cosmetic message change, as a release of its own (`v0.4.0`, R8
 > open). The board row stays the index + DoD; this file holds the how. **Plans here are living
 > sketches**, refined (not re-approved) when `/start-ticket` picks a ticket up; real scope changes go
 > through the board.
@@ -33,7 +33,8 @@ cryptic. "Just a natural clean up and standards sweep."
 **No behaviour change, except T9.** Every move is mechanical; every behavioural test stays green and none is deleted without a
 recorded reason; each new seam's tests mutation-verified; the boundary test proven by a planted wrong import. **B37** (an event's
 severity) and **B50** (a count in a heal's `job_runs` detail) are the only two output changes (R7): one small PR, T9, landed
-before the package move, and named in `v0.4.0`'s notes. A passing suite is not proof of unchanged behaviour (the engineering
+before the package move, and named in `v0.4.0`'s notes. **Amended 2027-01-01 (Alex, "strip them"):** T6 also strips the
+ticket and decision numbers from 13 log and refusal messages — cosmetic, named in the notes as a third. A passing suite is not proof of unchanged behaviour (the engineering
 playbook §2.2): the references are the replay acceptance runs, the existing behavioural tests and the live checks on production.
 
 **Build order** (the record's "Spawned work"; T8 and T7 swapped 2027-01-01, Alex): T1 → **T2, T9 and T10** → **T3** → **T4** →
@@ -231,7 +232,17 @@ category) are open in the backlog again, their text kept. The section is kept so
 
 **Type** build · **Branch** `e11-t6-comments-names` · **Started** 2027-01-01 · **Blocked by** ~~T4, T10~~ — done 2027-01-01 and 2026-12-31
 
-**State 2027-01-01:** started before T8 (Alex: "yes t6 before docs so docs reference the right names").
+**State 2027-01-01:** started before T8 (Alex: "yes t6 before docs so docs reference the right names"). Built on the branch; its PR
+about to open, not yet merged:
+- **Comments:** every history-citing comment gone.
+- **Test names:** 269 shortened to 50 characters or less; where a reason was lost, it moved into the assertion message.
+- **Renamed:** `heal.Run` → `MinuteRun`, `heal.Window` → `ObservedWindow`, `belt.Tuning` → `BeltTuning`.
+- **Output:** 13 log and exception messages lost their trailing citation (Alex, 2027-01-01: "yep strip them") — a third output change,
+  cosmetic, for `v0.4.0`'s notes beside B37 and B50 (T9).
+- **B15:** settled — each item fixed, moot with its reason, or closed as accepted (Alex, 2027-01-01: "yep i go with your
+  recommendations"); 20 (b), (c), (d) and the heartbeat exits' wording moved to **B57** (the backlog's B15 entry).
+- **Tests:** 810 → 816.
+- **Review:** the doctrine review passed with findings; a narrow review of the rename commit is running.
 
 D48 applied (R5, R6), after the splits so no comment is rewritten twice: the comment lines that cite a ticket, decision, review or
 PR — 270 in main and 181 in tests at `v0.3.1` — removed, or rewritten to say only what the code cannot; javadoc on the contracts,
@@ -250,14 +261,15 @@ each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's co
 **Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6, T8; E10's close (E10-T8's done criteria); Alex's sign-off
 
 Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
-B37 and B50 (T9) as the only two output changes (R7), B50's worded from T9's record (PR #49's body; T9's section above); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
+three output changes: B37 and B50 (T9, R7), B50's worded from T9's record (PR #49's body; T9's section above), and the third,
+cosmetic — 13 log and exception messages without their trailing citation (T6, Alex 2027-01-01: "strip them"); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
 the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
 finishes. **Before the production deploy** (added 2027-01-01, Alex; D50 (local is the staging environment; the demo key reserved for
 staging)): `v0.4.0` run locally on the IG demo key.
 
 **DoD:** the version confirmed by Alex (R8); `v0.4.0` run locally on the IG demo key against a local Postgres, the demo key reserved
 for staging, its lake, backups, dead-man ping and telemetry kept apart from production's, before the production deploy (D50); `v0.4.0`
-tagged and deployed from an ordered deploy document with its rollback to `v0.3.x`; the notes naming T9's two output changes; the live
+tagged and deployed from an ordered deploy document with its rollback to `v0.3.x`; the notes naming the three output changes (T9's two, T6's cosmetic third); the live
 checks above passed.
 
 ## T8 — The docs true for E11 ⬜
