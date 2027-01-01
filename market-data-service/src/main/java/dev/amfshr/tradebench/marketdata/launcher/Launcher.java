@@ -1,6 +1,5 @@
 package dev.amfshr.tradebench.marketdata.launcher;
 
-import java.io.UncheckedIOException;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -32,9 +31,6 @@ import dev.amfshr.tradebench.marketdata.streams.StreamSource;
  */
 public final class Launcher {
 
-    public static final Duration BACKOFF_BASE = Duration.ofSeconds(5);
-    public static final Duration BACKOFF_CAP = Duration.ofMinutes(5);
-    public static final Duration HEALTHY = Duration.ofMinutes(10);
     /** How long a stopped child is given to drain and close — inside compose's 30 s stop grace. */
     public static final Duration GRACE = Duration.ofSeconds(25);
     /** How long after any crash the dead-man ping stays quiet: the healthchecks.io check alerts past 6 minutes without one
@@ -43,39 +39,9 @@ public final class Launcher {
 
     /** A child's exit when IG rejected its key's credentials or account, or it refused a setting — EX_CONFIG (B48): a
      * restart cannot help and a rejected login retried risks the key (broker playbook §1.6), so the key is parked — started
-     * again at once when its key file or its streams change, else once {@link #PARKED_RETRY} has passed (a fix made at IG,
+     * again at once when its key file or its streams change, else once {@link KeyChild#PARKED_RETRY} has passed (a fix made at IG,
      * an account re-enabled, changes nothing here: one rejected login a day at most, as a quarantine's retry is capped). */
     public static final int EXIT_REFUSED = 78;
-    public static final Duration PARKED_RETRY = Duration.ofHours(24);
-
-    /** The resource attribute naming a child's key on everything it exports — Loki's {@code tradebench_key} (E10-T6); a
-     * key's name is plain (letters, digits, {@code . _ -}), so it needs no escaping in {@code OTEL_RESOURCE_ATTRIBUTES}. */
-    public static final String KEY_ATTRIBUTE = "tradebench.key";
-
-    /** The launcher's own settings — read by it, never handed to a child. */
-    public static final List<String> LAUNCHER_ONLY = List.of("TRADEBENCH_KEYS_DIR", "TRADEBENCH_CHILD_HEAP",
-            "TRADEBENCH_CHILD_COMMAND", "TRADEBENCH_PING_URL");
-
-    private static final class Child {
-        KeyAssignment assignment;
-        @Nullable ChildProcess process;
-        long startedAt;
-        int crashes;
-        long restartAt;
-        boolean stoppedCleanly;
-        // a restart-level change: the old child, still letting go of the key's lock, and when it is killed if it has not
-        @Nullable ChildProcess predecessor;
-        long predecessorDeadline;
-        // what it was started with — its streams and its key file's entries — compared, never logged
-        @Nullable String startedOn;
-        // refused (EXIT_REFUSED): parked on what it was started with — started again once either changes, or a day on
-        @Nullable String parkedOn;
-        long parkedAt;
-
-        Child(KeyAssignment assignment) {
-            this.assignment = assignment;
-        }
-    }
 
     private record Leaving(String key, String name, ChildProcess process, long deadline) {
     }
@@ -93,18 +59,14 @@ public final class Launcher {
     }
 
     private final StreamSource source;
-    private final KeyFiles keys;
+    private final KeyCredentials keys;
+    private final ChildEnvironment environment;
     private final ChildProcess.Spawner spawner;
     private final LongSupplier monotonicNanos;
     private final Consumer<String> log;
-    private final Map<String, String> launcherEnv;
-    private final String boxInstance;
-    private final long launcherPid;
-    private final String childHeap;
-    private final Map<String, Child> children = new LinkedHashMap<>();
+    private final Map<String, KeyChild> children = new LinkedHashMap<>();
     // a child asked to stop (its key gone, or replaced), and when it is killed if it has not
     private final List<Leaving> leaving = new java.util.ArrayList<>();
-    private final Map<String, String> refusedKeys = new HashMap<>(); // a key → the refusal last said for it
     private @Nullable String lastRefusal;
     private int keysWanted;
     private long restarts;
@@ -115,14 +77,11 @@ public final class Launcher {
     public Launcher(StreamSource source, KeyFiles keys, ChildProcess.Spawner spawner, LongSupplier monotonicNanos,
             Consumer<String> log, Map<String, String> launcherEnv, String boxInstance, long launcherPid, String childHeap) {
         this.source = source;
-        this.keys = keys;
+        this.keys = new KeyCredentials(keys, log);
+        this.environment = new ChildEnvironment(launcherEnv, boxInstance, launcherPid, childHeap);
         this.spawner = spawner;
         this.monotonicNanos = monotonicNanos;
         this.log = log;
-        this.launcherEnv = Map.copyOf(launcherEnv);
-        this.boxInstance = boxInstance;
-        this.launcherPid = launcherPid;
-        this.childHeap = childHeap;
     }
 
     /** One look at the streams: the keys they name against the children running. Refused streams keep every child. */
@@ -148,15 +107,15 @@ public final class Launcher {
                 stop(key, "its key left the streams");
             }
         }
-        refusedKeys.keySet().retainAll(wanted.keySet());
+        keys.retainOnly(wanted.keySet());
         long now = monotonicNanos.getAsLong();
         for (KeyAssignment key : wanted.values()) {
-            Child child = children.get(key.key());
+            KeyChild child = children.get(key.key());
             if (child == null) {
                 start(key);
             } else if (!child.assignment.user().equals(key.user()) || child.assignment.environment() != key.environment()) {
                 log.accept("launcher: restarting " + key.key() + " — its owner or environment changed (D42)");
-                Child next = new Child(key);
+                KeyChild next = new KeyChild(key);
                 children.put(key.key(), next);
                 if (child.process != null) {
                     child.process.stop();
@@ -172,7 +131,7 @@ public final class Launcher {
                 String parkedOn = child.parkedOn;
                 child.assignment = key; // its markets: the child's own to change in place (E10-T4)
                 String current = parkedOn == null ? null : fingerprint(key);
-                if (parkedOn != null && current != null && !parkedOn.equals(current)) {
+                if (child.isParkedOnOtherThan(current)) {
                     log.accept("launcher: " + key.key() + " — its key file or its streams changed; started again");
                     unpark(child);
                 }
@@ -196,9 +155,9 @@ public final class Launcher {
                 leaving.remove(gone);
             }
         }
-        for (Map.Entry<String, Child> entry : List.copyOf(children.entrySet())) {
+        for (Map.Entry<String, KeyChild> entry : List.copyOf(children.entrySet())) {
             String key = entry.getKey();
-            Child child = entry.getValue();
+            KeyChild child = entry.getValue();
             ChildProcess predecessor = child.predecessor;
             if (predecessor != null) {
                 if (predecessor.exit().isEmpty()) {
@@ -222,23 +181,21 @@ public final class Launcher {
                     continue;
                 }
                 if (exit.getAsInt() == EXIT_REFUSED) {
-                    // what was refused is what it was started with: a fix made while it ran is a change, seen at once
-                    child.parkedOn = child.startedOn == null ? "" : child.startedOn;
-                    child.parkedAt = now;
+                    child.park(now);
                     lastCrashAt = now; // the ping stays quiet: a key is not running
                     log.accept(LogLine.error("launcher: " + key + " was refused — IG rejected its credentials or account, or"
                             + " it refused a setting (exit " + EXIT_REFUSED + "); not restarted until its key file or its"
-                            + " streams change, else tried again in " + PARKED_RETRY));
+                            + " streams change, else tried again in " + KeyChild.PARKED_RETRY));
                     continue;
                 }
                 crashed(key, child, "exited " + exit.getAsInt(), now);
             } else if (child.parkedOn != null) {
-                if (now - child.parkedAt >= PARKED_RETRY.toNanos()) {
-                    log.accept("launcher: " + key + " parked " + PARKED_RETRY + " — tried again, in case it was fixed at IG");
+                if (child.isParkRetryDue(now)) {
+                    log.accept("launcher: " + key + " parked " + KeyChild.PARKED_RETRY + " — tried again, in case it was fixed at IG");
                     unpark(child);
                 }
-            } else if (!child.stoppedCleanly && now - child.restartAt >= 0) {
-                Optional<Map<String, String>> credentials = credentials(key);
+            } else if (child.isRestartDue(now)) {
+                Optional<Map<String, String>> credentials = keys.of(key);
                 if (credentials.isEmpty()) {
                     children.remove(key); // refused, said once; the next look starts it when its file is right
                     continue;
@@ -300,13 +257,8 @@ public final class Launcher {
     public synchronized Map<String, KeyHealth> health() {
         Map<String, KeyHealth> health = new LinkedHashMap<>();
         leaving.forEach(gone -> health.put(gone.key(), health(gone.key(), KeyState.STOPPING)));
-        refusedKeys.keySet().forEach(key -> health.put(key, health(key, KeyState.REFUSED)));
-        children.forEach((key, child) -> health.put(key, health(key, child.process != null ? KeyState.RUNNING
-                : child.predecessor != null ? KeyState.STOPPING
-                : refusedKeys.containsKey(key) ? KeyState.REFUSED
-                : child.parkedOn != null ? KeyState.PARKED
-                : child.stoppedCleanly ? KeyState.STOPPED
-                : KeyState.BACKING_OFF)));
+        keys.refused().forEach(key -> health.put(key, health(key, KeyState.REFUSED)));
+        children.forEach((key, child) -> health.put(key, health(key, child.state(keys.isRefused(key)))));
         return health;
     }
 
@@ -314,31 +266,21 @@ public final class Launcher {
         return new KeyHealth(state, restartsByKey.getOrDefault(key, 0L));
     }
 
-    static Duration backoff(int crashes) {
-        Duration wait = BACKOFF_BASE.multipliedBy(1L << Math.min(crashes, 30));
-        return wait.compareTo(BACKOFF_CAP) > 0 ? BACKOFF_CAP : wait;
-    }
-
     /** What a parked key's start depended on — its streams and its key file's entries — compared, never logged; null while
      * its file is missing or unreadable (refused, said once), which changes nothing: it stays parked. */
     private @Nullable String fingerprint(KeyAssignment key) {
-        return credentials(key.key()).map(entries -> fingerprint(key, entries)).orElse(null);
+        return keys.of(key.key()).map(entries -> KeyChild.fingerprint(key, entries)).orElse(null);
     }
 
-    private static String fingerprint(KeyAssignment key, Map<String, String> credentials) {
-        return key.hashCode() + ":" + credentials.hashCode();
-    }
-
-    private void unpark(Child child) {
-        child.parkedOn = null;
-        child.crashes = 0;
+    private void unpark(KeyChild child) {
+        child.unpark();
         launch(child);
     }
 
     /** A key back in the streams while its old child still lets go of the key's lock waits for it, as a replacement does —
      * started at once, it would meet the lock held and exit, a crash that never was. */
     private void start(KeyAssignment key) {
-        Child child = new Child(key);
+        KeyChild child = new KeyChild(key);
         children.put(key.key(), child);
         for (Leaving gone : List.copyOf(leaving)) {
             if (gone.key().equals(key.key())) {
@@ -353,8 +295,8 @@ public final class Launcher {
 
     /** Starts a child with its key's credentials; a missing or unreadable file refuses the key (said once) and drops it,
      * for the next look to try again. */
-    private void launch(Child child) {
-        Optional<Map<String, String>> credentials = credentials(child.assignment.key());
+    private void launch(KeyChild child) {
+        Optional<Map<String, String>> credentials = keys.of(child.assignment.key());
         if (credentials.isEmpty()) {
             children.remove(child.assignment.key());
             return;
@@ -362,53 +304,29 @@ public final class Launcher {
         spawn(child, credentials.get());
     }
 
-    private Optional<Map<String, String>> credentials(String key) {
-        String refusal;
-        try {
-            Optional<Map<String, String>> found = keys.of(key);
-            if (found.isPresent()) {
-                refusedKeys.remove(key);
-                return found;
-            }
-            refusal = key + " has no env file in the keys folder";
-        } catch (UncheckedIOException unreadable) {
-            refusal = key + "'s env file cannot be read — the keys folder and its files are the image user's (uid 10001),"
-                    + " 0700 and 0600";
-        }
-        if (!refusal.equals(refusedKeys.put(key, refusal))) {
-            log.accept(LogLine.error("launcher: " + refusal + " — refused; the other keys run"));
-        }
-        return Optional.empty();
-    }
-
-    private void spawn(Child child, Map<String, String> credentials) {
+    private void spawn(KeyChild child, Map<String, String> credentials) {
         String key = child.assignment.key();
         long now = monotonicNanos.getAsLong();
         child.startedAt = now;
-        child.startedOn = fingerprint(child.assignment, credentials);
+        child.startedOn = KeyChild.fingerprint(child.assignment, credentials);
         try {
-            child.process = spawner.start(key, childEnv(key, credentials));
+            child.process = spawner.start(key, environment.childEnv(key, credentials));
         } catch (RuntimeException e) {
             crashed(key, child, "could not be started (" + e.getMessage() + ")", now);
             return;
         }
-        log.accept("launcher: " + key + " started as " + instanceOf(key));
+        log.accept("launcher: " + key + " started as " + environment.instanceOf(key));
     }
 
-    private void crashed(String key, Child child, String how, long now) {
-        if (now - child.startedAt >= HEALTHY.toNanos()) {
-            child.crashes = 0; // it ran well: this crash starts the ladder afresh
-        }
-        Duration wait = backoff(child.crashes);
-        child.crashes++;
+    private void crashed(String key, KeyChild child, String how, long now) {
+        Duration wait = child.crashed(now);
         lastCrashAt = now;
-        child.restartAt = now + wait.toNanos();
         log.accept(LogLine.error("launcher: " + key + " " + how + " — restarted in " + wait + " (crash " + child.crashes + ")"));
     }
 
     /** Asked to stop, never waited for here: the loop turns on, and {@link #tick} kills it past the grace. */
     private void stop(String key, String why) {
-        Child child = children.remove(key);
+        KeyChild child = children.remove(key);
         if (child == null) {
             return;
         }
@@ -420,34 +338,5 @@ public final class Launcher {
             child.process.stop();
             leaving.add(new Leaving(key, key, child.process, monotonicNanos.getAsLong() + GRACE.toNanos()));
         }
-    }
-
-    /** What a child is given: the launcher's environment less every credential and the launcher's own settings, then its
-     * key's env file, its key, its instance, the launcher's pid (its tie to the launcher, R3) and its heap (R4–R6). */
-    Map<String, String> childEnv(String key, Map<String, String> credentials) {
-        Map<String, String> env = new LinkedHashMap<>(launcherEnv);
-        env.keySet().removeIf(name -> name.startsWith("IG_") || LAUNCHER_ONLY.contains(name));
-        env.putAll(credentials);
-        String instance = instanceOf(key);
-        env.put("TRADEBENCH_KEY", key);
-        env.put("TRADEBENCH_INSTANCE", instance);
-        env.put("TRADEBENCH_LAUNCHER_PID", Long.toString(launcherPid));
-        env.put("JAVA_OPTS", "-Xmx" + childHeap);
-        String attributes = env.get("OTEL_RESOURCE_ATTRIBUTES");
-        if (attributes != null) { // its own instance and key — its log lines filtered by key (E10-T6) — the box's others kept
-            StringBuilder own = new StringBuilder("service.instance.id=" + instance + "," + KEY_ATTRIBUTE + "=" + key);
-            for (String attribute : attributes.split(",")) {
-                if (!attribute.isBlank() && !attribute.strip().startsWith("service.instance.id=")
-                        && !attribute.strip().startsWith(KEY_ATTRIBUTE + "=")) {
-                    own.append(',').append(attribute.strip());
-                }
-            }
-            env.put("OTEL_RESOURCE_ATTRIBUTES", own.toString());
-        }
-        return env;
-    }
-
-    String instanceOf(String key) {
-        return boxInstance + "-" + key;
     }
 }
