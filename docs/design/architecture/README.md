@@ -71,7 +71,7 @@ flowchart TB
     FE -->|JSON API, behind Cloudflare Access| CTL
 ```
 
-**Dependency rules (enforced from commit 1, build plan §2; pinned since E11 by the collector's ArchUnit
+**Dependency rules (enforced from commit 1, build plan §2; the first pinned since E11 by the collector's ArchUnit
 `ArchitectureTest`):** `core` and `ig-client` depend
 on **nothing of ours**; apps depend on libraries, never sideways on other apps; `ig-client`
 stays **framework-free** (its consumers include the future OMS, the simulator's contract
@@ -170,7 +170,7 @@ owner or environment changed is the launcher's restart.
 `capture` (the pipeline above and its gap detection), `belt` (the resilience belt), `heal`, `archive` and `jobs`, over
 `events` and `db` (the shared JDBC plumbing), with `metrics` above the features it reads; each feature's Postgres adapter
 beside its port. `ArchitectureTest` (ArchUnit, in the build) pins the boundaries — no cycles, the four features `belt`,
-`capture`, `heal` and `archive` independent of each other — and the
+`capture`, `heal` and `archive` independent of each other but for capture's two uses of the belt — and the
 [component page](components/market-data-service.md) has the map class by class.
 
 ### 3.4 The app's trajectory — from capture runner to the stream-jobs service

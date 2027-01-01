@@ -350,10 +350,10 @@ via the per-market handles `MarketSubscriptions` keeps, the connection and every
 describes. It refuses to fire again inside the current backoff window (`RebuildLadder.isPacedOut` — so a run of sweeps
 cannot become a re-login storm against IG, §3.2); otherwise the ladder bumps `consecutiveFailures`
 and stamps the monotonic time (`onRebuildBegun`), and the shell writes the reason event and calls `stream.rebuild()`. Recovery
-ends in one of three ways — the **time budget** (`giveUpAfter`, checked every sweep, so it
+ends in one of four ways — the **time budget** (`giveUpAfter`, checked every sweep, so it
 does not depend on how often a detector re-fires), the rebuild **ceiling** as a cap, or
 `stream.rebuild()` reporting that the broker **rejected the configuration** (never climb a
-ladder against a lockout). Each writes `FEED_DEAD` with a `reason`, latches, and calls
+ladder against a lockout), or the sweep itself throwing (`fatal`, through `die`). Each writes `FEED_DEAD` with a `reason`, latches, and calls
 `onExhausted` — an injected `Runnable` that in `ApiKeyCapture` is `CollectorExit.onRecoveryEnded`: `exit(1)`
 (`exit(78)` for `fatal_config`, which the launcher parks rather than restarts — B48): a deliberate stop with a
 written record, restarted from a clean slate by the launcher on its back-off (an exit 0 is a

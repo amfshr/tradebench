@@ -108,7 +108,7 @@ Rules of thumb:
 Every dependency earns its place. The libraries' production set is small: `core` has JSpecify alone; `ig-client`
 adds Jackson and the Lightstreamer SDK. The collector's each answer a need of its own — the database (the Postgres
 driver, HikariCP, Flyway), the streams file (Jackson's YAML), the heal's retry (Resilience4j), the archive (DuckDB,
-the AWS S3 SDK) and the OpenTelemetry API. Libraries
+the AWS S3 SDK), the OpenTelemetry API, and SLF4J's JUL binding at runtime for the libraries that log through it. Libraries
 (`core`, `ig-client`) stay framework-free — their consumers include contract tests and
 throwaway CLIs that must not drag Spring. Version catalog is the single source of
 versions; wrapper pins Gradle; toolchain pins Java.

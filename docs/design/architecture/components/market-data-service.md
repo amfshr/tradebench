@@ -75,8 +75,8 @@ and `db` holds only the JDBC plumbing the features share.
   `PostgresArchiveStore` implements both stores.
 - **`events`**: `ServiceEvent` and its `EventType` vocabulary (the `service_events` rows) through `EventLog`
   (`PostgresEventLog`; written off the sweep thread through `QueuedEventLog`, a refused write counted by
-  `BestEffortEventLog`); `CaptureStatus` through `StatusStore` (`PostgresStatusStore`, every market's row in one
-  round trip); `ConnectionStatus` (what counts as streaming — the belt's and the heal's one rule); and `LogLine` — the
+  `BestEffortEventLog`); `CaptureStatus` through `StatusStore` (`PostgresStatusStore`, every market's row on one
+  pooled connection: a batched upsert, then the gone markets deleted); `ConnectionStatus` (what counts as streaming — the belt's and the heal's one rule); and `LogLine` — the
   `WARN `/`ERROR ` tag a console line leads with.
 - **`metrics`**: `CollectorMetrics` and `JobMetrics` (every series carrying `user`, `source` and `key`) and
   `LauncherMetrics` (`tradebench.launcher.children` by key and state, `tradebench.launcher.restarts` by key) — through

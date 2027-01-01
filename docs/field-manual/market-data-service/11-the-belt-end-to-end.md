@@ -45,7 +45,7 @@ daily jobs' `capture-jobs` thread is chapter 12's:
 | `capture-streams` | reads the streams file every 30s (`StreamPoller`) and queues the key's market changes for the sweep to apply (§7). |
 | `capture-events` | writes the sweep's event rows to Postgres from a bounded queue, so the sweep never waits on the database (D29 (3)). |
 | `main` | the **heartbeat**, every 60s: checks every watched worker — a dead pump or supervisor ends the process, a dead event writer, streams watcher or jobs thread is an `ERROR` line each beat — re-verifies the single-instance lock, publishes `capture_status`, prints the summary line. |
-| `capture-shutdown` / `capture-exit` | the orderly close on a stop; the one-shot exit on a fatal (`CollectorExit`: 1, or 78 for a configuration IG rejected). |
+| `capture-shutdown` / `capture-exit` | the orderly close on a stop; the one-shot exit when recovery ends or a worker dies (`CollectorExit`: 1, or 78 for a configuration IG rejected); the heartbeat's own backstop and a lost lock exit on `main`. |
 
 The **generation gate** (`GenerationGate`, inside `IgStreamControl`) sits between the SDK and the queue
 (`SweepInbox`): every connection `IgStreamControl` opens gets a number, and once a connection is superseded by a rebuild nothing it says reaches the
