@@ -31,5 +31,5 @@ is shown; in operations, `$instance` picks the processes — the launcher is the
 its runtime and about 110 a market; the launcher 7 a key. The overview's *Metric series, this service now* is the check — a proxy for the account's count, close while this is the only service sending metrics: past
 7,000 it turns orange — trim the agent's runtime metrics in the children before adding keys.
 
-**`v0.3.0` (E10-T8).** Push the three after the deploy — the `key` label and the per-key instances exist only from
-then — and delete the old *Collector — domain* (`tradebench-collector-domain`): the lookup replaces it.
+**From `v0.3.0` (E10-T8).** The `key` label and the per-key instances exist only from that release; the three were pushed
+at its deploy and the old *Collector — domain* (`tradebench-collector-domain`) deleted — the lookup replaces it.

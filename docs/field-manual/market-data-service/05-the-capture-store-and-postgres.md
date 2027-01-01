@@ -1,7 +1,7 @@
 # Chapter 5 — The capture store and Postgres
 
 The pump ends every path at one interface: `CaptureStore`. This chapter is about that
-seam, the two implementations behind it, and how the database — not the Java — carries
+seam, the Postgres implementation behind it, and how the database — not the Java — carries
 the other half of the at-least-once bargain from chapter 4.
 
 ## The jargon
@@ -25,7 +25,8 @@ the other half of the at-least-once bargain from chapter 4.
 
 The seam earned its place first by letting E1-T3's evidence files and T4's Postgres path
 coexist with a `Pump` that could not tell them apart — *that it cannot tell is the point*
-(the files are retired, D44: the collector always writes to Postgres). Tomorrow it is where
+(the files are retired, D44: the collector always writes to Postgres). Today the metrics' timing
+wrapper (`CollectorMetrics.timed`) sits in it the same way, unseen by the pump. Tomorrow it is where
 fan-out slots in: architecture
 §3.5's plan is a composite store (persist to Postgres first, then best-effort publish to
 the bus) dropped into this exact socket, with the pump, queues and ack chain untouched.
@@ -57,8 +58,9 @@ The write methods split by criticality, mirroring the queues:
   has it". The bar statement is the upsert above — `ON CONFLICT (user_id, source_id,
   instrument_id, start_utc) DO UPDATE` — so a redelivered bar (Lightstreamer replays
   after reconnect; the pump redelivers after a crash window) re-applies to the same row,
-  harmlessly. T6's REST heals write under their *own* source (`ig-rest-heal`, seeded in
-  V1), so healed rows sit beside streamed rows with provenance intact rather than
+  harmlessly. T6's REST heals write under their *own* source (`ig-rest-demo` or `ig-rest-live`,
+  seeded in V6 — a source follows its environment, as the stream's `ig-stream-demo` and
+  `ig-stream-live` do), so healed rows sit beside streamed rows with provenance intact rather than
   overwriting it (P8).
 - **Ticks batch** — `addBatch()`, flushed by `flush()` (the pump's idle moments) or when
   `pending.size() >= TICK_BATCH_LIMIT` (500). That second trigger matters more than it
@@ -95,8 +97,8 @@ billions of rows is a migration you never want (platform doctrine, PRD §7). Tim
 are `timestamptz` named `*_utc`, prices are `numeric` fed from BigDecimal — scale exact,
 no float rounding, ever.
 
-**The schema is a versioned contract.** Flyway applies `db/migration/V1__baseline.sql` at
-`Database.connect()` — no persistence ⇒ do not run. And because D17 makes `market_data` a
+**The schema is a versioned contract.** Flyway applies `db/migration/` (`V1__baseline.sql`
+onward) at `Database.connect()` — no persistence ⇒ do not run. And because D17 makes `market_data` a
 *published read product* (other services will read these tables directly), accidental
 schema drift is an interface break. `SchemaDriftTest` guards it: run Flyway against a
 fresh `postgres:16-alpine` Testcontainer, `pg_dump --schema-only` *inside* the container

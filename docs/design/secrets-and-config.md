@@ -27,10 +27,10 @@
    each holding their own session/connection (two concurrent LS connections on one demo key
    are field-proven to work; IG's FAQ still warns against multiplying them). The
    discipline that replaces key separation: the >60s login stagger between any two
-   processes (built into the client), the per-service single-instance guard (advisory
-   lock, T4), a minimal connection count — and no ad-hoc tooling against an account while
-   its service streams, or accept the shared-key risk knowingly. Runbook names keys per
-   account+environment (`demo-key`, `live-key`), listing every process that uses each.
+   processes (built into the client), the single-instance guard (advisory
+   lock, T4 — one a key since the launcher), a minimal connection count — and no ad-hoc tooling against an account while
+   its service streams, or accept the shared-key risk knowingly. A key is named for its
+   user and environment (`platform-demo`, `platform-live`), and its collector is the one process that streams with it.
 4. **Service identity ≠ user data.** Env files carry *service* credentials only. In the
    multi-user era (E8 login), platform users' broker credentials are **data**: entered via
    the UI, stored in Postgres encrypted at the application layer (AES-GCM), with the master
@@ -53,7 +53,7 @@
 | Context | Location | Loader | Notes |
 |---|---|---|---|
 | Local dev | `.env` at repo root (gitignored) | `scripts/run-capture.sh` (`set -a; source`), or direnv `.envrc` | `.env.example` documents names; single-quote values (`$` trap) |
-| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600`; a key's IG credentials in `/etc/tradebench/keys/<key>.env` (E10-T3) | compose `env_file:` (the launcher, from E10-T5) | the service's file holds no IG credential since E10-T3; the streams file `streams.yaml` is config (`0644`), not a secret |
+| Deployed service (T7+) | `/etc/tradebench/<service>.env`, root-owned `0600`; a key's IG credentials in `/etc/tradebench/keys/<key>.env` (E10-T3; the folder `0700` and the files `0600`, owned by the image's user, mounted read-only) | compose `env_file:` for the service's file; the launcher reads each key's file itself and hands it to that key's child alone, never into the container's environment | the service's file holds no IG credential since E10-T3; the streams file `streams.yaml` is config (`0644`), not a secret |
 | CI | **nothing** | — | no broker secrets in CI ever; integration-gated tests don't run there |
 | Multi-user era | encrypted DB columns | app decrypts with env-provided master key | E8; never env files |
 | Optional local upgrade | 1Password | `op run --env-file` injects at launch | same variable names; secrets never on disk |
@@ -70,9 +70,21 @@
   archive's S3-protocol bucket (E1-T6): all five or none; the access key and secret are secrets.
 - ~~`TRADEBENCH_USER`~~ — *retired 2026-12-14 (E10-T3)*: the owner of the rows is the stream's `user` now (D31's
   `platform` the platform tier's); refused if still set.
-- `TRADEBENCH_STREAMS_FILE`, `TRADEBENCH_KEY` — the streams' file and the key this process runs (E10-T3). The stream
-  file holds no secret (an unknown field refuses it); a key's IG credentials are its own env file,
-  `/etc/tradebench/keys/<key>.env`, injected by compose until T5's launcher injects them.
+- `TRADEBENCH_STREAMS_FILE`, `TRADEBENCH_KEY` — the streams' file and the key a collector process runs (E10-T3). The
+  stream file holds no secret (an unknown field refuses it); a key's IG credentials are its own env file,
+  `/etc/tradebench/keys/<key>.env`. On the box `TRADEBENCH_KEY` is never in an env file: the launcher sets it for each
+  child, with the child's instance (`<instance>-<key>`) and its key's credentials; it is set by hand only for a
+  collector run alone (`scripts/run-capture.sh`, from `.env`) or `bin/reload-ticks`.
+- `TRADEBENCH_KEYS_DIR`, `TRADEBENCH_CHILD_COMMAND`, `TRADEBENCH_CHILD_HEAP` — the launcher's own (the keys' folder, the
+  child's command, its heap), set in `deploy/compose.prod.yaml`; never handed to a child.
+- `TRADEBENCH_PING_URL` — the dead-man ping's check (optional): the launcher's on the box, kept from its children; a
+  collector run alone pings it itself.
+- `TRADEBENCH_DB_MIGRATE_USER / PASSWORD` — the owner role Flyway runs as, both or neither (the service itself runs as
+  the DML-only app role).
+- ~~`TRADEBENCH_SINK`~~, ~~`TRADEBENCH_CAPTURE_DIR`~~ — *retired with the jsonl sink*: the collector always
+  writes to the database; refused if still set.
+- `TRADEBENCH_BACKUP_BUCKET`, `TRADEBENCH_BACKUP_PING_URL` and rclone's `RCLONE_CONFIG_R2_*` — the nightly dump's
+  (`deploy/backup.sh`, in the box's `backup.env`), not the collector's: the backup bucket, its own token scoped to it.
 - `TRADEBENCH_*` for all service config (`_DB_URL`, `_DB_PASSWORD`; later `_SMTP_*`,
   `_MASTER_KEY`).
 - Source attribution follows the environment automatically (`ig-stream-demo` /
@@ -88,7 +100,9 @@ IG-demo (e.g. first cautious deploy), and nothing in the platform assumes otherw
 
 **The capture path:** T3–T7 run against IG-demo (the demo account's key). Once deployed
 and stable, prod capture moves to the **live account's key** (capture wants the account
-that will trade — demo data quality differs, playbook §1.5). Since that key is the
+that will trade — demo data quality differs, playbook §1.5). *(As built: production streams
+the live key beside the demo key, each key its own collector process under the launcher and
+its rows under its own environment's source.)* Since that key is the
 account's only one, its reliability is observable cleanly in the service's events/digest
 *provided* human ad-hoc use of the live key stays rare and outside market hours — a
 runbook rule, not a mechanism, until IG offers better.
@@ -96,6 +110,8 @@ runbook rule, not a mechanism, until IG offers better.
 ## Lifecycle
 
 Rotation = edit the env file, restart the service (document per-key steps in the T7
-runbook). Suspected leak = revoke at IG **first**, rotate second. Adding a service = new
+runbook). A key's IG credentials: edit its `keys/<key>.env` and restart the container — a
+running child keeps the credentials it was started with; only a parked key (one IG refused)
+is started again as soon as its file changes. Suspected leak = revoke at IG **first**, rotate second. Adding a service = new
 key at IG, new env file, new runbook line. Moving to a cloud secret store later (SSM etc.)
 is mechanical: it becomes another injector behind the same variable names.

@@ -9,10 +9,11 @@
 > duty:** update this page whenever a deployable, a database, a stream or a bucket is added, or
 > an owner or a role changes.
 >
-> Status: v1, 2026-10-16 — written at E1-T6's design nod. **Built:** `market-data-service`,
-> its database, the docs site. **Ruled, not yet built:** `web/platform`, `control-service` and
-> its database, Redis, the archive bucket, the telemetry export, the dead-man ping. The hosting
-> provider is chosen at E1-T7's provider analysis; nothing here depends on which.
+> Status: v1, 2026-10-16 — written at E1-T6's design nod; its built parts kept current. **Built:**
+> `market-data-service` (a launcher and one collector process a key), its database, Redis (running,
+> unused until E9), the lake and backup buckets, the telemetry export, the dead-man ping, the docs
+> site — on one Hetzner box, the buckets on Cloudflare R2 (E1-T7's provider analysis). **Ruled, not
+> yet built:** `web/platform`, `control-service` and its database, `cloudflared`.
 
 ## 1. Two planes
 
@@ -48,7 +49,7 @@ flowchart LR
         PG[("Postgres\nmarket_data · control")]
     end
     IG["IG Markets\nREST + Lightstreamer"]
-    BKT["Archive bucket\n(S3 protocol)"]
+    BKT["The lake and backup buckets\n(S3 protocol)"]
     GC["Grafana Cloud\nlogs + metrics"]
     HC["healthchecks.io\ndead-man check"]
     A & M --> CFA --> CFD --> FE --> CTL
@@ -64,20 +65,20 @@ flowchart LR
     MDS --> HC
 ```
 
-Everything except the bucket and the three hosted services runs on one rented server in one
-compose stack (D24 R3). The bucket is off the box on purpose: it is the copy that survives the
+Everything except the buckets and the three hosted services runs on one rented server in one
+compose stack (D24 R3). The buckets are off the box on purpose: they are the copy that survives the
 box. Nothing on the server listens to the internet; the tunnel dials out.
 
 ## 3. The deployables
 
 | Deployable | Plane | Built | Runs as | Inbound | Talks to |
 |---|---|---|---|---|---|
-| `market-data-service` | data | ✅ E1 | plain Java `Main`, no Spring (D6, R7) | **none, ever** | IG (REST + stream), Postgres, Redis (reads nudges), `control-service` (fetches jobs), the bucket, Grafana Cloud, healthchecks.io |
+| `market-data-service` | data | ✅ E1 | a launcher and one plain Java `Main` a key, no Spring (D6, R7) | **none, ever** | IG (REST + stream), Postgres, the lake bucket, Grafana Cloud, healthchecks.io; from E9-T8 Redis (reads nudges) and `control-service` (fetches its streams) |
 | `control-service` | control | E9-T2 | Spring Boot | the SPA's JSON API and the internal job endpoint, on the private network only | Postgres, Redis (writes nudges), the bucket (pre-signs links), Grafana Cloud |
 | `web/platform` | control | E9-T2 | static SPA, served behind Access | through the tunnel only | `control-service`'s API |
 | `web/docs` | — | ✅ E2 | static site, public | public | nothing |
 | Postgres | — | ✅ | `postgres:16` | the private network only | — |
-| Redis | — | E1-T7 | `redis` | the private network only | — |
+| Redis | — | ✅ E1-T7 | `redis` | the private network only | — |
 | `cloudflared` | — | E9-T4 | the tunnel daemon | none — it dials out | Cloudflare |
 
 A third service is added only when something needs its own lifecycle. The first candidate is a
@@ -96,7 +97,7 @@ databases, so ownership is enforced by the engine, not by discipline.
 
 | Database | Owner (sole writer) | Holds | Readers |
 |---|---|---|---|
-| `market_data` | `market-data-service` | ticks, `bars_1m`, `bar_gaps`, `service_events`, `capture_status`, `job_runs`, `archives` | `control-service` (read-only — the published data product); later the backtester (read-only, bulk) |
+| `market_data` | `market-data-service` | ticks (the last 14 days; the lake holds the rest), `bars_1m`, `bar_gaps`, `service_events`, `capture_status`, `job_runs`, `archives` | `control-service` (read-only — the published data product); later the backtester (read-only, bulk) |
 | `control` | `control-service` | users, roles, jobs and their versions, settings | nobody else — the collector fetches job definitions over the API (D32) |
 | *(future)* `strategies`, `backtests` | `control-service` until a service splits out | saved strategies, DSL indicators, backtest runs | — |
 
@@ -118,7 +119,8 @@ Consumers are at-least-once and idempotent by key, the house rule.
 
 | Bucket | Writer | Readers | Holds |
 |---|---|---|---|
-| the archive | `market-data-service` | `control-service`, which hands out pre-signed download links; never a public listing | one Parquet file per market per UTC day per kind (ticks, bars), each with a manifest row in `archives`; later the nightly database dump (E1-T7) |
+| the lake | `market-data-service` | `control-service`, which hands out pre-signed download links; never a public listing | one Parquet file per market per UTC day per kind (ticks, bars), at `user=<id>/feed=<feed>/market=<epic>/date=<day>/`, each with a manifest row in `archives` — the tick record past Postgres's 14 days |
+| the backups | the host's `deploy/backup.sh` (a systemd timer), not a service | the operator, for a restore | the nightly dump of every table but the ticks, under `postgres/<database>/daily` and `/weekly`; its own bucket and token, since a dump holds every user's data |
 
 ## 5. Identity, at three levels
 
@@ -152,8 +154,9 @@ saved by Dad"), the user id travels as a field inside the service's own message.
 
 ### Database roles
 
-Three roles per service database, created by the deploy's ops script (E1-T7). Names are
-illustrative until that ticket.
+Three roles per service database, created when the database is first made
+(`deploy/postgres/roles.sql`) — for `market_data`, `market_data_owner`, `market_data_app` and
+`market_data_reader`.
 
 | Role | Can | Held by |
 |---|---|---|
@@ -165,7 +168,8 @@ The schema stays `public`, with `CREATE` revoked from the app and reader roles. 
 safety of a dedicated schema without moving one.
 
 Secrets follow D16: every credential above lives in the service's env file on the box and
-never in the repository. Users' broker credentials are data — encrypted rows, decrypted only
+never in the repository; an IG key's credentials are that key's own file
+(`/etc/tradebench/keys/<key>.env`), which the launcher hands to that key's collector alone. Users' broker credentials are data — encrypted rows, decrypted only
 inside the service that talks to the broker — never env entries.
 
 ## 6. Four flows
@@ -181,25 +185,26 @@ fetches the job from `control-service`'s internal endpoint, and applies it, idem
 `(job id, version)` → what the job then does is written to `market_data`, where the console
 reads it.
 
-**The end of a market's day** (E1-T6). Ten minutes after a market's UTC day ends, the collector's
-job runner finds it has no successful `job_runs` row → it classifies every minute open, closed or
+**The end of a market's day** (E1-T6). Ten minutes after a market's UTC day ends, each key's
+collector finds, for every market the key owed that day, no successful `job_runs` row → it classifies every minute open, closed or
 unknown from IG's own recorded flags and the collector's boots, asks IG's REST history for the
 missing open-or-unknown minutes, writes them under the REST source, and closes each gap row with
-IG's answer → writes the day's two Parquet files to the bucket and a manifest row each → a
-`job_runs` row per phase, clean or failed. The console lists the manifest and hands out links
+IG's answer → writes the day's two Parquet files to the lake and a manifest row each → a
+`job_runs` row per phase, clean or failed. Once a day is past Postgres's 14 days, its ticks are
+deleted only after its archived file is fetched back and its digest and row count agree. The console lists the manifest and hands out links
 (Field Manual chapter 12).
 
 **Watching it.** Domain truth is in the rows the console renders (D25). Operational telemetry
 (logs and metrics) leaves every JVM through the OpenTelemetry agent to Grafana Cloud. The
-collector's heartbeat pings healthchecks.io once a minute, the alarm for the deaths that leave no
-row (D33). Until the console's digest and alerts exist (E9-T5), the evening check is done by
+launcher's heartbeat pings healthchecks.io once a minute while every key's collector is running,
+the alarm for the deaths that leave no row (D33). Until the console's digest and alerts exist (E9-T5), the evening check is done by
 hand (D30; Field Manual chapter 11 §8).
 
 ## 7. Open
 
-- **The hosting provider and the bucket's provider** — E1-T7 opens with an analysis (AWS, GCP,
-  Cloudflare, Hetzner and others). Everything above is provider-neutral: compose on any Linux
-  box, a bucket over the S3 protocol.
+- ~~**The hosting provider and the bucket's provider**~~ — settled at E1-T7: a Hetzner box and
+  Cloudflare R2. Everything above stays provider-neutral: compose on any Linux box, buckets over
+  the S3 protocol.
 - **Where user administration lands** — inside E9's command-plane ticket or its own.
 - **The third service** — a backtest runner when E3/E5 need one; its database and identity follow
   the rules above.

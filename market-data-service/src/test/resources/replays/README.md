@@ -62,4 +62,4 @@ the record cannot say how long the host slept — the clock-divergence mechanism
 `BeltScenariosTest` host-suspend scenarios) and the weekend `CLOSED → open` transition (neither source stored
 the deal flag: the prototype's ticks all read `DEAL`, Tradebench's `ticks` table has no flag column — our
 `MARKET_STATE_CHANGE` events do record the transitions, so a future exporter can join them). The
-`tradebench` branch of the script is written but unexercised until Tradebench's own capture holds an outage.
+`tradebench` branch of the script exported the 2026-10-16 fixtures from Tradebench's own capture.

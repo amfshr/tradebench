@@ -7,7 +7,8 @@
 > the system's shape (new module, new deployable, new boundary, changed dataflow). Rulings
 > trace to `docs/decisions.md`; deep design history to `docs/design/sessions/`.
 >
-> Status: v2, 2026-09-28 — reflects E1-T1..T4 (all merged; live capture → Postgres).
+> Status: v3, 2026-12-31 — the collector as built in `v0.3.1` (the launcher, one collector
+> process a key, the streams file, the daily heal, archive and prune); the control plane is design.
 >
 > **The system level:** [the platform](platform.md) — every deployable, what each owns, and
 > identity at three levels (people, services, database roles).
@@ -28,7 +29,7 @@ flowchart LR
     TB["Tradebench platform\n(this repo)"]
     IG["IG Markets\nREST + Lightstreamer"]
     DB2["Databento\n(platform datasets, E4-era)"]
-    OS["Object storage\n(Parquet archive, R2/B2 — T6)"]
+    OS["Object storage — Cloudflare R2\n(the Parquet lake; the nightly dumps\nin their own backup bucket)"]
     MAIL["Email\n(digest + serious alerts — sent by the\noperator console, E9; D30)"]
     A & R & B --> TB
     TB <--> IG
@@ -46,11 +47,11 @@ schema/API from day one (the platform runs as the `platform` user — the admin-
 ```mermaid
 flowchart TB
     subgraph libs [Library jars — no framework, no deploy of their own]
-        CORE["core\ndomain types + clock SPI\n(event-stream SPI parked to E3)"]
-        IGC["ig-client\nIG REST session/pricing (T2 ✅)\n+ Lightstreamer wrapper (T3)"]
+        CORE["core\ndomain types + clock SPI\n+ the stream contract\n(event-stream SPI parked to E3)"]
+        IGC["ig-client\nIG REST session/pricing\n+ Lightstreamer wrapper"]
     end
     subgraph apps [Deployable apps]
-        MDS["market-data-service\nplain Main, 24/7 cloud (T3–T7)\nthe data plane — D2: ships first; no Spring (D6)"]
+        MDS["market-data-service\na launcher + one plain Main a key, 24/7\nthe data plane — D2: ships first; no Spring (D6)"]
         CTL["control-service\nSpring Boot (E9, D31)\nthe control plane: users · roles · jobs · settings;\nread model over market_data; digest + alerts"]
         FE["web/\nReact/TS apps — docs site live (E2),\nweb/platform: the one platform SPA (D31)"]
     end
@@ -77,13 +78,16 @@ tests, and throwaway CLIs — none should drag Spring in). Reserved module seats
 epics: `indicator-lib`, `strategy-dsl`, `engine`, `execution-oms`, `ig-simulator`,
 `backtester`, `workbench`.
 
-**Runtime posture (T7):** one `docker compose` stack (the collector + `postgres:16` + `redis` +
-`cloudflared` + nightly `pg_dump` → object storage; `control-service` joins at E9) on a small cloud
-box; staging + prod with separate DBs, promoted by release tag; the collector outbound-only (IG, the
-database, the OpenTelemetry export and the dead-man ping — D33); Linux containers only, never Windows.
+**Runtime posture (T7):** one `docker compose` stack (`deploy/compose.prod.yaml`: the collector's
+container — the launcher and one collector process a key — `postgres:16` and `redis`; `cloudflared` and
+`control-service` join at E9) on one Hetzner box; the nightly `pg_dump` is the host's
+(`deploy/backup.sh` on a systemd timer) → the backup bucket. One environment, production — streaming an IG
+demo key and an IG live key side by side — its image built on a release tag and deployed by
+`deploy/deploy.sh`; the collector outbound-only (IG, the database, the OpenTelemetry export and the
+dead-man ping — D33); Linux containers only, never Windows.
 
-**Database topology (D17):** one Postgres *instance* per environment (the repo `compose.yaml`
-manages it — dev today, the same file becomes the T7 stack); one *database* per service
+**Database topology (D17):** one Postgres *instance* per environment (the repo's `compose.yaml` for
+dev; `deploy/compose.prod.yaml` on the box); one *database* per service
 (`market_data` now — cross-database queries are impossible in plain Postgres, so ownership
 is engine-enforced); the `market_data` DB doubles as a **published read-only data product**
 (schema = versioned contract, CI drift gate) for bulk consumers like the backtester, while
@@ -91,7 +95,7 @@ all non-data-product integration goes via events (D4). Writes: owner only, alway
 
 ## 3. Components
 
-### 3.1 `ig-client` (state: T2 merged — session + REST core)
+### 3.1 `ig-client` (state: built — session, REST and streaming)
 
 | Package | Components | Responsibility |
 |---|---|---|
@@ -99,9 +103,9 @@ all non-data-product integration goes via events (D4). Writes: owner only, alway
 | `error` | `IgErrorClass`, `IgErrorClassifier`, `IgErrors`, exceptions | the §1.6 taxonomy: FATAL_CONFIG (stop — lockout risk) vs RETRYABLE (rebuild fixes); session-dead is a **context** handled by the session manager, not an enum value |
 | `http` | `HttpCall`, `HttpResult`, **`HttpTransport`**, `JdkHttpTransport` | **the wire seam** — the app injects the transport and may decorate it (retries, circuit breaker); timeouts injectable, library defaults 10s/30s |
 | `session` | `IgSessionManager`, `LoginRateGate`, `IgSession`, `IgTokens`, `IgAccount` | login → switch → token re-read (§1.1); validate-before-relogin (§1.2); 61s stagger on monotonic clock |
-| `rest` | `IgRestClient`, `RequestPacer`, price/market records | paced REST — a conservative 10/min start, then the budget discovered from `GET /operations/application` v1 (`ApplicationAllowance`, our key only); v3 market details + dealing rules; prices last-N keyed on `snapshotTimeUTC` only, allowance parsed |
+| `rest` | `IgRestClient`, `RequestPacer`, price/market records | paced REST — a conservative 10/min start, then the budget discovered from `GET /operations/application` v1 (`ApplicationAllowance`, our key only); v3 market details + dealing rules; prices last-N and dated minute ranges (the heal's), keyed on `snapshotTimeUTC` only, an empty candle reported apart (`EmptyCandle`), allowance parsed |
 | `time` | `Sleeper` | injectable sleep seam; monotonic time enters as `LongSupplier` |
-| `stream` | **`StreamTransport`**, `LightstreamerTransport`, `IgStreamClient`, `IgStreamSession`, `StreamParsers`, DTOs | the stream seam (simulator seed) + LS impl; subscribePrice/subscribeChart1m as separate capabilities (pairing is service policy); pure never-throw parsers, sealed-only candles, malformed counted |
+| `stream` | **`StreamTransport`**, `LightstreamerTransport`, `IgStreamClient`, `IgStreamSession`, `StreamParsers`, DTOs | the stream seam (simulator seed) + LS impl; subscribePrice/subscribeChart1m as separate capabilities (pairing is service policy), unsubscribe for a market removed in place; pure never-throw parsers, sealed-only candles, malformed counted |
 
 **Resilience split (settled with Alex, 2026-09-27):** *IG-semantic mechanism* lives in this
 library (pacing, login stagger, taxonomy, dead-socket retry-once later) because every caller
@@ -109,11 +113,13 @@ needs it to stay inside IG's rules; *policy* (backoff ladders, retry ceilings, c
 breaking) lives in the consuming service — T5's supervisor is the domain-tuned circuit
 breaker, and generic breakers compose as `HttpTransport` decorators without library changes.
 
-### 3.2 `core` (state: domain + time SPI live; event-stream SPI parked to E3)
+### 3.2 `core` (state: domain, time SPI and the stream contract live; event-stream SPI parked to E3)
 
 Live: `core.domain` — sealed `MarketEvent` (`Tick` | `Bar1m`), bid+ask OHLC with the
 per-field `mid()` (D15d), `dataTime` = causality stamp (D38); `core.time` — Clock SPI
-(monotonic + wall, injectable) + `SystemClock`. Parked (Alex, 2026-09-28): the
+(monotonic + wall, injectable) + `SystemClock`; `core.streams` — the stream contract
+(`MarketStream`, `StreamCatalog`, `KeyAssignment`): what a stream is and the rules every stream
+keeps, shared by whoever saves streams and whoever runs them. Parked (Alex, 2026-09-28): the
 event-stream SPI — designed at the E3 engine session against
 `docs/inherited/ideas/event-source-and-clock-model.md` §8 (pull vs push, tick/bar
 tie-break, seek/stepBack, forming bars, series-store interplay); T3's push placeholder had
@@ -126,7 +132,7 @@ defined once, identically live and in replay (idea doc §7 parity — E3-era); *
 by-time series store (Layer 1, `step ≡ seek`); *transport* splits by criticality (bars
 unbounded and sacred, ticks shed-oldest and counted — `ingest.Buffers`, live today).
 
-### 3.3 `market-data-service` (state: capture live; app/ingest/store shape per Alex's 2026-09-28 restructure)
+### 3.3 `market-data-service` (state: live in production, one collector process a key under the launcher)
 
 The pipeline (T3→T6), with the **anti-corruption boundary** at its entry: an adapter maps
 IG-shaped DTOs to `core` domain types, stamping **user + source** exactly once — nothing
@@ -141,19 +147,27 @@ flowchart LR
     end
     Q --> CONS["Consumer thread\nIG DTO → domain Bar/Tick\n+ user + source stamp"]
     CONS --> W["Writer\nbatch upserts, idempotent by key,\nack-after-apply"]
-    W --> PG[(Postgres)]
+    W --> PG[(Postgres\n14 days of ticks)]
     SUP["Supervisor + watchdog (T5)\nreconnect ladder, staleness,\ngap rows"] -.-> LS
-    HEAL["EOD job (T6, D6 amended)\nheal → Parquet archive\n+ an audited job_runs row"] --> PG
+    HEAL["Daily jobs (T6, D6 amended)\nheal → Parquet archive → prune\n+ an audited job_runs row"] --> PG
     HEAL --> OS["Object storage"]
     PG -.-> CONSOLE["Operator console (E9, D30)\nreads capture_status, bar_gaps, job_runs;\nsends the digest + alerts (absence = alarm, P9)"]
 ```
 
-Startup takes the single-instance **advisory lock** before any IG contact (no persistence ⇒
+Startup takes the key's single-instance **advisory lock** before any IG contact (no persistence ⇒
 do not run). The DB is downstream of decisions, never upstream (golden rule 4).
+
+In the container the **launcher** (`app.LauncherMain`, `launcher.Launcher`) runs this pipeline once
+a key: one collector process for each key the streams file names, each given only its own key's
+credentials file and the instance `<box instance>-<key>`, a crashed child restarted on a back-off (5 s
+doubling to 5 minutes), a key IG refuses parked rather than retried. A key's markets change in place:
+each process re-reads its streams every 30 s and `streams.StreamReconciler` hands the difference to the
+supervisor, which subscribes an added market and unsubscribes a removed one on the live connection; an
+owner or environment changed is the launcher's restart.
 
 ### 3.4 The app's trajectory — from capture runner to the stream-jobs service
 
-The env-configured runner is deliberately the **degenerate single-job case** of the PRD
+The streams-file-configured collector is deliberately the **degenerate case** of the PRD
 §5.1 product: users will configure *stream jobs* (provider · account · market · window ·
 desired timeframes), view and manage them over REST, and consume the data live and in
 backtests. Each element already has its seat:
@@ -163,14 +177,14 @@ backtests. Each element already has its seat:
 | `provider: ig` (later Databento) | the seam story — nothing above `StreamTransport`/`HttpTransport` knows IG; a second provider is a second adapter family writing to the same schema under its own `source` |
 | `account` | per-user broker credentials are *data* (D16 §4: encrypted rows, E8) — a job references a credential id, never embeds one |
 | `market`, `timeframes: [ticks, 1m, 10m]` | capture stays atoms (ticks + 1m, D15); a job's timeframe list records **desired outputs** — higher TFs derive from healed 1m, never stream separately |
-| `start/end time` | playbook §4.4 windows (market properties + job windows) — in-service windows are T5/T7-era plan |
-| jobs CRUD + status over REST | `control-service` owns the jobs table in the `control` database and the REST surface (D31); the collector learns by **notify, then fetch** (D32): a nudge on Redis Streams, the definition fetched from the control service's internal endpoint, applied idempotently by `(job id, version)` — "read env" in `app.Main` becomes "fetch the job set"; the composition root spawns N assemblies onto the *same* ingest→store pipeline |
-| multi-user attribution | physically present on every row since V1 (`user_id`, `source_id`) — jobs supply real values where the runner writes `platform` (D31) |
+| `start/end time` | playbook §4.4 windows (market properties + job windows) — not built: every market streams around the clock and IG's deal flag says when it is open |
+| jobs CRUD + status over REST | `control-service` owns the jobs table in the `control` database and the REST surface (D31); the collector learns by **notify, then fetch** (D32): a nudge on Redis Streams, the definition fetched from the control service's internal endpoint, applied idempotently by `(job id, version)` — the streams file behind `streams.StreamSource` becomes "fetch the key's streams", and the reconcile that applies them in place stays; the launcher already runs one process a key |
+| multi-user attribution | physically present on every row since V1 (`user_id`, `source_id`) — each stream names its owner (`platform` today, D31) |
 | serving live + backtests | D17: `market_data` is the published read product; D4 events when the first live consumer arrives |
 
 Nothing in E1's build closes a door on this; the door-openers (dimensions from V1,
 capability-split subscriptions, provider seams, composition-root `Main`, `CaptureAssembly`
-as the one-job unit) were chosen for it. The jobs model + REST surface is E9's command-plane
+as one key's unit, the `StreamSource` seam) were chosen for it. The jobs model + REST surface is E9's command-plane
 ticket (D32; backlog B1's control half); the collector never gets Spring (D6 amended) — this
 section exists so the trajectory stays in view.
 
@@ -190,7 +204,7 @@ by design. Distribution starts *after* durability, in three consumer shapes (§3
    ack-after-apply chain are untouched. **Persist-then-publish is the invariant**: the
    stream must never advertise an event the database could lose in a crash. Publishing is
    at-least-once; consumers are idempotent by key (already platform doctrine). Cost: a
-   consumer's latency includes the pump's write cadence (ticks batch at 500/flush) — fine
+   consumer's latency includes the pump's write cadence (ticks batch at 500 a flush) — fine
    for charts and analytics; if a consumer ever needs sub-batch latency, that is a new
    requirement to rule on, not a silent tee-relocation.
 3. **Continuous backtest / catch-up ("follow")** — replay-then-tail: bulk-read the DB to a
@@ -230,23 +244,28 @@ rapid re-logins). Fatal-config errors stop immediately — no retry storms into 
 ### 4.2 Failure & recovery ladder (T5 target, playbook §3)
 
 Transient blips → Lightstreamer auto-reconnect (observed only) → supervisor rebuild with
-backoff (`1.0·2^(n-1)` ±50% jitter, cap 60s, floor 5s, 10-failure clean stop) →
+backoff (`1.0·2^(n-1)` ±50% jitter, cap 60s, floor 5s; give-up once ten rebuilds connected and
+none streamed, or failures outlast a 10-minute budget — `FEED_DEAD` and an exit the launcher restarts) →
 stuck-substate escalation (WILL-RETRY 120s / TRYING-RECOVERY 300s, monotonic clock) →
 staleness watchdog (tick-silent 90s; bar-silent-while-ticks-flow 210s; market state from the
-stream's `DLG_FLAG`, no calendar) → witness-rule quarantine when multi-market. All pure
+stream's `DLG_FLAG`, no calendar) → witness-rule quarantine when multi-market (a quarantined
+market retried after an hour, doubling to a day). All pure
 logic on injectable clocks returning *values* the service executes.
 
 ### 4.3 Daily completeness cycle (E1-T6, D6 amended)
 
-A plain scheduled executor in the collector's own process (no Spring), waking every five minutes:
-each market's UTC day is due ten minutes after it ends. **Heal**: every minute is classified open,
+A plain scheduled executor in each key's collector process (no Spring), waking every five minutes:
+each market's UTC day — every market the key owed that day, read from the record — is due ten minutes
+after it ends. **Heal**: every minute is classified open,
 closed or unknown from IG's own recorded flags and the collector's boots (no hand-kept calendar —
 D25 amended); the missing open-or-unknown minutes are asked of IG's REST history by gap-sized dated
 requests (read in the account's zone, every candle checked against the UTC window), written under
 the environment's REST source (P8), and each gap row closed `healed`, `tickless_at_source` or
 `closed_at_source` (ticks are stream-only, never "healed"). **Archive**: the day as two Parquet files
-in an S3-protocol bucket, a manifest row in `archives` each. An audited `job_runs` row per phase per
-attempt, clean or not. Field Manual chapter 12. **No email from
+in an S3-protocol bucket at `user=<id>/feed=<feed>/market=<epic>/date=<day>/`, a manifest row in
+`archives` each with its digest and row count. **Prune**: Postgres keeps 14 days of ticks; a day past
+that has its ticks deleted only once its archived file is fetched back and its digest and count agree.
+An audited `job_runs` row per phase per attempt, clean or not. Field Manual chapter 12. **No email from
 this service** (D30, 2026-10-11): the digest and every alert are the operator console's (E9), read
 from `job_runs`, `capture_status` and `bar_gaps` — the digest's content proves the collector lived,
 its own absence alarms the reporter (P9). Until E9 is deployed, the row and the heartbeat are

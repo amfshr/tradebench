@@ -10,36 +10,15 @@ risk management and analytics. **Backtest-first, live-last**; the product thesis
 the loop between idea and verdict*. Owner/admin: Alex (SWE); future users: his brother and Dad
 (a returning strategy author whose models must slot in as data, never as platform code).
 
-**Status: building.** Requirements complete; the DSL's core semantics are ruled (D7–D9,
-design session 2026-09-27); the AI operating framework (E0) is in place. Epic 1 (the 24/7
-collection service) is complete (2026-10-31) — T1–T16 done (foundations, IG client,
-streaming, Postgres persistence, a sink that holds through database blips, the resilience belt
-hardened through every finding of its independent review, proven against real captured outages on
-a replay rig in acceptance mode and re-reviewed as a whole, the `platform` user, and the daily heal
-and Parquet archive, the first live weekend's fixes, and the deploy — production on IG demo since 2026-10-18 on a Hetzner box, archiving to R2, and the shadow-diff week: Tradebench is the primary capture, the Python prototype retired, D36; and the collector's metrics and Grafana dashboards, `v0.2.0` deployed 2026-10-31). E0 (the AI
-operating framework) is complete too (2026-11-22: G1 enforced by machine, the contract reviewed, D38), and the
-one-month review ruled D39–D40 (dumps leave the ticks to Parquet; NASDAQ next; per-second derived from ticks). E1 closed again
-2026-12-13 with **T17** (tick-free dumps and a restore drilled on production, counters at zero, `v0.2.1` live).
-The multi-key design session the same day (D41–D42) gave **E10, multi-key
-collection**: one process per IG key under a launcher, markets changed in place, jobs from a file now and
-`control-service` later. **E10-T1** (PR #36: IG's empty candle no longer fails a heal; malformed updates recorded as events),
-**E10-T2** (PR #37: NASDAQ beside the DAX on one key; a quarantined market stops observing, B17) and **E10-T3** (PR #38:
-what a key streams comes from `streams.yaml` behind `StreamSource`; the shared stream contract lives in `core.streams` —
-`MarketStream`, `StreamCatalog`, `KeyAssignment`) are done and live in `v0.2.4` (deployed 2026-12-15). The tick store is
-ruled D43 (Parquet in object storage is the record; DuckDB reads it). **E10-T9** (PR #39, #40: the lake in its own
-bucket, `user=<id>/feed=<feed>/market=<epic>/date=<day>/`; the dumps in a backup bucket under `postgres/<database>/`)
-is done and live in `v0.2.5` (deployed and the archive moved 2026-12-19). **E10-T10** (PR #41, D44: `Main` split into
-`CollectorConfig`, `ApiKeyCapture`, `Workers`, `ConsoleLog`; the jsonl sink retired) is merged as `v0.2.6`, deployed midweek
-after Monday 2026-12-21's archive check. **E10-T4** — live market add and remove, quarantine re-admission, B14, B34; the heal's *owed* apart from *observed* — is
-done (PR #42, merged 2026-12-21; ships in `v0.3.0`), and **D45** sets the control-plane pattern (control-service owns desired state; each service is
-nudged, fetches its slice and reconciles; market data read directly); the rest
-of E10 (T4–T7) ships as one release, `v0.3.0` (T8). **E10-T5** — the launcher: one collector process a key, a crash back-off, each child its own key's credentials
-alone (nod R1–R11); a key IG refuses parked, not retried on the back-off (B48) — is done (PR #43, merged 2026-12-22; ships in `v0.3.0`).
-**E10-T6** — per-key observability: a `key` label on every collector series, the launcher's health as metrics, three
-Grafana dashboards (overview, lookup, operations) — is done (PR #44, merged 2026-12-23; ships in `v0.3.0`). **E10-T7** — 14 days of
-ticks in Postgres, a day past the window pruned only once its archived file is read back (D46); the archive streamed — is
-done (PR #45, merged 2026-12-26; ships in `v0.3.0`). **E10-T8** — `v0.3.0` — started 2026-12-26, its nod ruled: straight from `v0.2.5`, the IG live
-key beside the demo key, deployed Sunday 2026-12-27 (`docs/operations/2026-12-27-v0.3.0-deploy.md`). After a week's watch: B46.
+**Status: building.** Requirements complete; the DSL's core semantics are ruled (D7–D9). **E0** (the AI operating
+framework, D38) and **E1** (the 24/7 collection service — streaming, Postgres, the resilience belt, the daily heal and Parquet
+archive, the deploy, metrics and dashboards) are complete. **E10, multi-key collection** (D41–D46), is closing: `v0.3.1` has been live on
+the production box since 2026-12-30 — a launcher runs one collector process per IG key (the demo key and Alex's live key),
+each key's markets read from `/etc/tradebench/streams/streams.yaml` and changed in place, 14 days of ticks in Postgres with
+older days only in the Parquet lake (D43), per-key metrics and three Grafana dashboards. Its last steps — T8's live checks and
+T11, the docs made true (D47) — are on the board. Next: **E11** (the readable collector — the refactor) and **E12** (the docs
+overhaul), then `control-service` (E9, D45's control-plane pattern). The board holds the history; this paragraph only the
+state.
 
 ## Read-first order
 

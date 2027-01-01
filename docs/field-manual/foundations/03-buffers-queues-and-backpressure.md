@@ -41,7 +41,7 @@ does each stream cost to lose?*
 ## Our code path
 
 `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/ingest/Buffers.java` —
-one class, three queues, four counters. It *implements* `StreamEvents`, so it plugs straight
+one class, four queues, four counters. It *implements* `StreamEvents`, so it plugs straight
 in as the stream's consumer:
 
 | Lane | Structure | Policy |
@@ -49,6 +49,7 @@ in as the stream's consumer:
 | bars | `LinkedBlockingQueue<Bar1m>` (unbounded) | never dropped; removed only after the store accepts (`peekBarNow`/`removeBarNow`) |
 | ticks | `ArrayBlockingQueue<Tick>` (`DEFAULT_TICK_CAPACITY = 100_000`) | shed-oldest: `while (!offer) { poll → droppedTicks++ }` |
 | state changes | `ConcurrentLinkedQueue<StateChange>` (unbounded) | never dropped; rare by construction; same `peek`/`remove` ack discipline as bars |
+| malformed updates | `ArrayBlockingQueue<Malformed>` (`MALFORMED_CAPACITY = 1_000`) | past the bound only counted; polled by the pump into `malformed_update` events |
 
 The shed-oldest loop is worth reading twice: `offer` fails only when full, so we `poll` one
 victim (counting it) and retry. Between our poll and our offer *the pump may also have
@@ -56,7 +57,8 @@ polled* — that's why it's a loop, not an if, and why the count increments only
 victim actually existed. No lock, no blocking, correct under the race.
 
 Capacity arithmetic: at full DAX rate (~20 ticks/s) 100k ticks is **~83 minutes** of buffer
-(playbook §2.4) — a consumer stall long enough to shed is already a T5 incident, not a blip.
+(playbook §2.4) — a consumer stall long enough to shed is already a T5 incident, not a blip. One
+tick queue serves all of a key's markets, so each market added on the key shortens that window.
 
 **State changes and the first-flag rule** (`Buffers.onTick`): every tick carries `DLG_FLAG`
 (market state — `DEAL`, `CLOSED`, `EDIT`, …), but storing it per tick would be noise, and
@@ -82,10 +84,10 @@ visible in the method names.
 (`CaptureAssembly.summary`, printed by `ApiKeyCapture`'s heartbeat loop):
 
 ```
-ticks=22415 bars=141 written=22556 dropped=0 malformed=0
+ticks=22415 bars=141 written=22556 dropped=0 malformed=0 sinkFailures=0 obsFailures=0 eventsQueued=0 eventWriteFailures=0 statusFailures=0
 ```
 
-`ticks=`/`bars=` count *arrivals* (callback-side); `written=` is **sink-side truth** — events
+`ticks=`/`bars=` count what arrived on the callback side (`ticks=` only the ticks that are news — see the scars below); `written=` is **sink-side truth** — events
 the store actually accepted. The gap between them is the pipeline's in-flight/lost window,
 and `dropped=`/`malformed=` name the losses (a malformed update is also queued — bounded, 1,000 —
 for the pump to write as a `malformed_update` event, so what IG sent survives the count). A heartbeat that reported enqueues as if they

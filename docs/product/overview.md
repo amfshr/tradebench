@@ -60,8 +60,8 @@ P1…P10.
 5. **The DSL is the ceiling** — the language's power bounds the product's power; power beats
    hand-holding.
 6. **Implement the superset** — build the general mechanism; the simple case falls out as a
-   degenerate configuration (the current env-configured capture runner *is* the degenerate
-   single-stream-job case of the future jobs product).
+   degenerate configuration (the collector's hand-edited streams file *is* the degenerate case
+   of the future stream-jobs product).
 7. **Decoupling is a means** — deployable-artifact boundaries where they pay (the collection
    service stands alone); no microservice cosplay.
 8. **Data collected forever, source-attributed always.**
@@ -106,7 +106,8 @@ Phase 1 is a **thin end-to-end spine** (PRD §11): every pillar touched shallowl
 real — and its first vertebra is deliberately the data-collection service, cloud-deployed and
 streaming 24/7, so that capture is already weeks deep by the time the first backtest runs.
 
-What exists now (Epic 1, tickets T1–T5 merged):
+What exists now — the collection service, in production since 2026-10-18 and the primary
+capture since the shadow-diff week against the Python prototype:
 
 - **`ig-client`** — a deliberately dumb IG broker library: session management with correct
   login pacing, typed REST (markets, prices, allowances) with exact decimal handling, and
@@ -114,24 +115,38 @@ What exists now (Epic 1, tickets T1–T5 merged):
 - **`market-data-service`** — the capture pipeline: dual subscriptions per market (ticks for
   precision + broker-sealed 1-minute bars as the healable backbone), criticality-split
   queues, a single pump writing through an ack-after-apply chain into Postgres, under a
-  single-instance advisory lock. Real DAX data flows through it today.
+  single-instance advisory lock per key. Production streams two IG keys, a demo key and a
+  live key.
+- **Multi-key collection** — a launcher runs one collector process per IG API key named in the
+  streams file, hands each only its own key's credentials, restarts a crashed one on a back-off
+  and parks a key IG refuses rather than retrying it. A key's markets are added and removed in
+  place, without a restart or a lost tick, when its streams change.
 - **The database as a product** — `market_data` is not private state; it is the platform's
   published read surface (D17), with user and source stamped on every row and its schema
   pinned by a CI drift gate.
 - **The resilience belt** (T5) — a staleness watchdog that trusts data freshness over
   connection status, reconnect classification (did we lose data or not?), backoff with a floor
-  and a ten-minute recovery budget, quarantine judgment for multi-market blast radius, gap
-  detection whose test fixture is a real captured outage, and a heartbeat that publishes each
-  market's capture status for the console.
+  and a ten-minute recovery budget, quarantine judgment for multi-market blast radius (a
+  quarantined market retried on its own), gap detection whose test fixture is a real captured
+  outage, and a heartbeat that publishes each market's capture status for the console.
 - **A sink that holds** (T9) — a database blip no longer costs data: bars stay queued, the tick
   batch is held in the store, the pump backs off and reconnects, and capture resumes with nothing
   lost; only a failure that is not weather stops the process. Proven with a 152-second outage
   drill on the dev database.
+- **The daily heal and archive** — each night the heal fills the minutes a key owed but has no
+  bar for from IG's REST history; the archive writes each market-day's ticks and bars as Parquet
+  to a lake in object storage (`user=…/feed=…/market=…/date=…/`), the ticks' lasting record, read
+  with DuckDB. Postgres keeps the last 14 days of ticks, pruning an older day only once its
+  archived file has been read back and checked. A nightly dump of everything but the ticks goes
+  to a separate backup bucket; a restore — the dump, then the ticks reloaded from the lake — has
+  been drilled on production.
+- **Watching it** — metrics and logs to Grafana Cloud, every series labelled by user, source and
+  key, three dashboards kept as code; a dead-man ping to healthchecks.io that falls silent when
+  any key's collector is not running.
 
-Next along the spine: the daily heal → Parquet archive → digest email cycle (T6), cloud
-deploy (T7), and a week-long shadow-diff against the Python prototype as the epic's
-acceptance (T8). Then: a basic chart over stored data, DSL v0, backtest runner v0, and one
-real verdict on one real strategy.
+Next along the spine: the platform app and `control-service` — the operator console, with the
+streams served rather than hand-edited, and the daily digest email — then a basic chart over
+stored data, DSL v0, backtest runner v0, and one real verdict on one real strategy.
 
 ## What Tradebench is not
 

@@ -91,14 +91,20 @@ archives (
 `job_runs` gained its dimensions at E1-T6 (V5: `user_id`, `source_id`, `instrument_id`, `covers_date`,
 and a `status` check — `succeeded` | `failed`): one row per phase per market-day attempt; its absence is
 the alarm (D6). `archives` as built (V4) also carries `user_id` and `source_id`, and holds one object per
-market-day per kind.
+market-day per kind — `kind` is `parquet_ticks_day` | `parquet_bars_day` | `pg_dump`, `object_key` unique — and
+`row_count` (V7), the rows the object holds: a re-archive that would replace a ticks file with a smaller one is
+refused, and the prune deletes a day's ticks past the 14-day window only once the file read back matches its digest
+and count. The nightly dump is not a manifest row: it goes to its own backup bucket from the host's
+`deploy/backup.sh`, so no `pg_dump` row is written. Each key is one collector process with its own `instance`
+(`<box instance>-<key>`), writing under its environment's sources, so `capture_status` and `job_runs` hold a row set
+per key.
 
 ### The `event_type` vocabulary (the Java enum → text)
 
 | category | event_types |
 |---|---|
 | lifecycle | `service_start` (its detail lists the boot's markets — E10-T4) · `service_stop` · `config_loaded` · `window_open` · `window_close` · `market_added` · `market_removed` · `streams_refused` |
-| resilience | `reconnect` · `stuck_substate_escalated` · `connection_dead` · `session_refreshed` · `transport_downgraded` · `unsubscribe_refused` |
+| resilience | `reconnect` · `stuck_substate_escalated` · `connection_dead` · `session_refreshed` · `transport_downgraded` · `unsubscribe_refused` · `connection_status` (every raw Lightstreamer status transition) |
 | data_liveness | `watchdog_stale` · `watchdog_recovered` · `market_quarantined` · `market_released` · `subscription_rejected` · `market_state_change` · `host_suspend` · `feed_dead` |
 | data_quality | `bar_gap` · `bucket_void` · `oracle_mismatch` · `malformed_update` |
 | heal | `daily_heal` · `backfill` · `parquet_archived` · `pg_dump` · `digest_sent` · `digest_suppressed` |
@@ -111,14 +117,16 @@ The monotonic-vs-wall discriminator is a watchdog *input*, not a column: it prod
 ## Metrics + the Grafana/DIY split (R3)
 
 *As built (E1-T16, 2026-10-30):* the collector records through the OpenTelemetry API alone (no
-Micrometer, no Actuator — D33's agent bridges it), as `tradebench.<area>.<thing>` with `user` and
-`source` on every series and `market` where there is one; the app's name and `instance` are resource
-labels the agent adds. The set — capture counts (`tradebench.capture.ticks`, `.bars`, `.ticks.dropped`,
+Micrometer, no Actuator — D33's agent bridges it), as `tradebench.<area>.<thing>` with `user`,
+`source` and `key` on every series and `market` where there is one; the app's name and `instance` are resource
+labels the agent adds, and a child's `tradebench.key` resource attribute reaches Loki as `tradebench_key`. The set — capture counts (`tradebench.capture.ticks`, `.bars`, `.ticks.dropped`,
 `.updates.malformed`), ages and the queue (`.tick.age`, `.bar.age`, `.queue.pending`), the tick-gap
 histogram (`.tick.gap`), `tradebench.events` by type and severity, `tradebench.gap.minutes` by origin,
 `tradebench.store.write.duration`, the jobs (`tradebench.jobs.runs`, `.duration`) and the heal
-(`tradebench.heal.minutes`, `.points_spent`, `tradebench.ig.allowance.remaining`) — is pinned by
-name, unit and kind in `CollectorMetricsTest`, which is the contract `deploy/grafana/` reads. JVM,
+(`tradebench.heal.minutes`, `.points_spent`, `tradebench.ig.allowance.remaining`) — and the launcher's
+(`tradebench.launcher.children` by key and state, `tradebench.launcher.restarts` by key) are pinned by
+name, unit and kind in `CollectorMetricsTest`, `JobMetricsTest` and `LauncherMetricsTest`, the contract
+`deploy/grafana/`'s three dashboards (overview, lookup, operations) read — `DashboardsTest` checks them against it. JVM,
 pool and HTTP metrics are the agent's own. Grafana is for trends, not alarms (R3); the logs follow
 D37's convention.
 
@@ -128,15 +136,16 @@ D37's convention.
   JVM through the OpenTelemetry Java agent over OTLP to Grafana Cloud's free tier, wired at E1-T7;
   the admin area links out to Grafana. (Supersedes "Prometheus/Grafana additive, later".)
 - **healthchecks.io (v1, D33):** the dead-man ping — one outbound GET per heartbeat from the
-  collector — the serious-tier "box down" for the deaths that leave no row.
+  launcher, sent only while every key the streams name has its collector running — the serious-tier
+  "box down" for the deaths that leave no row.
 
 ## Scheduling — the three clocks (R4)
 
 | Clock | Governs | Where |
 |---|---|---|
-| **Stream window** (per-market config, venue-local) | subscribe/unsubscribe — not process lifecycle (host 24/7, the prototype's D37) | collector config; DAX default **generous** (~06:00–22:00 venue-local, warm-up + post-close) |
+| **Stream window** (per-market config, venue-local) | subscribe/unsubscribe — not process lifecycle (host 24/7, the prototype's D37) | collector config; DAX default **generous** (~06:00–22:00 venue-local, warm-up + post-close) — *not built: the streams carry no window and every market streams around the clock* |
 | **`DLG_FLAG` watchdog** (from stream) | whether silence *alarms*; self-suppresses weekends/holidays (D25/D25-triage) | T5 `StalenessWatchdog` |
-| **Expected calendar** — *as built (E1-T6): IG's recorded deal flags, no table* | classifies **gap vs closure**: a missing bar inside a `DEAL` span is a gap, under any other flag it is not, an unobserved window is unknown | `service_events` `market_state_change` + `service_start` rows (Field Manual ch. 12) |
+| **Expected calendar** — *as built (E1-T6): IG's recorded deal flags, no table* | classifies **gap vs closure**: a missing bar inside a `DEAL` span is a gap, under any other flag it is not, an unobserved window is unknown | `service_events` `market_state_change` + `service_start` rows (Field Manual ch. 12); what a key owed, from its boots' markets and its `market_added` / `market_removed` rows, and what was quarantined (`market_quarantined` / `market_released`) |
 
 A tight 06:00–17:00 window on an always-on box buys ~nothing (a closed DAX just sends
 `DLG_FLAG=CLOSED`, no ticks) while risking clipped data — so the window is generous and the
@@ -144,7 +153,7 @@ A tight 06:00–17:00 window on an always-on box buys ~nothing (a closed DAX jus
 
 ## Read-model SQL (per console view)
 
-- **Health:** `capture_status` for the instance + `now() - updated_at_utc` freshness + open-gap
+- **Health:** `capture_status` for the instance (one a key) + `now() - updated_at_utc` freshness + open-gap
   counts per market. Stale = `now() − updated_at_utc` > 2–3 × the collector's heartbeat
   (`CaptureAssembly.HEARTBEAT`, 60s) → **box down**; a fresh row with a stale `last_tick_at_utc` while
   `market_state` is open, or `stream_state ≠ connected_streaming`, → **feed dead** (ruled

@@ -1,7 +1,7 @@
 # Chapter 12 — The daily heal and archive
 
-The stream is the collector's main job; this is its second. Every day, for every market, the
-collector looks back at what it recorded, fills the 1-minute bars it missed from IG's REST history,
+The stream is the collector's main job; this is its second. Every day, for every market its key
+owed, each key's collector looks back at what it recorded, fills the 1-minute bars it missed from IG's REST history,
 and writes the day off the box as two Parquet files. This chapter is how that works, what it
 decides, and how to read what it did. Everything here is true of the code as built in E1-T6, with the prune and the
 archive's streaming and guards from E10-T7.
@@ -15,9 +15,9 @@ survives the server, and a backtest-ready file that needs no database to read. *
 deletes a market-day's ticks from Postgres once the day is older than 14 days and its archived
 file has been read back and checked (§6a): the lake is the tick record (D43, D46).
 
-All three run on one plain scheduled executor inside the collector's own process, the `capture-jobs`
-thread (`jobs.DailyJobs`, `jobs.JobsRunner`). There is no Spring and no extra process (D6 amended
-2026-10-15). Every attempt of every phase writes one `job_runs` row, clean or failed: the row's
+All three run on one plain scheduled executor inside each key's collector process, the `capture-jobs`
+thread (`jobs.DailyJobs`, `jobs.JobsRunner`), over that key's own rows only. There is no Spring and no
+extra process (D6 amended 2026-10-15). Every attempt of every phase writes one `job_runs` row, clean or failed: the row's
 absence is the alarm.
 
 ## 2. When a day is due
@@ -55,8 +55,8 @@ states (`heal.DaySpans`):
 - **Unknown** — the collector was not observing the whole minute, or IG had not yet said anything.
   The heal asks IG, whose candles answer whether the market was open.
 
-**When was the collector observing?** Only while it was *streaming*. Within each run of the process
-— from its boot (`service_start`) to its last sign of life before the next boot, the latest tick or
+**When was the collector observing?** Only while it was *streaming*. Within each run of the key's
+process — from its boot (`service_start`) to its last sign of life before the next boot, the latest tick or
 event row — the windows are the spans a recorded `connection_status` says streaming (D27's one rule).
 A run starts not streaming, so the handshake after a boot is not observing; a stream outage inside
 one run is not observing either, which matters at a reopen: if the stream drops under `CLOSED` at
@@ -79,14 +79,16 @@ changes what the key *owes*, not what it observed: an unobserved minute is one t
 so if a removal merely ended observation the heal would buy a removed market's rest-of-day, every
 day of the look-back. A market is owed from a boot whose `service_start` row lists it, or from its
 `market_added` row, to its `market_removed` row or a boot that leaves it out — through a downtime
-too, which the heal is for. The heal never asks for a minute the key did not owe; a removed
+too, which the heal is for. These rows are read from the key's own instance (`<box>-<key>`); before
+its first, the market is owed from the key's first tick or bar of it — history recorded under an
+earlier instance name. The heal never asks for a minute the key did not owe; a removed
 market's partial last minute is not wholly owed, so it is never asked either. The daily jobs work,
 for each day, exactly the markets owed at some point of it (`PostgresHealStore.on`, `MarketsOwed`):
 the record says so, not a memory, so a removed market's last day is healed and archived whatever
 restart came between.
 
-**Two guards keep the allowance safe.** Minutes before the collector's first-ever record are out of
-scope: the platform never claimed to have captured them, and backfilling history is a different
+**Two guards keep the allowance safe.** Minutes before the key's first record of the market — its
+first streamed tick or bar — are out of scope: the platform never claimed to have captured them, and backfilling history is a different
 job (backlog B9). And closed minutes are never asked for, so IG's own closures cost nothing.
 
 Holidays need no list: IG never flags them `DEAL`.
@@ -179,7 +181,7 @@ Files are Zstandard-compressed. They are written through an in-memory DuckDB, be
 Java Parquet library needs Hadoop at runtime; DuckDB also reads a folder of daily files as one
 table, which is how a backtest will read them.
 
-The files go into the bucket at `user=<id>/feed=<feed>/market=<epic>/date=<day>/ticks.parquet` (and
+The files go into the lake bucket (`TRADEBENCH_ARCHIVE_BUCKET`; the database dumps keep a backup bucket of their own) at `user=<id>/feed=<feed>/market=<epic>/date=<day>/ticks.parquet` (and
 `bars_1m.parquet`) — the lake layout (E10-T9, D43). The names are Hive-style, so DuckDB reads the user, feed, market
 and date from the path (`read_parquet('…/*/*/*/*/ticks.parquet', hive_partitioning = true)`). The user is the
 immutable id, never the name. The feed is the capture that wrote the files (`ig-demo`, `ig-live`) — not the rows'
@@ -201,13 +203,14 @@ lake's file stays.
 
 **Switching it on:** the archive runs only when all five `TRADEBENCH_ARCHIVE_*` variables are set
 (endpoint, region, bucket, access key, secret). With none, the daily job heals only and says so at
-boot. With some, the collector refuses to start: half a bucket configuration is a mistake. The
-bucket's provider is chosen at E1-T7; the code speaks the S3 protocol, so R2, AWS S3, Google Cloud
-Storage, Backblaze and Hetzner all work.
+boot — and nothing is pruned, since there is no archive to verify against. With some, the
+collector refuses to start: half a bucket configuration is a mistake. Production archives to R2; the
+code speaks the S3 protocol, so AWS S3, Google Cloud Storage, Backblaze and Hetzner work as well.
 
 ## 6a. The prune
 
-`archive.TickPrune` runs after the daily jobs each wake. For each of the key's markets it walks the
+`archive.TickPrune` runs after the daily jobs each wake. For each market the key holds ticks of —
+streamed now or not — it walks the
 UTC days of ticks older than the window (`archive.Retention`: today less 14 days is the oldest day
 kept), and for each day that has ticks:
 
@@ -229,23 +232,27 @@ lake with DuckDB.
 ## 7. Reading what it did
 
 ```sql
--- the day's runs: one row per phase per market-day attempt
-SELECT job_name, covers_date, status, started_utc, detail
+-- the day's runs: one row per phase per key and market-day attempt (instance is <box>-<key>)
+SELECT instance, instrument_id, job_name, covers_date, status, started_utc, detail
 FROM job_runs WHERE covers_date >= current_date - 2 ORDER BY started_utc;
 
 -- what the heal decided about each gap
-SELECT gap_from_utc, gap_to_utc, missing_minutes, heal_outcome
+SELECT source_id, instrument_id, gap_from_utc, gap_to_utc, missing_minutes, heal_outcome
 FROM bar_gaps WHERE gap_from_utc >= current_date - 2 ORDER BY gap_from_utc;
 
 -- what is off the box, and how many rows each file holds
-SELECT kind, covers_date, object_key, bytes, row_count FROM archives ORDER BY covers_date DESC, kind;
+SELECT source_id, instrument_id, kind, covers_date, object_key, bytes, row_count FROM archives
+ORDER BY covers_date DESC, kind;
 
 -- what the prune did, and any day it kept
-SELECT covers_date, status, detail FROM job_runs WHERE job_name = 'prune' ORDER BY started_utc DESC LIMIT 20;
+SELECT instance, instrument_id, covers_date, status, detail FROM job_runs WHERE job_name = 'prune'
+ORDER BY started_utc DESC LIMIT 20;
 ```
 
 A heal row's `detail` says how many minutes were expected and missing, how many runs were asked,
-how many minutes IG filled, the points spent and the allowance left. An archive row's says how many
+how many minutes IG filled (`healedMinutes`), the points spent and the allowance left. Read
+`missing` and `healedMinutes`: `expected` counts every minute of the day not closed, owed or not,
+so for a market added, removed or first recorded that day it overstates what the key owed. An archive row's says how many
 ticks and bars it wrote and their bytes. A prune row's says how many ticks went, or why they were kept.
 
 Chapter 11 §8 is the evening check that reads these by hand until the operator console (E9) does.

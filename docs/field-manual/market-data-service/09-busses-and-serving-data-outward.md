@@ -56,6 +56,9 @@ bus:
 gate in CI pins it byte-for-byte), and downstream services hold read-only credentials
 for bulk reads. A backtest wants the *healed, canonical* record — which only exists
 after T6's end-of-day heal — so a streaming path would serve it worse, not better.
+Postgres keeps the last 14 days of ticks (bars stay): an older day's ticks are pruned once its
+archived Parquet file in object storage has been read back, and from then that file is their
+record, so a bulk read of ticks past the window reads the archive, not the database (chapter 12).
 Writes remain the collection service's alone: **single-writer discipline**, enforced by
 Postgres itself (one database per service; cross-database queries are impossible in
 plain Postgres, so "never reach into another service's tables" is engine-enforced).
