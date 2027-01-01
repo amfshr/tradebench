@@ -88,8 +88,9 @@ public final class StreamReconciler {
             return;
         }
         apply.change(removed, added);
+        // public epics, never the key's name: that is the operator's own word
         log.accept("streams: applied in place — " + added.size() + " market" + (added.size() == 1 ? "" : "s") + " added "
-                + added + ", " + removed.size() + " removed " + removed); // public epics, never the key's name: that is the operator's own word
+                + added + ", " + removed.size() + " removed " + removed);
     }
 
     /** A stream whose markets changed while its version did not go up — a half-made edit, or one made past the rule. */
