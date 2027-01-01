@@ -21,6 +21,8 @@ start building"). **Started early, 2026-12-31**, before E10 closes (Alex: "can w
 changes are made for minor correction we can manage the changes") — T1's block on E10-T8, E10-T10 and E10-T11 lifted; the
 *release* (T7) still waits on E10's close (E10-T8's done criteria) and Alex's sign-off. **Progress 2026-12-31:** T1 and T10 done; T9 (PR #49), T2 (PR #50) and T3 (PR #51) merged by Alex the same evening, every
 open item ruled as recommended ("go with your recommendations"; D49 amended, `78070d9`); T4 started, its nod in preparation.
+**Progress 2027-01-01:** T4 done — three PRs (#54, #53, #52) merged by Alex; T6 started; **T8 ahead of T7** (Alex: "yes t6 before docs
+so docs reference the right names") — the docs made true against main after T6, then the release.
 
 ## Epic shape
 
@@ -34,13 +36,16 @@ severity) and **B50** (a count in a heal's `job_runs` detail) are the only two o
 before the package move, and named in `v0.4.0`'s notes. A passing suite is not proof of unchanged behaviour (the engineering
 playbook §2.2): the references are the replay acceptance runs, the existing behavioural tests and the live checks on production.
 
-**Build order** (the record's "Spawned work"): T1 → **T2, T9 and T10** → **T3** → **T4** → **T6** → **T7** → **T8**. T2 (CI)
-is the safe base for the large diff; T9 lands before the move (R7); T10 (the standard) lands before T6 applies it.
+**Build order** (the record's "Spawned work"; T8 and T7 swapped 2027-01-01, Alex): T1 → **T2, T9 and T10** → **T3** → **T4** →
+**T6** → **T8** → **T7**. T2 (CI) is the safe base for the large diff; T9 lands before the move (R7); T10 (the standard) lands before
+T6 applies it; T8 is built against main after T6 — nothing changes in the code between T6 and the release, so the docs match `v0.4.0`.
 
 **The plan (Claude's, given 2026-12-31 against Alex's aim):** Alex wants E11 done fast — "potentially by tmr" — with the weekend
 for E10's final close, monitoring and the E12 docs overhaul; then B51, then `control-service` (E9). Claude's realistic plan: T1
-Thursday night (done); T2, T9, T10 and T3 Friday; T4 and T6 Saturday; T7 Sunday or Monday evening, after E10 closes; T8 folded
-into E12's audit week. A plan, not a commitment — each PR still to Alex's merge.
+Thursday night (done); T2, T9, T10 and T3 Friday; T4 and T6 Saturday; T7 Sunday or Monday evening, after E10 closes. A plan, not a
+commitment — each PR still to Alex's merge. *Changed 2027-01-01 (Alex):* T8 is no longer folded into E12's audit week — it comes
+before T7 (the build order above); E12 stays the wider overhaul that corrects anything left stale (Alex: "that is also why we have a
+separate epic to do a large overhaul").
 
 **Order across epics:** E11 now, alongside E10's close → E12 → B51 → E9 (Alex, 2026-12-31). **E13** (the pipelines, born
 2026-12-31 from R11) after E11 and E12, before or alongside E9 — Alex's call.
@@ -175,12 +180,26 @@ it implements; the `store` layer package gone. `@NullMarked` package-info on eve
 build and proven by a planted wrong import (red); every behavioural test green, none deleted without a recorded reason. No
 behaviour change.
 
-## T4 — The six splits 🔶 started 2026-12-31 — the nod in preparation
+## T4 — The six splits ✅ done 2027-01-01 (PR #54, #53, #52)
 
-**Type** build · **Branch** `—` · **Started** 2026-12-31 · **Blocked by** ~~T3~~ — merged 2026-12-31
+**Type** build · **Branch** `e11-t4-heal-capture`, `e11-t4-belt`, `e11-t4-launcher` · **Started** 2026-12-31 · **Blocked by** ~~T3~~ — merged 2026-12-31
+
+**Done 2027-01-01:** three PRs, merged by Alex in this order (GitHub stamps):
+- **PR #54**, the heal store, the pump and the observability store (2027-01-01T15:48:11Z; merge `0a4dd06`): `PostgresHealStore` 529 →
+  179, split into `HealQueries`, `ObservedSpans`, `OwedSpans` and `HealBars`; `db.BarUpsert` shared; `events.ConnectionStatus.isStreaming`;
+  `PostgresObservabilityStore` split into `events.PostgresEventLog`, `events.PostgresStatusStore` and `capture.PostgresGapStore`; `Pump`
+  423 → 237, `SinkHold` and `MalformedUpdates` split out; the heal's two `ArchitectureTest` exceptions deleted. The first doctrine review
+  failed it on two narrow points, both fixed; the re-review passed with findings, also fixed.
+- **PR #53**, the belt (2027-01-01T16:04:17Z; merge `fdf3014`): `Supervisor` 681 → 488, split into `SweepInbox`, `RebuildLadder`,
+  `WatchdogFeed`, `QuarantineSchedule` and `StreamStatusTracker` — Alex accepted about 490 lines; `IgStreamControl` 384 → 262, split
+  into `GenerationGate` and `MarketSubscriptions`.
+- **PR #52**, the launcher (2027-01-01T16:55:01Z; merge `69d82cf`): `Launcher` 453 → 342, split into `ChildEnvironment`, `KeyCredentials`
+  and `KeyChild`; `ApiKeyCapture` 372 → 249, split into `CollectorExit` and `JobsAssembly`.
+
+Tests 768 → 810. No behaviour change. The DoD met. Edge cases the reviews saw, none changed by T4, captured as backlog **B53–B56**.
 
 **State 2026-12-31:** started (Alex: "start T4"); the nod in preparation — the six splits and the three items below proposed together,
-Alex ruling them in one go. No branch yet.
+Alex ruling them in one go.
 
 R4: one responsibility a class, about 300 lines a soft cap. **One nod at the start** proposes all six splits together; Alex rules
 them in one go. Counted at `v0.3.1` (the record): `Supervisor` 680 lines, `PostgresHealStore` 530, `Launcher` 453, `Pump` 426,
@@ -208,9 +227,11 @@ Dropped at T1 (R9, Alex: "happy with the deferrals, we will do them later at a b
 release"): no second consumer of `ig-client` exists, and `control-service` won't call IG. B4 (the default assembly) and B5 (REST by
 category) are open in the backlog again, their text kept. The section is kept so the cut stays visible; nothing here is built.
 
-## T6 — Comments and names ⬜
+## T6 — Comments and names 🔶 started 2027-01-01
 
-**Type** build · **Branch** `—` · **Started** — · **Blocked by** T4, T10
+**Type** build · **Branch** `e11-t6-comments-names` · **Started** 2027-01-01 · **Blocked by** ~~T4, T10~~ — done 2027-01-01 and 2026-12-31
+
+**State 2027-01-01:** started before T8 (Alex: "yes t6 before docs so docs reference the right names").
 
 D48 applied (R5, R6), after the splits so no comment is rewritten twice: the comment lines that cite a ticket, decision, review or
 PR — 270 in main and 181 in tests at `v0.3.1` — removed, or rewritten to say only what the code cannot; javadoc on the contracts,
@@ -226,20 +247,25 @@ each B15 item fixed or recorded moot with its reason; the doctrine-reviewer's co
 
 ## T7 — Release `v0.4.0` ⬜ (the version, R8)
 
-**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6; E10's close (E10-T8's done criteria); Alex's sign-off
+**Type** ops · **Branch** `—` · **Started** — · **Blocked by** T9, T3, T4, T6, T8; E10's close (E10-T8's done criteria); Alex's sign-off
 
 Proved on production: tagged and deployed with an ordered deploy document and its rollback to `v0.3.x`; the release notes name
 B37 and B50 (T9) as the only two output changes (R7), B50's worded from T9's record (PR #49's body; T9's section above); the same live checks as `v0.3.0`'s — both keys streaming, clean heartbeats,
 the next archive and prune per key, the dashboards unchanged. Waits on E10's close and Alex's sign-off however early the build
-finishes.
+finishes. **Before the production deploy** (added 2027-01-01, Alex; D50 (local is the staging environment; the demo key reserved for
+staging)): `v0.4.0` run locally on the IG demo key.
 
-**DoD:** the version confirmed by Alex (R8); `v0.4.0` tagged and deployed from an ordered deploy document with its rollback to
-`v0.3.x`; the notes naming T9's two output changes; the live checks above passed.
+**DoD:** the version confirmed by Alex (R8); `v0.4.0` run locally on the IG demo key against a local Postgres, the demo key reserved
+for staging, its lake, backups, dead-man ping and telemetry kept apart from production's, before the production deploy (D50); `v0.4.0`
+tagged and deployed from an ordered deploy document with its rollback to `v0.3.x`; the notes naming T9's two output changes; the live
+checks above passed.
 
 ## T8 — The docs true for E11 ⬜
 
-**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T7
+**Type** docs · **Branch** `—` · **Started** — · **Blocked by** T6 *(was T7 — reordered 2027-01-01, Alex)*
 
 D47: every doc citing the moved code — the Field Manual's code paths, the component specs (`docs/design/architecture/components/`),
-the runbook's and the deploy's paths, CLAUDE.md, the READMEs, the docs site — audited against `v0.4.0` and made true, each fix
-described by the code it describes; a short list of what changed in the PR. Claude's plan folds it into E12's audit week.
+the runbook's and the deploy's paths, CLAUDE.md, the READMEs, the docs site — audited and made true, each fix described by the code it
+describes; a short list of what changed in the PR. **Before T7** (Alex, 2027-01-01: "yes t6 before docs so docs reference the right
+names"): built against main after T6 — nothing changes in the code between T6 and the release, so the docs match `v0.4.0`. No longer
+folded into E12's audit week; E12 stays the wider overhaul that corrects anything left stale.

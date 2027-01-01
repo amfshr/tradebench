@@ -876,3 +876,16 @@ not below — it reads the buffers, job runs and launcher health it reports on �
 capture implements) and `BackoffPolicy` stays, named in the test. The heal's reach into the belt (`isStreaming`) and into
 capture (`PostgresStore` for healed bars) are named exceptions until E11-T4 removes them; T4 also splits
 `PostgresObservabilityStore` so each adapter sits beside its port. `StatusStore` lives in `events`.
+
+## D50 — Local is the staging environment; the IG demo key is reserved for staging — **Accepted** (2027-01-01, Alex)
+
+**What:** there is no staging server. A release is run locally on the IG demo key, against a local Postgres, before it
+deploys to production. Its lake, backups, dead-man ping and telemetry are kept apart from production's. The local build
+and its run are kept up to date as new components arrive, so each one can be run and debugged against IG locally.
+**The demo key is reserved for staging:** production keeps it loaded but streams nothing on it, and it is the key used
+to test, locally and on production. **Not enforced in the app:** which key streams what stays a matter of config
+(`streams.yaml`). **Why:** E11 restructured the collector with no behaviour change, and the only real proof of that is
+a real IG session before production. Alex expects to run locally far more once other components need IG for API
+testing and debugging. Alex, 2027-01-01: "running it in demo mode locally using the demo key would be advisable, making
+the local dev the only staging"; "i want builds made and updated when new components come along, and the demo key
+reserved in my case for staging". Epic E11, T7 (the first local run); closes B47.

@@ -1157,6 +1157,8 @@ third) and §1.2 (logins >60 s apart) · `docs/operations/runbook.md`
 and remove, clean heartbeats. Staging's connection is the demo key's second; production's log watched the first time (E10-T5's
 R10).
 
+**Folded 2027-01-01 into E11-T7** by D50 (Alex: local is the staging environment; the demo key reserved for staging): T7's first local run on the demo key, with its runbook, is this item. Closed when T7 merges; the text above is kept.
+
 ## B48 — A fatal-config exit the launcher does not restart — built in E10-T5 (PR #43), 2026-12-21 — closed 2026-12-22 (E10-T5, PR #43)
 
 **Captured** 2026-12-21 (E10-T5's build — built beyond the nod, for Alex at the PR) · **Likely home** — (Alex's scope call) ·
@@ -1270,3 +1272,36 @@ service — with `deploy.sh`, the compose files and the release workflow followi
 **Why returned** (the session record `docs/design/sessions/2026-12-31-the-readable-collector.md`, R9): a change to the production
 deploy path for little readability gain, so it stays out of E11's release. E13's per-component pipelines and versioning may give it
 a reason of its own — for that session.
+
+## B53 — The instrument id sequence burns a value on every miss
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to
+`InstrumentIds`, or the sequence nearing its `smallint` ceiling · **Relates to** E11-T4 · `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/db/InstrumentIds.java`
+
+**What:** `InstrumentIds.idFor` inserts with `ON CONFLICT` before it selects, so each cache miss burns a sequence value. Production had
+used 217 of 32,767 by 2026-12-31, about 3 a day. The fix: select first, insert only on a miss. Not urgent.
+
+## B54 — The belt's edge cases seen during E11-T4
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the belt
+(`market-data-service/.../marketdata/belt/`), or one of these seen live · **Relates to** E11-T4 (PR #53) · B15
+
+**What:** seen during T4, none changed by it (T4 changed no behaviour): a removed market can be resubscribed by a stale rejection;
+give-up is not honoured inside one change or remedy list; the park fingerprint is compared by `hashCode`; the jitter is re-drawn on
+every pacing check; the severity lint misses `.at(...)`. Each to be checked and fixed or recorded moot.
+
+## B55 — The launcher's edge cases seen during E11-T4
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the next change to the launcher
+(`market-data-service/.../marketdata/launcher/`), or one of these seen live · **Relates to** E11-T4 (PR #52) · E10-T5 · B48
+
+**What:** seen during T4, none changed by it: a killed predecessor's successor meets the lock; `health()` blocks during `stopAll`; an
+interrupted hook leaves the lock open; a refused restart drops the crash count. Each to be checked and fixed or recorded moot.
+
+## B56 — The heal's read-path costs
+
+**Captured** 2027-01-01 (E11-T4's reviews) · **Likely home** the backlog — no epic yet · **Trigger** the heal's run time growing
+noticeably, or the next change to the heal's store (`market-data-service/.../marketdata/heal/`) · **Relates to** E11-T4 (PR #54) · B53
+
+**What:** seen during T4, none changed by it: the heal reads all `service_start` history on every heal; the heal's reads create
+instrument rows; `runs()` resolves an id it does not use.
