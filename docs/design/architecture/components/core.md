@@ -27,7 +27,7 @@ No I/O, no framework, no vendor.
 ## Boundaries
 
 - Depended on by `market-data-service`; depends on nothing in-repo (`ig-client` depends on
-  nothing of ours either).
+  nothing of ours either) — both pinned by the collector's `ArchitectureTest` (ArchUnit, in the build).
 - The event-stream SPI (one ordered mixed feed) is **parked to E3** — `MarketEvent` and the
   domain types stand; the engine feeder is designed at the E3 engine session.
 

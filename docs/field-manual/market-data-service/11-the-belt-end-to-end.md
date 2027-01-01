@@ -4,7 +4,7 @@ Chapter 08 is the belt's reference — every core, every scar, every ticket numb
 the playbook — a failure, what we do, what it costs. This chapter is the walk-through: what the
 running service is doing from one second to the next, told once, in order, with the numbers. Read
 it before the first deploy, and keep its last section open in the evenings until the operator
-console (E9) takes the watching over. Everything here is true of the code as released in `v0.3.1`:
+console (E9) takes the watching over. Everything here is true of the code as released in `v0.4.0`:
 one collector process a key under a launcher, each key streaming several markets on its one
 connection, so all of it below happens once a key; where a detail has its own chapter, the chapter
 is named.
@@ -22,7 +22,7 @@ reason, an exit code, and a launcher that restarts us.
 Three ideas carry the whole design:
 
 1. **One streaming rule.** A connection is "up" only when its status is `CONNECTED:*` other than
-   the `STREAM-SENSING` handshake (`ReconnectClassifier.isStreaming`, D27 (3)). Every core uses
+   the `STREAM-SENSING` handshake (`events.ConnectionStatus.isStreaming`, D27 (3)). Every core uses
    that one definition: the watchdog stands down while the connection is not streaming, the
    classifier closes an outage when it is, the escalator's stopwatch runs until it is.
 2. **Decisions on one thread, in memory, on injectable clocks.** Nothing is decided where the
@@ -45,10 +45,10 @@ daily jobs' `capture-jobs` thread is chapter 12's:
 | `capture-streams` | reads the streams file every 30s (`StreamPoller`) and queues the key's market changes for the sweep to apply (§7). |
 | `capture-events` | writes the sweep's event rows to Postgres from a bounded queue, so the sweep never waits on the database (D29 (3)). |
 | `main` | the **heartbeat**, every 60s: checks every watched worker — a dead pump or supervisor ends the process, a dead event writer, streams watcher or jobs thread is an `ERROR` line each beat — re-verifies the single-instance lock, publishes `capture_status`, prints the summary line. |
-| `capture-shutdown` / `capture-exit` | the orderly close on a stop; the one-shot `exit(1)` on a fatal. |
+| `capture-shutdown` / `capture-exit` | the orderly close on a stop; the one-shot exit on a fatal (`CollectorExit`: 1, or 78 for a configuration IG rejected). |
 
-The **generation gate** sits between the SDK and the queue: every connection `IgStreamControl`
-opens gets a number, and once a connection is superseded by a rebuild nothing it says reaches the
+The **generation gate** (`GenerationGate`, inside `IgStreamControl`) sits between the SDK and the queue
+(`SweepInbox`): every connection `IgStreamControl` opens gets a number, and once a connection is superseded by a rebuild nothing it says reaches the
 sweep. A torn-down connection's farewell cannot open a phantom outage; a dead item's late
 rejection cannot strike the new session (E1-T10 #11).
 
@@ -62,7 +62,7 @@ rejection cannot strike the new session (E1-T10 #11).
    one is subscribed on the live connection and watched from now (`market_added`). No login, and
    the other markets are never touched.
 2. **Drain the observations.** For each queued item, oldest first:
-   - a **status change** is written raw as a `connection_status` row (the record a future replay
+   - a **status change** (`StreamStatusTracker.applyStatus`) is written raw as a `connection_status` row (the record a future replay
      is cut from, E1-T12), then fed to the reconnect classifier (a `reconnect` row when streaming
      resumes after a drop, a `transport_downgraded` row when the SDK falls back to polling), to
      the stuck-substate escalator, and to the watchdog as "streaming" or "not streaming". A bare
@@ -101,7 +101,7 @@ event writes go onto the bounded queue the writer thread drains.
 
 There are three remedies, and the belt always reaches for the smallest that could work.
 
-**Resubscribe one market** (`stream.resubscribe(epic)`): drop that market's PRICE+CHART pair and
+**Resubscribe one market** (`Supervisor.reask(epic)`, through `stream.resubscribe(epic)`): drop that market's PRICE+CHART pair and
 subscribe it afresh on the same connection. Free — no login, no reconnect — so it is the
 watchdog's first and second answer to a silent market, and the witness core's answer to a
 rejected leg (a "retry"). It opens a fresh 30s confirm window for the pair.
@@ -119,13 +119,13 @@ what IG throttles, so rebuilds are paced three ways:
 A rebuild's reason row (`watchdog_stale`, `subscription_rejected`, `connection_dead`,
 `stuck_substate_escalated`) is written only when the rebuild actually proceeds, so the record is a
 faithful list of rebuilds that happened. A rebuild "paced out" by the floor is not lost: its latch
-asks again next second (§3). The moment the new connection streams, the ladder resets —
+asks again next second (§3). The moment the new connection streams, the ladder (`RebuildLadder`) resets —
 `consecutiveFailures` to zero, the budget clock stopped — and a `reconnect` row closes the outage
 with its wall-clock and awake-clock lengths and whether the server replayed what we missed.
 
 **Give up** (`FEED_DEAD`): one row with its reason — `budget`, `ceiling`, `fatal_config` (IG
 rejected the credentials or account: never climb a ladder against a lockout), or `fatal` (an
-exception on the sweep thread) — then the sweep stops and `ApiKeyCapture` exits 1 from its own thread
+exception on the sweep thread) — then the sweep stops and `CollectorExit` exits 1 from its own `capture-exit` thread
 (78 for `fatal_config`). The launcher restarts the key's collector on its back-off — 5s, doubling to
 5 minutes — or, for a 78, parks the key until its key file or its streams change, or a day passes;
 `tradebench_launcher_restarts_total{key}` and the row are the evidence. The belt does
@@ -266,7 +266,7 @@ exit, because nobody can take a lock from a database that is down (E1-T13, D28).
 **Boot.** The launcher (`LauncherMain`) reads the streams file and starts one collector process a
 key, each with its own key's env file alone, its `TRADEBENCH_KEY` and its instance `<box>-<key>`. In
 each, `Main` reads the environment (`CollectorConfig`) — the key's user, environment and markets from
-the streams file — migrates the schema, takes the key's lock, composes the pipeline, and only then
+the streams file — and `ApiKeyCapture` migrates the schema, takes the key's lock, composes the pipeline, and only then
 logs into IG and connects. The SDK reports `CONNECTING → CONNECTED:STREAM-SENSING →
 CONNECTED:WS-STREAMING` within a few seconds; the escalator's stopwatch starts at the first and
 clears at the last. Both legs of every market subscribe and confirm; each market's first PRICE
@@ -339,14 +339,15 @@ Nothing was lost.
 **The weekend.** Friday night the flag leaves dealing — on the first live weekend DAX read `CALL`
 then `EDIT` at 21:00Z (E1-T15) — and the watchdog stands down on every market through the night
 and the weekend. Twelve hours after the flag landed, and every twelve hours after that, one teaching
-resubscribe per market re-learns the flag from its snapshot (still not dealing); Monday's first
+resubscribe per market re-learns the flag from its snapshot (still not dealing) — a `watchdog_stale` row
+with `signal: STAND_DOWN_TEACHING` at `info`, so the evening's warnings query (§8) does not list it; Monday's first
 dealing tick ends the stand-down, and the CHART clock starts at the opening.
 
 **A suspended host.** The machine sleeps; on waking the wall clock has jumped hours against the
 monotonic clock. The round is skipped and every stopwatch re-baselined; the SDK reconnects on its
 own and the classifier's `reconnect` row carries `hostSlept=true` — annotated, not treated as an
-outage. (Servers are not suspended; this is the laptop case, kept because the mechanism also
-catches a frozen process.)
+outage. (A production server is rarely suspended; the same mechanism catches a process frozen
+by its host — a paused VM or container.)
 
 ## 8. The evening check (until E9 watches for you)
 
@@ -462,8 +463,8 @@ will be.
 | `Database.CONNECTION_TIMEOUT` / `SOCKET_TIMEOUT` | 5s / 30s | a pooled or raw connect; a read on any connection |
 | `StreamPoller.INTERVAL` | 30s | how often a key's collector, and the launcher, read the streams file |
 | `StreamCatalog.MARKETS_A_KEY` | 20 | markets a key may stream |
-| `Launcher.BACKOFF_BASE` / `BACKOFF_CAP` / `HEALTHY` | 5s / 5 min / 10 min | a crashed key's collector restarted, doubling, capped; the ladder afresh once a child has run 10 min |
-| `Launcher.PARKED_RETRY` | 24 h | a key refused by IG (exit 78) tried again — at once if its key file or streams change |
+| `KeyChild.BACKOFF_BASE` / `BACKOFF_CAP` / `HEALTHY` | 5s / 5 min / 10 min | a crashed key's collector restarted, doubling, capped; the ladder afresh once a child has run 10 min |
+| `KeyChild.PARKED_RETRY` | 24 h | a key refused by IG (exit 78) tried again — at once if its key file or streams change |
 
-Every number lives in `Tuning.playbook()` or the named constant, and every one has its reason in
+Every number lives in `BeltTuning.playbook()` or the named constant, and every one has its reason in
 chapter 10 — its numbers table and "The rulings behind it".

@@ -15,8 +15,8 @@ look up, it's here.
   stream contract, the value objects every service speaks.
 - **[ig-client](ig-client.md)** — the IG broker library behind vendor-neutral seams:
   session, REST, and Lightstreamer streaming.
-- **[market-data-service](market-data-service.md)** — the capture service: the launcher (one
-  collector process a key), ingest pipeline, store seam, single-instance lock, the T5 resilience
-  belt, the streams reconcile, and the daily heal, archive and prune.
+- **[market-data-service](market-data-service.md)** — the capture service, packaged by feature: the launcher (one
+  collector process a key), the capture pipeline and its store seam, the single-instance lock, the resilience
+  belt, the streams reconcile, and the daily heal, archive and prune; its package boundaries pinned by a test.
 
 Each page cross-links the Field Manual chapter that teaches its concepts.

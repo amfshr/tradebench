@@ -68,13 +68,13 @@ long monotonicNanos();    // elapsed time, staleness, pacing — meaningless as 
 `SystemClock` is *the only place the platform reads real clocks* (the console line's own
 timestamp, stamped by `ConsoleLog`, aside — it decides nothing). Everything else takes
 the reading as an argument or holds a `LongSupplier` seam — `RequestPacer` and
-`LoginRateGate` take `clock::monotonicNanos`; `Pump` sleeps through an injectable
+`LoginRateGate` take `clock::monotonicNanos`; `Pump` and its `SinkHold` sleep through an injectable
 `Sleeper` (`ig-client/.../time/Sleeper.java`, `Sleeper.SYSTEM` in production); the
 resilience cores take plain `long monotonicNanos` / `long wallMillis` parameters.
 
 The discriminator lives in `StalenessWatchdog.clockAnomaly(...)`
-(`market-data-service/.../supervise/StalenessWatchdog.java`), fed both clocks each ~1s
-round by the Supervisor's sweep (the service book's chapter 8):
+(`market-data-service/.../belt/StalenessWatchdog.java`), fed both clocks each ~1s
+round by the Supervisor's sweep, through its `WatchdogFeed` (the service book's chapter 8):
 
 ```java
 boolean hostSlept = wallDeltaMs - monoDeltaMs > tuning.hostSleepSkew().toMillis(); // >5s
@@ -85,7 +85,7 @@ On either anomaly, `evaluate(...)` calls `rebaseline(...)` — every market's
 `lastTick`/`lastBar` stopwatch is reset to *now* — and the round is skipped entirely.
 Silence is measured from the wake, not from before the sleep: the watchdog can never fire
 *into* a recovery (§3.4 of the playbook, carried whole). The thresholds live in
-`Tuning.playbook()` with the rest of the §8 numbers.
+`BeltTuning.playbook()` with the rest of the §8 numbers.
 
 Because everything is injected, the tests drive time as plain longs.
 `StalenessWatchdogTest.hostSleepSkipsTheRoundAndRebaselines` replays a 16-minute suspend as a

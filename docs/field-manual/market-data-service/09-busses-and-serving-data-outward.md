@@ -63,15 +63,15 @@ Writes remain the collection service's alone: **single-writer discipline**, enfo
 Postgres itself (one database per service; cross-database queries are impossible in
 plain Postgres, so "never reach into another service's tables" is engine-enforced).
 
-**2. Live consumers — D4 events, teed at the store seam.** The ingest pipeline
-(`ingest.Buffers` → `ingest.Pump` → `store.CaptureStore`) is deliberately *not* the
+**2. Live consumers — D4 events, teed at the store seam.** The capture pipeline
+(`capture.Buffers` → `capture.Pump` → `capture.CaptureStore`) is deliberately *not* the
 distribution mechanism — it is the get-it-off-the-socket-durably mechanism,
 single-consumer by design. Distribution starts **after** durability, at the
 `CaptureStore` seam, as a composite store:
 
 ```mermaid
 flowchart TD
-    Pump["ingest.Pump<br><i>unchanged — queues, ordering, ack-after-apply intact</i>"]
+    Pump["capture.Pump<br><i>unchanged — queues, ordering, ack-after-apply intact</i>"]
     Seam["CaptureStore<br><i>the seam the tee slots into</i>"]
     PG["PostgresStore<br><b>persist FIRST</b>"]
     RP["RedisPublisher<br><i>future — D4, provisional</i><br>publish second, best-effort, at-least-once"]

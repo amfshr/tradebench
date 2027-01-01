@@ -2,7 +2,7 @@
 
 The queues in chapter 3 end at a cliff: events sit in memory, and something must carry
 them into the store without losing the ones that matter. That something is
-`ingest.Pump` — one small class whose every line is a delivery-semantics decision.
+`capture.Pump` — one small class whose every line is a delivery-semantics decision.
 
 ## The jargon
 
@@ -43,15 +43,16 @@ not a scheduling negotiation between threads.
 
 ## Our code path
 
-`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/ingest/Pump.java` —
-the drain loop at its heart is a dozen lines (the file has grown to ~425 with the hold-and-retry,
-the gap detector, the malformed-update record and the shutdown tail — chapter 10). The heart is `drainOnce()`:
+`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/capture/Pump.java` —
+the drain loop at its heart is a dozen lines (the file is ~240 with the gap detector and the
+shutdown tail; the hold-and-retry lives beside it in `SinkHold` and the malformed-update record in
+`MalformedUpdates` — chapter 10). The heart is `drainOnce()`:
 
 ```java
 Bar1m bar;
 while ((bar = queues.peekBarNow()) != null) {
     sink.write(bar);          // apply
-    landed();                 // a bar is its own round trip — a provisional recovery is proven
+    sinkHold.barLanded();     // a bar is its own round trip — a provisional recovery is proven
     queues.removeBarNow();    // ack — strictly after
     written.incrementAndGet();
     detectGap(bar);           // the gap detector reads an acked bar only
@@ -77,7 +78,7 @@ while ((bar = queues.peekBarNow()) != null) {
 The drain order is **bars → state changes → malformed updates → ticks**, and it's criticality
 made into statement order (P9-adjacent thinking: protect the thing you cannot re-create cheaply).
 Bars are the healable backbone (D15: healed 1m is the canonical base — everything higher
-derives from it). State changes are rare and tiny; malformed updates rarer, each written as a `malformed_update`
+derives from it). State changes are rare and tiny; malformed updates rarer, each written by `MalformedUpdates` as a `malformed_update`
 event (values cut to 64 characters, at most 100 a market a UTC day, the rest only counted). Ticks come last *and* best-effort —
 plain `pollTickNow()` with no peek/remove dance, because their queue already sheds oldest
 under pressure (chapter 3); pretending ticks are guaranteed after that would be a lie.
@@ -88,16 +89,17 @@ queue between passes.
 `PersistenceException` and classifies it. A failure the sink calls
 retryable (`PersistenceException.retryable()` — connection loss, a shutdown, resource
 exhaustion, a rollback, a pool timeout; chapter 10 has the taxonomy) **holds**: the bar is
-still queued, the store still holds its tick batch, and `cycle()` backs off on the belt's
-`BackoffPolicy` (5s floor, 60s cap), asks the sink to `recover()`, and resumes
-(`PumpTest.aRetryableSinkFailureHoldsThenRecoversAndTheBarLandsExactlyOnce`). There is no
-time budget — chapter 10 has the argument. Anything else is terminal: the pump stores it in
-the `volatile failure` field and exits the loop. It does *not* retry into the broken sink:
+still queued, the store still holds its tick batch, and `cycle()` hands the failure to
+`SinkHold.hold`, which backs off on the belt's `BackoffPolicy` (5s floor, 60s cap), asks the
+sink to `recover()`, and returns for the pump to resume
+(`PumpTest.aRetryableFailureHoldsAndTheBarLandsOnce`). There is no
+time budget — chapter 10 has the argument. Anything else is terminal: `cycle()` rethrows it,
+and `run()` stores it in the `volatile failure` field and exits the loop. It does *not* retry into the broken sink:
 the test asserts `barAttempts == 1`, because a re-drain would throw a fresh exception and
 bury the original cause — masking the first error is the sin. It then writes a best-effort
 `DB_ERROR{cause, queued}` (the console learns why capture died), reports through `onDeath`,
-and `ApiKeyCapture` exits the process at once with `FATAL: capture pump died` — not a
-heartbeat later; the heartbeat's liveness check is the backstop — fail closed, fail loud (P9).
+and `ApiKeyCapture`'s `onDeath` exits the process at once through `CollectorExit.exitLoud` with
+`FATAL: capture pump died — capture is void from here` — not a heartbeat later; the heartbeat's liveness check is the backstop — fail closed, fail loud (P9).
 
 **Shutdown is a tail drain.** `stop()` just flips `running`; `run()` then drains every queued
 batch and flushes — making one no-wait recovery attempt if the sink is broken at that moment
@@ -108,8 +110,8 @@ then close the sink — never close a sink a pump might still be writing to. A h
 `stop()` within a 250ms slice, and a stop never fires `onDeath`: an exit from inside the
 shutdown hook would deadlock on its own join.
 
-Two small honesty details. The idle branch of `cycle()` calls `sink.flush()` before
-sleeping — quiet moments are when buffered ticks (the Postgres batch)
+Two small honesty details. The idle branch of `cycle()` flushes the sink (through
+`SinkHold.flush`) before sleeping — quiet moments are when buffered ticks (the Postgres batch)
 get pushed to durability, so an idle market is not an unflushed market. And
 `writtenCount()` increments only after `sink.write` returns: the heartbeat's `written=`
 is sink-accepted truth, deliberately a different number from the queues' received

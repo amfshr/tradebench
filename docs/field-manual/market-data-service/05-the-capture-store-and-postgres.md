@@ -39,13 +39,17 @@ today, the REST healer at T6, a backfill import in a year.
 
 ## Our code path
 
-All in `market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/store/`.
+The seam and its Postgres implementation live in the capture feature's own package,
+`market-data-service/src/main/java/dev/amfshr/tradebench/marketdata/capture/` (`CaptureStore`,
+`PostgresStore`); the JDBC plumbing every feature's store shares — `Database`, `Jdbc`,
+`InstrumentIds`, `BarUpsert` — sits in `…/marketdata/db/`.
 
 **`PostgresStore`** — the write path. Its constructor is a fail-closed gate: it resolves
-`user_id` and `source_id` by name and throws `unknown source … refusing to invent one`
+`user_id` and `source_id` by name (`Jdbc.userId`, `Jdbc.sourceId`) and throws `unknown source … refusing to invent one`
 if the seeds don't know them (P9). Users and sources are *configuration truth* — seeded
 in the migration, never auto-created. Instruments are the deliberate exception
-(`InstrumentIds.idFor()`, shared with the observability store since E1-T10 #10, auto-registers
+(`InstrumentIds.idFor()`, shared with every feature's Postgres store — the event log, the status and
+gap stores, the heal, archive and job-run stores — auto-registers
 with `ON CONFLICT DO NOTHING`, then caches): an epic is a *discovered fact* — the stream told you
 it exists — not a config decision.
 
@@ -55,7 +59,7 @@ The write methods split by criticality, mirroring the queues:
   changes left the store at E1-T10: they are Tier-2 `MARKET_STATE_CHANGE` events the pump writes
   best-effort, droppable by policy, never acked writes.) No batching, because batching would break the ack chain: chapter 4's
   `remove` happens when `write` *returns*, so `write` returning must mean "the database
-  has it". The bar statement is the upsert above — `ON CONFLICT (user_id, source_id,
+  has it". The bar statement is `BarUpsert.SQL`, the one upsert the heal's bar writes share — `ON CONFLICT (user_id, source_id,
   instrument_id, start_utc) DO UPDATE` — so a redelivered bar (Lightstreamer replays
   after reconnect; the pump redelivers after a crash window) re-applies to the same row,
   harmlessly. T6's REST heals write under their *own* source (`ig-rest-demo` or `ig-rest-live`,
@@ -74,9 +78,9 @@ The write methods split by criticality, mirroring the queues:
   tick and **executes the batch** — recovered means a write landed, so a database that answers
   connections but refuses writes fails to recover (E1-T10 #6) — and only then discards the dead
   objects. With nothing held the batch is empty and proves nothing: `recover()` returns `false` and
-  the pump keeps the episode *provisional* until its next write lands (chapter 4). The round trip is
+  the pump's `SinkHold` keeps the episode *provisional* until its next write lands (chapter 4). The round trip is
   pinned by
-  (`PostgresStoreTest.aKilledConnectionIsRetryableAndRecoverLandsEveryHeldTick`). The dedupe
+  (`PostgresStoreTest.recoverLandsTicksHeldOverAKilledConnection`). The dedupe
   constraint makes a re-sent batch idempotent.
 
 Tick dedupe is the schema's, not the store's — `V1__baseline.sql`:
@@ -114,7 +118,8 @@ Two infrastructure choices in a paragraph each. **HikariCP** (`Database.java`): 
 a write that cannot get a connection should fail fast into its caller's backoff) — the store
 checks out one connection and keeps it until a blip, when `recover()` swaps it for a fresh
 one (single-threaded by contract, prepared statements prepared once per connection), and the
-pool otherwise exists so the observability writers and future components share the plumbing. The advisory lock pointedly does *not*
+pool otherwise exists so the other features' stores (the event log, the status and gap stores,
+the heal, archive and job-run stores) and future components share the plumbing. The advisory lock pointedly does *not*
 use the pool — that story is chapter 6. **Testcontainers, manual lifecycle**
 (`PostgresTestBase`): plain `@BeforeAll`/`@AfterAll`, one container per test class, no
 JUnit-extension dependency — fewer moving parts between a red test and its cause.
