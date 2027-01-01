@@ -12,19 +12,19 @@ import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The streams, judged whole (E10-T3): one invalid stream refuses them all, naming the stream and the rule (P9). The
- * rules are the collector's — IG's hard limits and D41's shape; the per-user stream quota is {@code control-service}'s
- * (D41). A stream needs an id and a version (both positive), a user, an environment {@code demo} or {@code live}, a key
+ * The streams, judged whole: one invalid stream refuses them all, naming the stream and the rule (P9). The rules are
+ * the collector's — IG's hard limits and the stream's shape; the per-user stream quota is {@code control-service}'s. A
+ * stream needs an id and a version (both positive), a user, an environment {@code demo} or {@code live}, a key
  * and at least one market, none named twice; {@code public} may be left out (not public). Across the streams: ids are
- * unique; a key belongs to one user and one environment; a user holds at most one demo key and one live key (D41);
+ * unique; a key belongs to one user and one environment; a user holds at most one demo key and one live key;
  * and a key streams at most {@value #MARKETS_A_KEY} markets — IG's 40 subscriptions a connection, two a market.
- * A refusal names streams by id, never a key or a user: those are the operator's own words, kept out of logs (D37, G1).
+ * A refusal names streams by id, never a key or a user: those are the operator's own words, kept out of logs (G1).
  */
 public final class StreamCatalog {
 
     public static final int MARKETS_A_KEY = 20;
 
-    /** A key's name is a file name (its env file), part of an instance name and a telemetry label (E10-T5): plain, so it can
+    /** A key's name is a file name (its env file), part of an instance name and a telemetry label: plain, so it can
      * never reach outside the keys folder nor add a label of its own. */
     private static final java.util.regex.Pattern KEY_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9][A-Za-z0-9._-]{0,63}");
 
@@ -62,8 +62,8 @@ public final class StreamCatalog {
         return new StreamCatalog(byKey);
     }
 
-    /** Every key the streams name, each with what it streams, in the order first named — the launcher's work list
-     * (E10-T5): one collector a key. */
+    /** Every key the streams name, each with what it streams, in the order first named — the launcher's work list:
+     * one collector a key. */
     public List<KeyAssignment> keys() {
         return List.copyOf(byKey.values());
     }

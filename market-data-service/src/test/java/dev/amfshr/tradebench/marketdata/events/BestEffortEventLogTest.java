@@ -32,7 +32,7 @@ class BestEffortEventLogTest {
     void aRefusedWriteIsCountedNeverThrown() {
         store.failWrites = true; // Postgres is down — the breadcrumb cannot be written
 
-        events.write(EVENT); // must not throw — whoever is writing must survive (D27 Tier 2)
+        events.write(EVENT); // must not throw — whoever is writing must survive (Tier 2)
         events.write(EVENT);
 
         assertEquals(2, events.failures(), "counted — loud, not silent");

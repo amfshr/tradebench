@@ -7,7 +7,7 @@ import org.jspecify.annotations.Nullable;
 /**
  * One OHLC corner as IG serves it: bid and ask separately (mid is computed per-field
  * downstream, deliberately — §2.2); {@code lastTraded} is null for markets without it.
- * BigDecimal throughout — exact-arithmetic discipline (triage D36).
+ * BigDecimal throughout — exact-arithmetic discipline.
  */
 public record PricePoint(BigDecimal bid, BigDecimal ask, @Nullable BigDecimal lastTraded) {
 }

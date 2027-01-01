@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * Unchecked wrapper for SQL failures. {@link #retryable()} classifies the cause by its SQLSTATE
- * class — <b>known-transient only</b> (ruled 2026-10-04, E1-T9): connection loss (08), operator
+ * class — <b>known-transient only</b>: connection loss (08), operator
  * intervention such as a shutdown or crash (57), insufficient resources (53), transaction
  * rollback (40), and the pool's own connection timeout. The pump holds and retries a retryable
  * failure; anything else — integrity, syntax, authorisation, data errors, an unknown or missing

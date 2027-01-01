@@ -45,7 +45,7 @@ class IgRestClientTest {
     }
 
     @Test
-    void marketDetailsParsesIdentityStatusAndDealingRulesExactly() throws Exception {
+    void marketDetailsParseIdentityStatusAndRules() throws Exception {
         transport.enqueue(FakeTransport.json(200, Wire.fixture("market-details-dax.json")));
 
         MarketDetails details = client.marketDetails(session, DAX_EPIC);
@@ -148,7 +148,7 @@ class IgRestClientTest {
     @Test
     void pricePointMissingBidOrAskFailsLoud() {
         // bid/ask are the candle's substance; a point without them is refused, never
-        // nulled through (consistent with the no-guessing ruling — heal classifies failed).
+        // nulled through (no guessing — the heal classifies it failed).
         String body = """
                 {"prices":[{"snapshotTimeUTC":"2026-09-25T14:57:00",
                   "openPrice":{"bid":1.0},"closePrice":{"bid":1.0,"ask":2.0},
@@ -166,9 +166,9 @@ class IgRestClientTest {
     }
 
     @Test
-    void aCandleWithEveryPriceNullIsReportedEmptyBesideTheOthers() throws Exception {
-        // captured 2026-11-26 (US Thanksgiving): 21:03Z came with all eight bids and asks null and a volume of 8;
-        // the heal failed on it four nights running (B31). It is IG's empty minute, not a refusal of the page
+    void aPricelessCandleIsReportedEmpty() throws Exception {
+        // the captured US holiday: 21:03Z came with all eight bids and asks null and a volume of 8, reported
+        // beside the others. It is IG's empty minute, not a refusal of the page
         transport.enqueue(FakeTransport.json(200, Wire.fixture("captured-prices-empty-candle.json")));
 
         PriceHistory history = client.minuteCandlesBetween(onUtc(), DAX_EPIC,
@@ -205,7 +205,7 @@ class IgRestClientTest {
     }
 
     @Test
-    void aPageOfOnlyAnEmptyCandleIsStillCheckedForTheOffsetIgServedAt() {
+    void anEmptyCandleAloneIsCheckedForTheOffset() {
         // IG at +1h answering a request sent at +0: the empty minute's stamps say so, though 21:03Z lies inside the
         // asked window — unchecked, the wrong minute would close tickless_at_source
         String body = """
@@ -219,7 +219,8 @@ class IgRestClientTest {
 
         AccountZoneMismatch thrown = assertThrows(AccountZoneMismatch.class, () -> client.minuteCandlesBetween(onUtc(),
                 DAX_EPIC, Instant.parse("2026-11-26T21:00:00Z"), Instant.parse("2026-11-26T21:05:00Z")));
-        assertEquals(Duration.ofHours(1), thrown.observedOffset());
+        assertEquals(Duration.ofHours(1), thrown.observedOffset(),
+                "a page of only an empty candle is still checked for the offset IG served at");
     }
 
     @Test
@@ -302,7 +303,7 @@ class IgRestClientTest {
 
     @Test
     void theCapturedApplicationListGivesOurKeysRealBudget() throws Exception {
-        // E1-T17 (B28): IG demo's real list, 2026-11-22, names and keys synthetic — ours second, the other DISABLED;
+        // IG demo's real list, names and keys synthetic — ours second, the other DISABLED;
         // demo publishes 30 a minute per account, not the 10 the authored fixture took from trading-ig
         transport.enqueue(FakeTransport.json(200, Wire.fixture("captured-application.json")));
 
@@ -318,14 +319,15 @@ class IgRestClientTest {
     }
 
     @Test
-    void applicationAllowanceFailureIsClassifiedLikeEveryOtherCall() {
+    void applicationAllowanceFailureIsClassified() {
         transport.enqueue(FakeTransport.json(403, "{\"errorCode\":\"error.security.api-key-invalid\"}"));
 
-        assertThrows(IgFatalConfigException.class, () -> client.applicationAllowance(session));
+        assertThrows(IgFatalConfigException.class, () -> client.applicationAllowance(session),
+                "classified like every other call");
     }
 
     @Test
-    void applicationAllowanceRefusesOurEntryWithoutAUsableOverallFigure() {
+    void applicationAllowanceNeedsTheOverallFigure() {
         // A missing or renamed field must never be laundered into "0 published" (then 1/min for life).
         transport.enqueue(FakeTransport.json(200,
                 "[{\"apiKey\":\"placeholder-key\",\"allowanceApplicationOverall\":60}]"));
@@ -337,7 +339,7 @@ class IgRestClientTest {
     }
 
     @Test
-    void applicationAllowanceRefusesOurEntryWithoutAUsableApplicationFigure() {
+    void applicationAllowanceNeedsTheApplicationFigure() {
         // The key's own figure is load-bearing too (min(account, application)) — same refusal.
         transport.enqueue(FakeTransport.json(200,
                 "[{\"apiKey\":\"placeholder-key\",\"allowanceAccountOverall\":30}]"));
@@ -349,7 +351,7 @@ class IgRestClientTest {
     }
 
     @Test
-    void applicationAllowanceRefusesAnExplicitZeroButAcceptsOne() throws Exception {
+    void applicationAllowanceRefusesZeroAcceptsOne() throws Exception {
         transport.enqueue(FakeTransport.json(200, "[{\"apiKey\":\"placeholder-key\","
                 + "\"allowanceAccountOverall\":0,\"allowanceApplicationOverall\":60}]"));
         assertThrows(IllegalStateException.class, () -> client.applicationAllowance(session),
@@ -361,7 +363,7 @@ class IgRestClientTest {
                 client.applicationAllowance(session), "1 is the floor — accepted");
     }
 
-    // --- the dated window (E1-T6), against bytes captured from IG demo on 2026-10-16 ---------
+    // --- the dated window, against bytes captured from IG demo ---------
 
     private IgSession onUtc() {
         return new IgSession(new IgTokens("cstA", "xstA"), "AB12CE", "https://demo-apd.marketdatasystems.com",
@@ -417,7 +419,7 @@ class IgRestClientTest {
     }
 
     @Test
-    void aWrongOffsetIsCaughtEvenWhenEveryServedCandleFallsInsideTheWindow() throws Exception {
+    void aWrongOffsetIsCaughtInsideTheWindow() throws Exception {
         // asked 06:00–07:30Z at +0: IG, at +1, serves 05:00–06:30Z's minutes — but this fixture's candles
         // (07:00–07:10Z) all fall inside the asked window, which the window check alone cannot see
         transport.enqueue(FakeTransport.json(200, Wire.fixture("captured-prices-dated-window.json")));
@@ -427,11 +429,12 @@ class IgRestClientTest {
         AccountZoneMismatch thrown = assertThrows(AccountZoneMismatch.class, () -> client.minuteCandlesBetween(
                 staleAtUtc, DAX_EPIC, Instant.parse("2026-10-16T06:00:00Z"), Instant.parse("2026-10-16T07:30:00Z")));
 
-        assertEquals(Duration.ofHours(1), thrown.observedOffset());
+        assertEquals(Duration.ofHours(1), thrown.observedOffset(),
+                "caught even when every served candle falls inside the window");
     }
 
     @Test
-    void aSessionWithoutTheAccountsOffsetRefusesADatedRequest() {
+    void noAccountOffsetRefusesADatedRequest() {
         assertThrows(IllegalStateException.class, () -> client.minuteCandlesBetween(session, DAX_EPIC,
                 Instant.parse("2026-10-16T07:00:00Z"), Instant.parse("2026-10-16T07:10:00Z")));
         assertTrue(transport.calls.isEmpty(), "refused before anything was sent");
@@ -439,7 +442,7 @@ class IgRestClientTest {
 
     @Test
     void theCapturedMarketDetailsParse() throws Exception {
-        // the real /markets bytes (2026-10-16, a Friday evening): the authored fixture's shape holds
+        // the real /markets bytes (a Friday evening): the authored fixture's shape holds
         transport.enqueue(FakeTransport.json(200, Wire.fixture("captured-market-details-dax.json")));
 
         MarketDetails details = client.marketDetails(session, DAX_EPIC);

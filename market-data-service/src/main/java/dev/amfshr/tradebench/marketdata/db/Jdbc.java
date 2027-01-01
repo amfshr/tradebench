@@ -11,7 +11,7 @@ import java.time.ZoneOffset;
 import org.jspecify.annotations.Nullable;
 
 /**
- * The JDBC idioms the two stores share (E1-T10 #10). SQL failures pass through as
+ * The JDBC idioms the two stores share. SQL failures pass through as
  * {@link SQLException}: each store's own catch decides what a failure means — the hot path breaks
  * its sink, the observability path throws a {@link PersistenceException} for the caller to count.
  */

@@ -47,7 +47,7 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void loginLandsOnPreferredAccountThenSwitchesAndReReadsTokens() throws Exception {
+    void loginSwitchesAccountAndReReadsTokens() throws Exception {
         transport.enqueue(FakeTransport.jsonWithTokens(200, Wire.fixture("login-response.json"),
                 "loginCst", "loginXst"));
         transport.enqueue(FakeTransport.jsonWithTokens(200, SWITCH_OK_BODY,
@@ -69,8 +69,8 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void theCapturedLoginLandsOnTheConfiguredAccountWithAZeroOffset() throws Exception {
-        // E1-T17 (B28): IG demo's real login, 2026-11-22, its personal values made synthetic — the preferred account
+    void capturedLoginNeedsNoSwitchAndHasZeroOffset() throws Exception {
+        // IG demo's real login, its personal values made synthetic — the preferred account
         // already the configured one, so no switch; timezoneOffset 0 in UK winter time, a whole number of hours
         transport.enqueue(FakeTransport.jsonWithTokens(200, Wire.fixture("captured-login-response-v2.json"),
                 "loginCst", "loginXst"));
@@ -98,7 +98,7 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void loginSendsV2WithApiKeyAndSwitchSendsV1WithSessionTokens() throws Exception {
+    void loginSendsV2AndSwitchSendsV1WithTokens() throws Exception {
         transport.enqueue(FakeTransport.jsonWithTokens(200, Wire.fixture("login-response.json"),
                 "loginCst", "loginXst"));
         transport.enqueue(FakeTransport.jsonWithTokens(200, SWITCH_OK_BODY, "c2", "x2"));
@@ -121,7 +121,7 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void noSwitchWhenLoginAlreadyLandsOnTheConfiguredAccount() throws Exception {
+    void noSwitchWhenLoginLandsOnTheConfiguredAccount() throws Exception {
         String alreadyRight = Wire.fixture("login-response.json")
                 .replace("\"currentAccountId\": \"AB12CD\"", "\"currentAccountId\": \"AB12CE\"");
         transport.enqueue(FakeTransport.jsonWithTokens(200, alreadyRight, "loginCst", "loginXst"));
@@ -205,7 +205,7 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void afterFailureLogsInFreshWhenTokensAreDeadAndHonoursTheStagger() throws Exception {
+    void deadTokensLogInFreshAfterTheStagger() throws Exception {
         transport.enqueue(FakeTransport.jsonWithTokens(200, Wire.fixture("login-response.json"),
                 "loginCst", "loginXst"));
         transport.enqueue(FakeTransport.jsonWithTokens(200, SWITCH_OK_BODY, "c2", "x2"));
@@ -227,7 +227,7 @@ class IgSessionManagerTest {
     }
 
     @Test
-    void fatalErrorDuringValidationStopsInsteadOfRetryLooping() throws Exception {
+    void fatalErrorDuringValidationStopsRetrying() throws Exception {
         transport.enqueue(FakeTransport.jsonWithTokens(200, Wire.fixture("login-response.json"),
                 "loginCst", "loginXst"));
         transport.enqueue(FakeTransport.jsonWithTokens(200, SWITCH_OK_BODY, "c2", "x2"));

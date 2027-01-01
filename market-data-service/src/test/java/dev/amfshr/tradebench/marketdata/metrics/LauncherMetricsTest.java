@@ -22,7 +22,7 @@ import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader;
 import dev.amfshr.tradebench.marketdata.launcher.Launcher.KeyHealth;
 import dev.amfshr.tradebench.marketdata.launcher.Launcher.KeyState;
 
-/** The launcher's health as Grafana reads it (E10-T6, R2), from an in-memory OpenTelemetry SDK. */
+/** The launcher's health as Grafana reads it, from an in-memory OpenTelemetry SDK. */
 class LauncherMetricsTest {
 
     private static final String DEMO = "platform-demo";
@@ -59,7 +59,7 @@ class LauncherMetricsTest {
 
         Map<String, Long> children = read(LauncherMetrics.CHILDREN);
 
-        // anchored on the nod's six states, not on the enum: a state renamed or dropped breaks the overview's queries
+        // anchored on the six agreed states, not on the enum: a state renamed or dropped breaks the overview's queries
         Set<String> states = Set.of("running", "backing_off", "parked", "refused", "stopped", "stopping");
         Map<String, Long> expected = new TreeMap<>();
         for (String state : states) {
@@ -89,7 +89,7 @@ class LauncherMetricsTest {
         Set<String> contract = new TreeSet<>();
         reader.collectAllMetrics().forEach(m -> contract.add(m.getName() + " " + m.getUnit() + " " + m.getType()));
 
-        // anchored on the nod (R2): Prometheus reads tradebench_launcher_children and tradebench_launcher_restarts_total
+        // anchored on the agreed names: Prometheus reads tradebench_launcher_children and tradebench_launcher_restarts_total
         assertEquals(new TreeSet<>(Set.of("tradebench.launcher.children {child} LONG_GAUGE",
                 "tradebench.launcher.restarts {restart} LONG_SUM")), contract);
         assertTrue(reader.collectAllMetrics().stream().filter(m -> m.getName().equals(LauncherMetrics.RESTARTS)).findFirst()

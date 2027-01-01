@@ -38,7 +38,7 @@ class PostgresEventLogTest extends PostgresTestBase {
     }
 
     @Test
-    void marketEventRecordsCategorySeverityDimensionsAndDetail() throws SQLException {
+    void marketEventRecordsCategorySeverityAndDetail() throws SQLException {
         store.write(ServiceEvent.of(EventType.RECONNECT, Instant.parse("2026-09-28T09:15:00Z"))
                 .forEpic(DAX)
                 .withDetail(MAPPER.createObjectNode().put("attempt", 3)));
@@ -52,7 +52,7 @@ class PostgresEventLogTest extends PostgresTestBase {
                         + " LEFT JOIN sources src ON e.source_id = src.id"
                         + " LEFT JOIN instruments i ON e.instrument_id = i.id")) {
             r.next();
-            // Expectations hand-derived from the ruled catalogue (D25), not from the enum.
+            // Expectations hand-derived from the event catalogue, not from the enum.
             assertEquals("reconnect", r.getString("event_type"));
             assertEquals("resilience", r.getString("category"));
             assertEquals("warn", r.getString("severity"));

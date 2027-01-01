@@ -2,7 +2,7 @@ package dev.amfshr.tradebench.marketdata.events;
 
 import java.util.Locale;
 
-/** Event severity — the console's errors/warns filter and the quiet-is-healthy stream (D25). */
+/** Event severity — the console's errors/warns filter and the quiet-is-healthy stream. */
 public enum Severity {
     INFO,
     WARN,

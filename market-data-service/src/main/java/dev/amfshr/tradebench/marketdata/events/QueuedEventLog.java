@@ -9,11 +9,11 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 
 /**
- * Tier-2 writes off the sweep thread (D29 (3)): events go onto a bounded queue and one writer
+ * Tier-2 writes off the sweep thread: events go onto a bounded queue and one writer
  * hands them to the real log, so a sweep never waits on Postgres. A full queue refuses the
  * event — the caller counts the drop as it counts any failed write — and a write the real log
  * refuses is counted here and dropped, never retried: a breadcrumb. The exception is a row the heal
- * reads as coverage truth ({@link dev.amfshr.tradebench.marketdata.events.EventType#coverageTruth()}, B34):
+ * reads as coverage truth ({@link dev.amfshr.tradebench.marketdata.events.EventType#coverageTruth()}):
  * held and retried every turn until the log takes it — only a shutdown into a dead database, or a
  * queue already full when it is written (a long outage), loses one. The writer thread runs {@link #run()}; the scenario harness calls {@link #drainOnce()} in its
  * place.

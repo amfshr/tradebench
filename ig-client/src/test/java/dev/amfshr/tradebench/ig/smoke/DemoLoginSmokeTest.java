@@ -20,7 +20,7 @@ import dev.amfshr.tradebench.ig.session.LoginRateGate;
 import dev.amfshr.tradebench.ig.time.Sleeper;
 
 /**
- * The one integration-gated smoke (E1-T2 DoD): a real demo login through the full stack, then
+ * The one integration-gated smoke: a real demo login through the full stack, then
  * the real application allowance (the live anchor for the authored wire fixture). Never runs in
  * CI — excluded by tag; run locally with {@code IG_SMOKE=1 ./gradlew :ig-client:demoSmoke} and
  * IG_DEMO_* set in the environment.
@@ -30,7 +30,7 @@ class DemoLoginSmokeTest {
 
     @Test
     @EnabledIfEnvironmentVariable(named = "IG_SMOKE", matches = "1")
-    void logsIntoDemoOnTheConfiguredAccountAndReadsTheRealAllowance() throws Exception {
+    void logsIntoDemoAndReadsTheRealAllowance() throws Exception {
         IgCredentials credentials = IgCredentials.fromEnv(System.getenv(), IgEnvironment.DEMO);
         JdkHttpTransport http = new JdkHttpTransport();
         RequestPacer pacer = new RequestPacer(RequestPacer.CONSERVATIVE_START, System::nanoTime,

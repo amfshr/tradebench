@@ -21,7 +21,7 @@ public final class RequestPacer {
 
     public static final int ACCOUNT_NON_TRADING_PER_MINUTE = 30;
     /** Where a service starts until discovery reads the real budget: field evidence shows demo keys
-     * enforce 10/min, not the published 30 — never assume the constant (E1 plan T5 §). */
+     * enforce 10/min, not the published 30 — never assume the constant. */
     public static final int CONSERVATIVE_START = 10;
 
     private static final Duration WINDOW = Duration.ofMinutes(1);

@@ -1,7 +1,7 @@
 package dev.amfshr.tradebench.ig.rest;
 
 /**
- * REST v3 price resolutions. E1 heals with MINUTE only; higher timeframes are always derived
+ * REST v3 price resolutions. The heal uses MINUTE only; higher timeframes are always derived
  * in our own code (there is no shortcut — §2.3), so requesting them from IG is reserved for
  * verification tooling.
  */

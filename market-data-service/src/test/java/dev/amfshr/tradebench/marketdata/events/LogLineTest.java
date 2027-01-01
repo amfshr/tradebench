@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 import org.junit.jupiter.api.Test;
 
-/** A line's level, carried in its text and read back (E1-T16). */
+/** A line's level, carried in its text and read back. */
 class LogLineTest {
 
     @Test
